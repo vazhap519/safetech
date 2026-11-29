@@ -81,5 +81,4 @@ class ContactLead extends Model
     {
         return $this->hasMany(ContactLeadAttachment::class);
     }
-
 }
