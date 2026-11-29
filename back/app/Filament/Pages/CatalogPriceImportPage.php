@@ -94,8 +94,8 @@ class CatalogPriceImportPage extends Page
 
     public function downloadTemplate(): Response
     {
-        $header = 'component_key,service_slug,supplier,brand,model,sku,purchase_price,currency,exchange_rate,markup_percentage,sale_price,stock_quantity';
-        $example = 'ip-camera-4mp,security-camera-installation,Example Supplier,Hikvision,DS-2CD,SKU-001,100,USD,2.70,60,,10';
+        $header = 'component_key,service_slug,supplier,brand,model,sku,purchase_price,currency,exchange_rate,markup_percentage,sale_price,stock_quantity,offer_only,select_best,minimum_order_quantity,lead_time_days,valid_until';
+        $example = 'ip-camera-4mp,security-camera-installation,Example Supplier,Hikvision,DS-2CD,SKU-001,100,USD,2.70,60,,10,1,1,1,3,2026-12-31';
 
         return response($header."\n".$example."\n", 200, [
             'Content-Type' => 'text/csv; charset=UTF-8',

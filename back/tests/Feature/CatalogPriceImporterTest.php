@@ -6,6 +6,7 @@ use App\Models\CatalogPriceImport;
 use App\Models\QuoteCatalogItem;
 use App\Models\Service;
 use App\Models\Supplier;
+use App\Models\SupplierOffer;
 use App\Support\Catalog\CatalogPriceImporter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use OpenSpout\Common\Entity\Row;
@@ -160,5 +161,41 @@ class CatalogPriceImporterTest extends TestCase
         } finally {
             @unlink($path);
         }
+    }
+
+    public function test_multi_supplier_offer_rows_select_best_price_and_rollback_offers(): void
+    {
+        $service = Service::query()->create([
+            'name' => 'CCTV', 'title' => 'CCTV', 'slug' => 'offer-import-test',
+            'description' => 'CCTV', 'is_published' => true,
+        ]);
+        $item = QuoteCatalogItem::query()->create([
+            'service_id' => $service->getKey(), 'component_key' => 'camera-offer-import',
+            'name' => 'Camera', 'category' => 'camera', 'purchase_price' => 300,
+            'currency' => 'GEL', 'exchange_rate' => 1, 'markup_percentage' => 50, 'is_active' => true,
+        ]);
+        $path = tempnam(sys_get_temp_dir(), 'catalog-offers-');
+        file_put_contents($path, implode("\n", [
+            'component_key,service_slug,supplier,purchase_price,currency,exchange_rate,stock_quantity,offer_only,select_best,minimum_order_quantity,lead_time_days,valid_until',
+            'camera-offer-import,offer-import-test,Vendor USD,100,USD,2.70,10,1,1,1,3,2027-12-31',
+            'camera-offer-import,offer-import-test,Vendor GEL,250,GEL,1,5,1,1,2,1,2027-12-31',
+        ]));
+
+        $importer = app(CatalogPriceImporter::class);
+        $preview = $importer->preview($path, 'csv');
+        $this->assertSame(2, $preview['valid']);
+        $batch = $importer->importWithHistory($preview['rows'], 'supplier-offers.csv');
+
+        $this->assertSame(2, SupplierOffer::query()->count());
+        $item->refresh();
+        $this->assertSame('Vendor GEL', $item->supplierRelation?->name);
+        $this->assertSame(250.0, (float) $item->purchase_price);
+        $this->assertSame(5.0, (float) $item->stock_quantity);
+        $this->assertTrue($item->supplierOffers()->where('supplier_id', $item->supplier_id)->firstOrFail()->is_preferred);
+
+        $this->assertSame(1, $importer->rollback($batch));
+        $this->assertSame(0, SupplierOffer::query()->count());
+        $this->assertSame(300.0, (float) $item->fresh()->purchase_price);
+        @unlink($path);
     }
 }
