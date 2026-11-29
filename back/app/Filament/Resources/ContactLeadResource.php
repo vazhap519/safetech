@@ -109,6 +109,7 @@ class ContactLeadResource extends Resource
                 TextColumn::make('address')->label('მისამართი')->searchable()->toggleable(),
                 TextColumn::make('email')->label('ელფოსტა')->searchable()->toggleable(),
                 TextColumn::make('service')->label('სერვისი'),
+                TextColumn::make('servicePackage.title')->label('კომპლექტაცია')->placeholder('—')->toggleable(),
                 TextColumn::make('priority')
                     ->label('პრიორიტეტი')
                     ->badge()

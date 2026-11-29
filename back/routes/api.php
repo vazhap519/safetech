@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\SeoController;
 use App\Http\Controllers\Api\ServiceCalculatorProfileController;
 use App\Http\Controllers\Api\ServiceCategoryController;
 use App\Http\Controllers\Api\ServiceController;
+use App\Http\Controllers\Api\ServicePackageController;
 use App\Http\Controllers\Api\SettingsController;
 use Illuminate\Support\Facades\Route;
 
@@ -71,6 +72,10 @@ Route::get('/services/options', [ServiceController::class, 'options'])->name('ap
 Route::get('/services/{slug}', [ServiceController::class, 'show'])->name('api.services.show');
 Route::get('/service-calculator/profiles', ServiceCalculatorProfileController::class)
     ->name('api.service-calculator.profiles');
+Route::get('/service-packages', [ServicePackageController::class, 'index'])
+    ->name('api.service-packages.index');
+Route::get('/service-packages/{slug}', [ServicePackageController::class, 'show'])
+    ->name('api.service-packages.show');
 Route::get('/projects', [ProjectController::class, 'index'])->name('api.projects.index');
 Route::get('/projects/{slug}', [ProjectController::class, 'show'])->name('api.projects.show');
 Route::get('/pages', [PageController::class, 'index'])->name('api.pages.index');

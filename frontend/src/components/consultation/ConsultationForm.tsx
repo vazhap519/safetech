@@ -18,7 +18,9 @@ export default function ConsultationForm({
     prefill?: ConsultationPrefill;
     serviceOptions: ServiceOption[];
 }) {
-    const { status, message, submit } = useLeadForm("consultation-popup");
+    const { status, message, submit } = useLeadForm(
+        prefill?.servicePackageSlug ? "package-catalog" : "consultation-popup",
+    );
     const { t } = useLocalization();
     const firstNameLabel = t("forms.firstName", {
         ka: "სახელი",
@@ -96,6 +98,13 @@ export default function ConsultationForm({
 
     return (
         <form className="space-y-unit-md" onSubmit={submit}>
+            {prefill?.servicePackageSlug ? (
+                <input
+                    name="servicePackageSlug"
+                    type="hidden"
+                    value={prefill.servicePackageSlug}
+                />
+            ) : null}
             {(prefill?.details ?? []).map((detail) => (
                 <span key={detail.key}>
                     <input
