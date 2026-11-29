@@ -22,6 +22,7 @@ use Filament\Tables\Columns\TextInputColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\HtmlString;
 
 class QuoteCatalogItemResource extends Resource
 {
@@ -73,8 +74,16 @@ class QuoteCatalogItemResource extends Resource
 
             Section::make('მომწოდებელი და მოდელი')->schema([
                 TextInput::make('brand')->label('ბრენდი'),
-                TextInput::make('model')->label('მოდელი / SKU'),
-                TextInput::make('supplier')->label('მომწოდებელი'),
+                TextInput::make('model')->label('მოდელი'),
+                TextInput::make('sku')->label('SKU / არტიკული'),
+                Select::make('supplier_id')->label('მომწოდებელი')
+                    ->relationship('supplierRelation', 'name', fn ($query) => $query->where('is_active', true))
+                    ->searchable()->preload()->createOptionForm([
+                        TextInput::make('name')->label('დასახელება')->required(),
+                        TextInput::make('contact_person')->label('საკონტაქტო პირი'),
+                        TextInput::make('phone')->label('ტელეფონი'),
+                        TextInput::make('email')->label('ელფოსტა')->email(),
+                    ]),
                 TextInput::make('warranty_months')
                     ->label('გარანტია (თვე)')
                     ->numeric()
@@ -107,13 +116,18 @@ class QuoteCatalogItemResource extends Resource
                 ->columns(3),
 
             Section::make('ფასი და მოგება')
-                ->description('თუ გასაყიდი ფასი ცარიელია, Quote Engine გამოიყენებს: შესყიდვის ფასი × (1 + ფასნამატი / 100).')
+                ->description('თუ გასაყიდი ფასი ცარიელია, Quote Engine გამოიყენებს: შესყიდვის ფასი × კურსი ლარში × (1 + ფასნამატი / 100). ფიქსირებული გასაყიდი ფასი ყოველთვის GEL-შია.')
                 ->schema([
                     TextInput::make('purchase_price')
                         ->label('შესყიდვის ფასი')
-                        ->prefix('₾')
                         ->numeric()
                         ->minValue(0),
+                    Select::make('currency')->label('შესყიდვის ვალუტა')->options([
+                        'GEL' => 'GEL — ლარი', 'USD' => 'USD — დოლარი', 'EUR' => 'EUR — ევრო',
+                        'GBP' => 'GBP — ფუნტი', 'TRY' => 'TRY — ლირა', 'CNY' => 'CNY — იუანი',
+                    ])->default('GEL')->required()->live(),
+                    TextInput::make('exchange_rate')->label('კურსი ლარში')->numeric()->minValue(0.000001)
+                        ->default(1)->required()->helperText('1 ერთეული არჩეული ვალუტა რამდენ ლარს უდრის.'),
                     TextInput::make('markup_percentage')
                         ->label('ფასნამატი')
                         ->suffix('%')
@@ -128,6 +142,7 @@ class QuoteCatalogItemResource extends Resource
                         ->numeric()
                         ->minValue(0)
                         ->helperText('დატოვე ცარიელი, თუ ფასი ავტომატურად უნდა დაითვალოს ფასნამატიდან.'),
+                    TextInput::make('stock_quantity')->label('მარაგი')->numeric()->minValue(0),
                     Textarea::make('notes')->label('შიდა შენიშვნა')->rows(3),
                 ])
                 ->columns(2),
@@ -138,13 +153,18 @@ class QuoteCatalogItemResource extends Resource
                         ->label('ბოლო ცვლილებები')
                         ->content(fn (?QuoteCatalogItem $record): array => $record?->priceHistory()
                             ->limit(10)->get()->map(fn ($row): string => sprintf(
-                                '%s · %s · შესყიდვა: %s · მარჟა: %s%% · გაყიდვა: %s',
+                                '%s · %s · შესყიდვა: %s %s · კურსი: %s · მარჟა: %s%% · გაყიდვა: %s GEL',
                                 $row->effective_at?->format('Y-m-d H:i') ?? '—',
                                 $row->supplier ?: 'მომწოდებელი უცნობია',
                                 $row->purchase_price ?? '—',
+                                $row->currency ?: 'GEL',
+                                $row->exchange_rate ?: 1,
                                 $row->markup_percentage,
                                 $row->sale_price ?? 'ავტომატური',
                             ))->all() ?? []),
+                    Placeholder::make('price_chart')
+                        ->label('გასაყიდი ფასის დინამიკა')
+                        ->content(fn (?QuoteCatalogItem $record): HtmlString => self::priceChart($record)),
                 ]),
         ]);
     }
@@ -157,8 +177,11 @@ class QuoteCatalogItemResource extends Resource
                 TextColumn::make('name')->label('კომპონენტი')->searchable()->sortable(),
                 TextColumn::make('brand')->label('ბრენდი')->toggleable(),
                 TextColumn::make('model')->label('მოდელი')->searchable()->toggleable(),
-                TextColumn::make('supplier')->label('მომწოდებელი')->searchable()->toggleable(),
-                TextInputColumn::make('purchase_price')->label('შესყიდვა ₾')->rules(['nullable', 'numeric', 'min:0'])->sortable(),
+                TextColumn::make('sku')->label('SKU')->searchable()->toggleable(),
+                TextColumn::make('supplierRelation.name')->label('მომწოდებელი')->searchable()->toggleable(),
+                TextInputColumn::make('purchase_price')->label('შესყიდვა')->rules(['nullable', 'numeric', 'min:0'])->sortable(),
+                TextColumn::make('currency')->label('ვალუტა')->badge()->sortable(),
+                TextInputColumn::make('exchange_rate')->label('კურსი')->rules(['required', 'numeric', 'min:0.000001'])->sortable(),
                 TextInputColumn::make('markup_percentage')->label('ფასნამატი %')->rules(['required', 'numeric', 'min:0', 'max:1000'])->sortable(),
                 TextInputColumn::make('sale_price')->label('ფიქს. გაყიდვა ₾')->rules(['nullable', 'numeric', 'min:0'])->sortable(),
                 TextColumn::make('effective_price')
@@ -166,6 +189,7 @@ class QuoteCatalogItemResource extends Resource
                     ->state(fn (QuoteCatalogItem $record): ?float => $record->purchase_price === null && $record->sale_price === null ? null : $record->effectiveSalePrice())
                     ->money('GEL')
                     ->placeholder('ფასი აკლია'),
+                TextInputColumn::make('stock_quantity')->label('მარაგი')->rules(['nullable', 'numeric', 'min:0'])->sortable(),
                 IconColumn::make('is_active')->label('აქტიური')->boolean(),
             ])
             ->filters([
@@ -173,6 +197,9 @@ class QuoteCatalogItemResource extends Resource
                 Filter::make('missing_price')
                     ->label('ფასი აკლია')
                     ->query(fn ($query) => $query->whereNull('purchase_price')->whereNull('sale_price')),
+                Filter::make('out_of_stock')
+                    ->label('მარაგი ამოიწურა')
+                    ->query(fn ($query) => $query->whereNotNull('stock_quantity')->where('stock_quantity', '<=', 0)),
             ])
             ->defaultSort('updated_at', 'desc')
             ->recordActions([EditAction::make()])
@@ -190,5 +217,33 @@ class QuoteCatalogItemResource extends Resource
             'create' => Pages\CreateQuoteCatalogItem::route('/create'),
             'edit' => Pages\EditQuoteCatalogItem::route('/{record}/edit'),
         ];
+    }
+
+    private static function priceChart(?QuoteCatalogItem $record): HtmlString
+    {
+        $history = $record?->priceHistory()->reorder()->latest('effective_at')->limit(24)->get()->reverse()->values() ?? collect();
+        if ($history->isEmpty()) {
+            return new HtmlString('<span class="text-sm text-gray-500">ფასის ისტორია ჯერ არ არის.</span>');
+        }
+        $values = $history->map(function ($row): float {
+            if ((float) $row->sale_price > 0) {
+                return (float) $row->sale_price;
+            }
+
+            return round((float) $row->purchase_price * (float) ($row->exchange_rate ?: 1)
+                * (1 + (float) $row->markup_percentage / 100), 2);
+        });
+        $max = max(1, (float) $values->max());
+        $bars = $values->map(function (float $value, int $index) use ($max, $history): string {
+            $height = max(3, round($value / $max * 90, 1));
+            $x = 8 + $index * 16;
+            $y = 100 - $height;
+            $label = e(($history[$index]->effective_at?->format('Y-m-d') ?? '').' · '.number_format($value, 2).' GEL');
+
+            return "<rect x=\"{$x}\" y=\"{$y}\" width=\"10\" height=\"{$height}\" rx=\"2\" fill=\"#38bdf8\"><title>{$label}</title></rect>";
+        })->implode('');
+        $width = max(220, 20 + $values->count() * 16);
+
+        return new HtmlString("<div style=\"overflow-x:auto\"><svg role=\"img\" aria-label=\"ფასის ისტორიის გრაფიკი\" width=\"{$width}\" height=\"115\" viewBox=\"0 0 {$width} 115\"><line x1=\"4\" y1=\"101\" x2=\"{$width}\" y2=\"101\" stroke=\"#64748b\"/>{$bars}</svg></div>");
     }
 }

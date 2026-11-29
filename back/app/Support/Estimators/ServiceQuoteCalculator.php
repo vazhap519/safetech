@@ -245,11 +245,18 @@ final class ServiceQuoteCalculator
 
             /** @var QuoteCatalogItem|null $catalogItem */
             $catalogItem = $catalog->get($key);
+            $hasPurchaseOverride = array_key_exists('purchase_price', $override);
             $purchasePrice = $this->nullableMoney(
-                array_key_exists('purchase_price', $override)
-                    ? $override['purchase_price']
-                    : $catalogItem?->purchase_price,
+                $hasPurchaseOverride ? $override['purchase_price'] : $catalogItem?->purchase_price,
             );
+            // Catalog purchase prices may be stored in a supplier currency.
+            // Manual overrides remain GEL amounts for backwards compatibility.
+            if (! $hasPurchaseOverride && $purchasePrice !== null && $catalogItem) {
+                $purchasePrice = round(
+                    $purchasePrice * max(0.000001, (float) ($catalogItem->exchange_rate ?: 1)),
+                    2,
+                );
+            }
             $markupPercentage = array_key_exists('markup_percentage', $override)
                 ? $this->markupPercentage($override['markup_percentage'])
                 : $this->markupPercentage($catalogItem?->markup_percentage ?? 60);

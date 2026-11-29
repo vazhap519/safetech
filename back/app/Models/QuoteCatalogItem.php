@@ -14,8 +14,10 @@ class QuoteCatalogItem extends Model
     {
         return [
             'purchase_price' => 'decimal:2',
+            'exchange_rate' => 'decimal:6',
             'markup_percentage' => 'decimal:2',
             'sale_price' => 'decimal:2',
+            'stock_quantity' => 'decimal:2',
             'warranty_months' => 'integer',
             'technical_specs' => 'array',
             'is_active' => 'boolean',
@@ -32,6 +34,11 @@ class QuoteCatalogItem extends Model
         return $this->hasMany(QuoteCatalogPriceHistory::class)->latest('effective_at');
     }
 
+    public function supplierRelation(): BelongsTo
+    {
+        return $this->belongsTo(Supplier::class, 'supplier_id');
+    }
+
     public function packageItems(): HasMany
     {
         return $this->hasMany(ServicePackageItem::class);
@@ -39,17 +46,31 @@ class QuoteCatalogItem extends Model
 
     protected static function booted(): void
     {
+        static::saving(function (self $item): void {
+            if ($item->isDirty('supplier_id')) {
+                $item->supplier = $item->supplier_id
+                    ? Supplier::query()->whereKey($item->supplier_id)->value('name')
+                    : null;
+            }
+            $item->currency = strtoupper($item->currency ?: 'GEL');
+            $item->exchange_rate = max(0.000001, (float) ($item->exchange_rate ?: 1));
+        });
+
         static::saved(function (self $item): void {
-            if (! $item->wasRecentlyCreated && ! $item->wasChanged(['supplier', 'purchase_price', 'markup_percentage', 'sale_price'])) {
+            if (! $item->wasRecentlyCreated && ! $item->wasChanged(['supplier_id', 'supplier', 'purchase_price', 'currency', 'exchange_rate', 'markup_percentage', 'sale_price', 'stock_quantity'])) {
                 return;
             }
 
             $item->priceHistory()->create([
                 'changed_by' => auth()->id(),
                 'supplier' => $item->supplier,
+                'supplier_id' => $item->supplier_id,
                 'purchase_price' => $item->purchase_price,
+                'currency' => $item->currency ?: 'GEL',
+                'exchange_rate' => $item->exchange_rate ?: 1,
                 'markup_percentage' => $item->markup_percentage ?? 0,
                 'sale_price' => $item->sale_price,
+                'stock_quantity' => $item->stock_quantity,
                 'effective_at' => now(),
             ]);
 
@@ -67,7 +88,8 @@ class QuoteCatalogItem extends Model
 
         if (is_numeric($this->purchase_price) && (float) $this->purchase_price > 0) {
             return round(
-                (float) $this->purchase_price * (1 + max(0, (float) $this->markup_percentage) / 100),
+                (float) $this->purchase_price * max(0.000001, (float) ($this->exchange_rate ?: 1))
+                    * (1 + max(0, (float) $this->markup_percentage) / 100),
                 2,
             );
         }
