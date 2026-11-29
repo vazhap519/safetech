@@ -10,7 +10,7 @@ import { addSitemapStylesheet } from "@/lib/sitemap-style";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const projects = await fetchAllPaginated("/projects");
+  const projects = await fetchAllPaginated("/projects", { view: "sitemap" });
   const urls = projects
     .filter(isIndexableProject)
     .flatMap((project) => localizedUrlEntries(`/projects/${encodeURIComponent(project.slug)}`, {
