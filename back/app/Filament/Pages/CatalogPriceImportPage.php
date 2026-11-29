@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Support\NavigationGroup;
+use App\Models\CatalogPriceImport;
 use App\Support\Catalog\CatalogPriceImporter;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -68,12 +69,27 @@ class CatalogPriceImportPage extends Page
             return;
         }
         try {
-            $count = $importer->import($this->previewRows);
+            $batch = $importer->importWithHistory($this->previewRows, $this->upload?->getClientOriginalName());
             $this->reset(['upload', 'previewRows', 'validRows', 'invalidRows']);
-            Notification::make()->title("განახლდა {$count} კატალოგის პოზიცია")->success()->send();
+            Notification::make()->title("განახლდა {$batch->row_count} კატალოგის პოზიცია")->success()->send();
         } catch (RuntimeException $exception) {
             Notification::make()->title('იმპორტი ვერ შესრულდა')->body($exception->getMessage())->danger()->send();
         }
+    }
+
+    public function rollbackImport(int $importId, CatalogPriceImporter $importer): void
+    {
+        try {
+            $count = $importer->rollback(CatalogPriceImport::query()->findOrFail($importId));
+            Notification::make()->title("აღდგენილია {$count} პოზიციის წინა ფასი")->success()->send();
+        } catch (RuntimeException $exception) {
+            Notification::make()->title('Rollback ვერ შესრულდა')->body($exception->getMessage())->danger()->send();
+        }
+    }
+
+    public function getImportHistoryProperty()
+    {
+        return CatalogPriceImport::query()->with(['importedBy', 'rolledBackBy'])->latest()->limit(20)->get();
     }
 
     public function downloadTemplate(): Response
