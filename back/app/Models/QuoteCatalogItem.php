@@ -44,6 +44,20 @@ class QuoteCatalogItem extends Model
         return $this->hasMany(ServicePackageItem::class);
     }
 
+    public function supplierOffers(): HasMany
+    {
+        return $this->hasMany(SupplierOffer::class);
+    }
+
+    public function bestAvailableSupplierOffer(): ?SupplierOffer
+    {
+        return $this->supplierOffers()->available()
+            ->orderByRaw('(purchase_price * exchange_rate) asc')
+            ->orderByRaw('lead_time_days is null')
+            ->orderBy('lead_time_days')
+            ->first();
+    }
+
     protected static function booted(): void
     {
         static::saving(function (self $item): void {

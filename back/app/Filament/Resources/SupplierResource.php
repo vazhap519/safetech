@@ -57,6 +57,7 @@ class SupplierResource extends Resource
             TextColumn::make('phone')->label('ტელეფონი'),
             TextColumn::make('email')->label('ელფოსტა')->searchable(),
             TextColumn::make('catalog_items_count')->counts('catalogItems')->label('პოზიციები'),
+            TextColumn::make('offers_count')->counts('offers')->label('შეთავაზებები'),
             IconColumn::make('is_active')->label('აქტიური')->boolean(),
         ])->recordActions([EditAction::make()])->toolbarActions([
             BulkActionGroup::make([DeleteBulkAction::make()]),
