@@ -25,6 +25,9 @@ class ServicePackage extends Model
         return [
             'translations' => 'array',
             'display_price' => 'decimal:2',
+            'calculated_price' => 'decimal:2',
+            'price_complete' => 'boolean',
+            'price_calculated_at' => 'datetime',
             'inclusions' => 'array',
             'is_published' => 'boolean',
             'noindex' => 'boolean',
@@ -55,5 +58,47 @@ class ServicePackage extends Model
         $translations = is_array($this->translations) ? $this->translations : [];
 
         return trim((string) data_get($translations, "fields.{$field}.{$locale}", $this->{$field} ?? ''));
+    }
+
+    /** @return array{total: float|null, complete: bool, missing: array<int, string>} */
+    public function pricingSummary(): array
+    {
+        $this->loadMissing('items.catalogItem');
+        if ($this->items->isEmpty()) {
+            return ['total' => null, 'complete' => false, 'missing' => ['კომპონენტები არ არის დამატებული']];
+        }
+
+        $missing = [];
+        $total = 0.0;
+
+        foreach ($this->items as $item) {
+            $price = $item->catalogItem->effectiveSalePrice();
+            if ($price <= 0) {
+                $missing[] = $item->catalogItem->name;
+
+                continue;
+            }
+            $total += $price * (float) $item->quantity;
+        }
+
+        return [
+            'total' => $missing === [] ? round($total, 2) : null,
+            'complete' => $missing === [],
+            'missing' => array_values(array_unique($missing)),
+        ];
+    }
+
+    public function recalculatePrice(): void
+    {
+        $summary = $this->pricingSummary();
+        $this->forceFill([
+            'calculated_price' => $summary['total'],
+            // A fixed public price is a commercial decision and must not be
+            // overwritten by component changes. "From" prices follow the
+            // live catalog total automatically.
+            'display_price' => $this->price_status === self::PRICE_FROM ? $summary['total'] : $this->display_price,
+            'price_complete' => $summary['complete'],
+            'price_calculated_at' => now(),
+        ])->saveQuietly();
     }
 }

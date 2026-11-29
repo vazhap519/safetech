@@ -30,6 +30,11 @@ const basePrimaryNavigation = [
         fallback: { ka: "კომპლექტაციები", en: "Packages", ru: "Комплекты" },
     },
     {
+        href: "/solutions",
+        key: "nav.solutions",
+        fallback: { ka: "გადაწყვეტილებები", en: "Solutions", ru: "Решения" },
+    },
+    {
         href: "/contact",
         key: "nav.contact",
         fallback: { ka: "კონტაქტი", en: "Contact", ru: "Контакты" },

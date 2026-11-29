@@ -77,8 +77,12 @@ export function useLeadForm(source: string) {
         setMessage("");
 
         const form = event.currentTarget;
+        const submittedFormData = new FormData(form);
+        const photos = submittedFormData
+            .getAll("photos")
+            .filter((value): value is File => value instanceof File && value.size > 0);
         const payload = Object.fromEntries(
-            new FormData(form).entries(),
+            [...submittedFormData.entries()].filter(([key]) => key !== "photos"),
         ) as Record<string, FormDataEntryValue>;
         const normalizedPayload = Object.fromEntries(
             Object.entries(payload).map(([key, value]) => [
@@ -165,7 +169,14 @@ export function useLeadForm(source: string) {
             locale,
             source,
         };
-        const fingerprint = JSON.stringify(requestBody);
+        const fingerprint = JSON.stringify({
+            ...requestBody,
+            photos: photos.map((photo) => ({
+                name: photo.name,
+                size: photo.size,
+                type: photo.type,
+            })),
+        });
 
         const storageKey = submissionStorageKey(source, fingerprint);
         const storedIdempotencyKey = readSubmissionKey(storageKey);
@@ -182,13 +193,34 @@ export function useLeadForm(source: string) {
         }
 
         try {
+            let body: BodyInit = JSON.stringify(requestBody);
+            const headers: Record<string, string> = {
+                "Content-Type": "application/json",
+                "Idempotency-Key": pendingSubmission.current.idempotencyKey,
+            };
+
+            if (photos.length > 0) {
+                const multipart = new FormData();
+                Object.entries(requestBody).forEach(([key, value]) => {
+                    if (key === "details" && Array.isArray(value)) {
+                        value.forEach((detail, index) => {
+                            Object.entries(detail).forEach(([detailKey, detailValue]) => {
+                                multipart.append(`details[${index}][${detailKey}]`, String(detailValue));
+                            });
+                        });
+                    } else if (value !== undefined && value !== null) {
+                        multipart.append(key, typeof value === "boolean" ? (value ? "1" : "0") : String(value));
+                    }
+                });
+                photos.forEach((photo) => multipart.append("photos[]", photo));
+                body = multipart;
+                delete headers["Content-Type"];
+            }
+
             const response = await fetch("/api/contact-leads", {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "Idempotency-Key": pendingSubmission.current.idempotencyKey,
-                },
-                body: fingerprint,
+                headers,
+                body,
                 // Wait longer than the proxy timeout; retries reuse the idempotency key.
                 signal: AbortSignal.timeout(25000),
             });

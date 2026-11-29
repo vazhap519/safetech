@@ -35,6 +35,7 @@ class ServicePackageResource extends JsonResource
                     ? null
                     : ($package->display_price !== null ? (float) $package->display_price : null),
                 'currency' => strtoupper($package->currency ?: 'GEL'),
+                'complete' => (bool) $package->price_complete,
             ],
             'inclusions' => $this->inclusions($package->inclusions),
             'warranty' => $package->localized('warranty', $locale),

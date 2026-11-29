@@ -77,6 +77,8 @@ final class ServicePackageSeeder extends Seeder
                     ['quantity' => $item['quantity'], 'unit' => $item['unit'], 'sort_order' => $position + 1],
                 );
             }
+
+            $package->refresh()->recalculatePrice();
         }
     }
 

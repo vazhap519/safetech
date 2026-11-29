@@ -17,6 +17,7 @@ final class StoreContactLeadRequest extends FormRequest
         'home-cta',
         'contact-page',
         'package-catalog',
+        'package-wizard',
     ];
 
     public function authorize(): bool
@@ -116,6 +117,8 @@ final class StoreContactLeadRequest extends FormRequest
             'locale' => ['nullable', 'string', 'in:ka,en,ru'],
             'privacy' => ['accepted'],
             'website' => ['nullable', 'max:0'],
+            'photos' => ['nullable', 'array', 'max:5'],
+            'photos.*' => ['file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
         ];
     }
 
@@ -148,6 +151,7 @@ final class StoreContactLeadRequest extends FormRequest
             userAgent: mb_substr((string) $this->userAgent(), 0, 500) ?: null,
             submissionKey: $submissionKey,
             submissionPayloadHash: $submissionPayloadHash,
+            calculationSnapshot: $this->calculationSnapshot($data),
         );
     }
 
@@ -219,6 +223,21 @@ final class StoreContactLeadRequest extends FormRequest
                     'line_total' => $unitPrice > 0 ? round($unitPrice * (float) $item->quantity, 2) : null,
                 ];
             })->values()->all(),
+            'captured_at' => now()->toIso8601String(),
+        ];
+    }
+
+    private function calculationSnapshot(array $data): ?array
+    {
+        if (($data['source'] ?? '') !== 'package-wizard') {
+            return null;
+        }
+
+        return [
+            'service_slug' => $data['service_slug'],
+            'property_type' => $data['property_type'] ?? null,
+            'project_size' => $data['project_size'] ?? null,
+            'parameters' => $this->normalizeDetails($data['details'] ?? []),
             'captured_at' => now()->toIso8601String(),
         ];
     }

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 
 import ConsultationTrigger from "@/components/consultation/ConsultationTrigger";
+import PackageRequestWizard from "@/components/packages/PackageRequestWizard";
+import { getBackendContactServices } from "@/lib/backend";
 import { getCurrentLocale } from "@/lib/locale-server";
 import type { Locale } from "@/lib/locales";
 import { createMetadata } from "@/lib/seo";
@@ -84,7 +86,10 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function PackagesPage() {
   const locale = await getCurrentLocale();
   const text = copy[locale];
-  const packages = await getServicePackages();
+  const [packages, services] = await Promise.all([
+    getServicePackages(),
+    getBackendContactServices(),
+  ]);
 
   return (
     <main className="mx-auto max-w-container-max px-5 py-12 md:px-8 md:py-16 xl:px-14">
@@ -175,6 +180,14 @@ export default async function PackagesPage() {
           );
         })}
       </section>
+      <PackageRequestWizard
+        services={services}
+        packages={packages.map((item) => ({
+          slug: item.slug,
+          title: item.title,
+          serviceSlug: item.service.slug,
+        }))}
+      />
     </main>
   );
 }

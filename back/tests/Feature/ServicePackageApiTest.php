@@ -7,6 +7,8 @@ use App\Models\QuoteCatalogItem;
 use App\Models\Service;
 use App\Models\ServicePackage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ServicePackageApiTest extends TestCase
@@ -60,6 +62,48 @@ class ServicePackageApiTest extends TestCase
             'message' => 'Please prepare this package quote.', 'source' => 'package-catalog',
             'locale' => 'en', 'privacy' => true, 'website' => '',
         ])->assertUnprocessable()->assertJsonValidationErrors('service_package_slug');
+    }
+
+    public function test_package_total_recalculates_when_catalog_price_changes(): void
+    {
+        [, $package, $catalog] = $this->records();
+
+        $package->refresh();
+        $this->assertTrue($package->price_complete);
+        $this->assertSame(1000.0, (float) $package->calculated_price);
+
+        $catalog->update(['sale_price' => 300]);
+
+        $package->refresh();
+        $this->assertSame(1200.0, (float) $package->calculated_price);
+        $this->assertSame(1200.0, (float) $package->display_price);
+    }
+
+    public function test_multistep_lead_stores_calculation_package_and_photo_snapshots(): void
+    {
+        Storage::fake('local');
+        [$service, $package] = $this->records();
+
+        $response = $this->withHeader('Idempotency-Key', 'wizard-test-1234567890')->post('/api/contact-leads', [
+            'firstName' => 'Test', 'lastName' => 'Customer', 'phone' => '+995555111222',
+            'email' => 'test@example.com', 'address' => 'Tbilisi',
+            'serviceSlug' => $service->slug, 'servicePackageSlug' => $package->slug,
+            'propertyType' => 'office', 'projectSize' => '120',
+            'details' => [[
+                'key' => 'camera_count', 'label' => 'Cameras', 'type' => 'number', 'value' => '8',
+            ]],
+            'message' => 'Please prepare a detailed installation quote.', 'source' => 'package-wizard',
+            'locale' => 'en', 'privacy' => true, 'website' => '',
+            'photos' => [UploadedFile::fake()->image('site.webp')],
+        ]);
+
+        $response->assertCreated();
+        $lead = ContactLead::query()->latest('id')->firstOrFail();
+        $this->assertSame('office', $lead->calculation_snapshot['property_type']);
+        $this->assertSame('8', $lead->calculation_snapshot['parameters'][0]['value']);
+        $this->assertSame($package->slug, $lead->package_snapshot['slug']);
+        $this->assertCount(1, $lead->attachments);
+        Storage::disk('local')->assertExists($lead->attachments->first()->path);
     }
 
     private function records(): array

@@ -6,14 +6,17 @@ use App\Filament\Resources\ServicePackageResource\Pages;
 use App\Filament\Support\NavigationGroup;
 use App\Models\QuoteCatalogItem;
 use App\Models\ServicePackage;
+use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -22,6 +25,8 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class ServicePackageResource extends Resource
 {
@@ -69,6 +74,19 @@ class ServicePackageResource extends Resource
                 Toggle::make('noindex')->label('Noindex')->default(false),
             ])->columns(4),
             Section::make('კომპონენტები')->schema([
+                Placeholder::make('pricing_health')
+                    ->label('ფასის ავტომატური შემოწმება')
+                    ->content(function (?ServicePackage $record): string {
+                        if (! $record?->exists) {
+                            return 'შეინახეთ კომპლექტაცია ფასის შესამოწმებლად.';
+                        }
+
+                        $summary = $record->pricingSummary();
+
+                        return $summary['complete']
+                            ? 'ყველა კომპონენტის ფასი შევსებულია. ჯამი: '.number_format((float) $summary['total'], 2).' ₾'
+                            : 'ფასი აკლია: '.implode(', ', $summary['missing']);
+                    }),
                 Repeater::make('items')->relationship()->schema([
                     Select::make('quote_catalog_item_id')->label('კატალოგის პოზიცია')
                         ->options(fn (Get $get): array => QuoteCatalogItem::query()->where('is_active', true)
@@ -98,11 +116,41 @@ class ServicePackageResource extends Resource
             TextColumn::make('title')->label('კომპლექტაცია')->sortable()->searchable(),
             TextColumn::make('price_status')->label('ფასის სტატუსი')->badge(),
             TextColumn::make('display_price')->label('ფასი')->money('GEL')->sortable(),
+            IconColumn::make('price_complete')->label('ფასი სრულია')->boolean(),
             TextColumn::make('items_count')->counts('items')->label('კომპონენტები'),
             IconColumn::make('is_published')->label('გამოქვეყნებული')->boolean(),
         ])->filters([
             SelectFilter::make('service_id')->label('სერვისი')->relationship('service', 'name'),
-        ])->defaultSort('sort_order')->recordActions([EditAction::make()])->toolbarActions([
+        ])->defaultSort('sort_order')->recordActions([
+            EditAction::make(),
+            Action::make('duplicate')
+                ->label('დუბლირება')
+                ->icon('heroicon-o-document-duplicate')
+                ->requiresConfirmation()
+                ->action(function (ServicePackage $record): void {
+                    $copy = DB::transaction(function () use ($record): ServicePackage {
+                        $copy = $record->replicate();
+                        $baseSlug = Str::limit($record->slug.'-copy', 240, '');
+                        $slug = $baseSlug;
+                        $counter = 2;
+                        while (ServicePackage::query()->where('slug', $slug)->exists()) {
+                            $slug = $baseSlug.'-'.$counter++;
+                        }
+                        $copy->slug = $slug;
+                        $copy->title = $record->title.' — ასლი';
+                        $copy->is_published = false;
+                        $copy->save();
+                        foreach ($record->items as $item) {
+                            $copy->items()->create($item->only(['quote_catalog_item_id', 'quantity', 'unit', 'sort_order']));
+                        }
+                        $copy->refresh()->recalculatePrice();
+
+                        return $copy;
+                    });
+
+                    Notification::make()->title('კომპლექტაცია დუბლირებულია: '.$copy->title)->success()->send();
+                }),
+        ])->toolbarActions([
             BulkActionGroup::make([DeleteBulkAction::make()]),
         ]);
     }

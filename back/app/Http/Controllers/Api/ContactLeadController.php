@@ -47,6 +47,19 @@ final class ContactLeadController extends Controller
             ], 409);
         }
 
+        if ($created && $request->hasFile('photos')) {
+            foreach ($request->file('photos', []) as $photo) {
+                $path = $photo->store("lead-attachments/{$lead->getKey()}", 'local');
+                $lead->attachments()->create([
+                    'disk' => 'local',
+                    'path' => $path,
+                    'original_name' => mb_substr($photo->getClientOriginalName(), 0, 255),
+                    'mime_type' => $photo->getMimeType() ?: 'application/octet-stream',
+                    'size' => $photo->getSize(),
+                ]);
+            }
+        }
+
         $message = match ($request->input('locale')) {
             'en' => 'Thank you. Your request was sent successfully.',
             'ru' => 'Спасибо. Ваша заявка успешно отправлена.',
@@ -70,10 +83,16 @@ final class ContactLeadController extends Controller
         CreateLead $action,
     ): array {
         $cacheKey = 'contact-lead:idempotency:'.hash('sha256', $idempotencyKey);
+        $validated = $request->safe()->except('photos');
+        $photoFingerprint = collect($request->file('photos', []))->map(fn ($photo): array => [
+            'name' => $photo->getClientOriginalName(),
+            'size' => $photo->getSize(),
+            'mime' => $photo->getMimeType(),
+        ])->all();
         $payloadHash = hash(
             'sha256',
             json_encode(
-                $request->validated(),
+                [...$validated, 'photos' => $photoFingerprint],
                 JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
             ),
         );

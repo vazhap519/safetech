@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Storage;
 
 class ContactLead extends Model
 {
@@ -28,6 +29,7 @@ class ContactLead extends Model
         'property_type',
         'details',
         'package_snapshot',
+        'calculation_snapshot',
         'message',
         'source',
         'status',
@@ -47,6 +49,10 @@ class ContactLead extends Model
         // reliable even before a legacy constraint repair is deployed.
         static::deleting(function (ContactLead $lead): void {
             $lead->aiConversations()->update(['contact_lead_id' => null]);
+            $lead->loadMissing('attachments');
+            foreach ($lead->attachments as $attachment) {
+                Storage::disk($attachment->disk)->delete($attachment->path);
+            }
         });
     }
 
@@ -60,6 +66,7 @@ class ContactLead extends Model
         return [
             'details' => 'array',
             'package_snapshot' => 'array',
+            'calculation_snapshot' => 'array',
             'lead_score' => 'integer',
             'privacy_accepted_at' => 'datetime',
         ];
@@ -68,5 +75,10 @@ class ContactLead extends Model
     public function servicePackage(): BelongsTo
     {
         return $this->belongsTo(ServicePackage::class);
+    }
+
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(ContactLeadAttachment::class);
     }
 }

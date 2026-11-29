@@ -27,6 +27,7 @@ export async function GET() {
     { key: "camera-planner", path: "/camera-planner", changefreq: "monthly", priority: "0.6" },
     { key: "calculators", path: "/calculators", changefreq: "monthly", priority: "0.7" },
     { key: "packages", path: "/packages", changefreq: "weekly", priority: "0.8" },
+    { key: "solutions", path: "/solutions", changefreq: "monthly", priority: "0.7" },
     { key: "guide-how-many-cameras-for-a-house", path: "/guides/how-many-cameras-for-a-house", changefreq: "monthly", priority: "0.6" },
     { key: "contact", path: "/contact", changefreq: "monthly", priority: "0.5" },
   ];
