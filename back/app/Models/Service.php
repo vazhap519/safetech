@@ -81,6 +81,11 @@ class Service extends Model implements HasMedia
         return $this->hasMany(AnalyticsEvent::class);
     }
 
+    public function packages(): HasMany
+    {
+        return $this->hasMany(ServicePackage::class)->orderBy('sort_order');
+    }
+
     public function localServiceLandings(): HasMany
     {
         return $this->hasMany(LocalServiceLanding::class);

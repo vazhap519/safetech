@@ -1,0 +1,83 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\ContactLead;
+use App\Models\QuoteCatalogItem;
+use App\Models\Service;
+use App\Models\ServicePackage;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class ServicePackageApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_public_package_api_exposes_sale_information_without_cost_supplier_or_margin(): void
+    {
+        [$service, $package, $catalog] = $this->records();
+
+        $response = $this->getJson('/api/service-packages?locale=en');
+
+        $response->assertOk()
+            ->assertJsonPath('data.0.slug', $package->slug)
+            ->assertJsonPath('data.0.items.0.unitPrice', 250)
+            ->assertJsonMissing(['purchase_price' => 100])
+            ->assertJsonMissing(['supplier' => 'Private supplier'])
+            ->assertJsonMissing(['markup_percentage' => 150]);
+    }
+
+    public function test_lead_stores_package_id_and_immutable_public_price_snapshot(): void
+    {
+        [$service, $package] = $this->records();
+
+        $response = $this->postJson('/api/contact-leads', [
+            'firstName' => 'Test', 'lastName' => 'Customer', 'phone' => '+995555111222',
+            'email' => 'test@example.com', 'address' => 'Tbilisi',
+            'serviceSlug' => $service->slug, 'servicePackageSlug' => $package->slug,
+            'message' => 'Please prepare this package quote.', 'source' => 'package-catalog',
+            'locale' => 'en', 'privacy' => true, 'website' => '',
+        ], ['Idempotency-Key' => 'package-test-1234567890']);
+
+        $response->assertSuccessful();
+        $lead = ContactLead::query()->latest('id')->firstOrFail();
+        $this->assertSame($package->getKey(), $lead->service_package_id);
+        $this->assertSame($package->slug, $lead->package_snapshot['slug']);
+        $this->assertSame(250.0, (float) $lead->package_snapshot['items'][0]['unit_price']);
+        $this->assertArrayNotHasKey('purchase_price', $lead->package_snapshot['items'][0]);
+        $this->assertArrayNotHasKey('supplier', $lead->package_snapshot['items'][0]);
+    }
+
+    public function test_package_must_belong_to_selected_service(): void
+    {
+        [, $package] = $this->records();
+        $other = Service::query()->create(['name' => 'Other', 'title' => 'Other', 'slug' => 'other-service', 'description' => 'Other service', 'is_published' => true]);
+
+        $this->postJson('/api/contact-leads', [
+            'firstName' => 'Test', 'lastName' => 'Customer', 'phone' => '+995555111222',
+            'email' => 'test@example.com', 'address' => 'Tbilisi',
+            'serviceSlug' => $other->slug, 'servicePackageSlug' => $package->slug,
+            'message' => 'Please prepare this package quote.', 'source' => 'package-catalog',
+            'locale' => 'en', 'privacy' => true, 'website' => '',
+        ])->assertUnprocessable()->assertJsonValidationErrors('service_package_slug');
+    }
+
+    private function records(): array
+    {
+        $service = Service::query()->create(['name' => 'CCTV', 'title' => 'CCTV', 'slug' => 'security-camera-installation', 'description' => 'Camera service', 'is_published' => true]);
+        $catalog = QuoteCatalogItem::query()->create([
+            'service_id' => $service->getKey(), 'component_key' => 'camera', 'name' => '4MP Camera',
+            'category' => 'camera', 'supplier' => 'Private supplier', 'purchase_price' => 100,
+            'markup_percentage' => 150, 'sale_price' => 250, 'is_active' => true,
+        ]);
+        $package = ServicePackage::query()->create([
+            'service_id' => $service->getKey(), 'slug' => 'four-camera-package', 'title' => 'ოთხი კამერა',
+            'description' => 'Description', 'translations' => ['fields' => ['title' => ['en' => 'Four cameras'], 'description' => ['en' => 'Description']]],
+            'price_status' => 'from', 'display_price' => 1000, 'currency' => 'GEL',
+            'inclusions' => ['installation' => true], 'is_published' => true,
+        ]);
+        $package->items()->create(['quote_catalog_item_id' => $catalog->getKey(), 'quantity' => 4, 'unit' => 'pcs']);
+
+        return [$service, $package, $catalog];
+    }
+}

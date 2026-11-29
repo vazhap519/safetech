@@ -23,6 +23,8 @@ final readonly class LeadData
         public ?string $userAgent,
         public ?string $submissionKey = null,
         public ?string $submissionPayloadHash = null,
+        public ?int $servicePackageId = null,
+        public ?array $packageSnapshot = null,
     ) {}
 
     /** @return array<string, mixed> */
@@ -38,9 +40,11 @@ final readonly class LeadData
             'address' => $this->address,
             'service' => $this->service,
             'service_slug' => $this->serviceSlug,
+            'service_package_id' => $this->servicePackageId,
             'project_size' => $this->projectSize,
             'property_type' => $this->propertyType,
             'details' => $this->details,
+            'package_snapshot' => $this->packageSnapshot,
             'message' => $this->message,
             'source' => $this->source,
             'ip_hash' => $this->ipHash,

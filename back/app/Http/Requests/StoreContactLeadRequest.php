@@ -4,8 +4,10 @@ namespace App\Http\Requests;
 
 use App\Domain\Leads\Data\LeadData;
 use App\Models\Service;
+use App\Models\ServicePackage;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 final class StoreContactLeadRequest extends FormRequest
 {
@@ -14,6 +16,7 @@ final class StoreContactLeadRequest extends FormRequest
         'consultation-popup',
         'home-cta',
         'contact-page',
+        'package-catalog',
     ];
 
     public function authorize(): bool
@@ -50,6 +53,9 @@ final class StoreContactLeadRequest extends FormRequest
             // from the selected, published service slug instead.
             'service' => $publishedServiceName,
             'service_slug' => $serviceSlug,
+            'service_package_slug' => $this->normalizeSlug(
+                $this->input('service_package_slug', $this->input('servicePackageSlug')),
+            ),
             'project_size' => $this->normalizeText($this->input(
                 'project_size',
                 $this->input('project-size', $this->input('projectSize')),
@@ -89,6 +95,15 @@ final class StoreContactLeadRequest extends FormRequest
                     fn ($query) => $query->where('is_published', true),
                 ),
             ],
+            'service_package_slug' => [
+                'required_if:source,package-catalog',
+                'nullable',
+                'string',
+                'max:160',
+                Rule::exists('service_packages', 'slug')->where(
+                    fn ($query) => $query->where('is_published', true),
+                ),
+            ],
             'project_size' => ['nullable', 'string', 'max:80'],
             'property_type' => ['nullable', 'string', 'max:100'],
             'details' => ['nullable', 'array', 'max:50'],
@@ -110,6 +125,7 @@ final class StoreContactLeadRequest extends FormRequest
     ): LeadData {
         $data = $this->validated();
         $fullName = trim($data['first_name'].' '.$data['last_name']);
+        $package = $this->selectedPackage($data);
 
         return new LeadData(
             name: $fullName,
@@ -121,6 +137,8 @@ final class StoreContactLeadRequest extends FormRequest
             address: $data['address'],
             service: $data['service'] ?? null,
             serviceSlug: $data['service_slug'],
+            servicePackageId: $package?->getKey(),
+            packageSnapshot: $package ? $this->packageSnapshot($package, $data['locale'] ?? 'ka') : null,
             projectSize: $data['project_size'] ?? null,
             propertyType: $data['property_type'] ?? null,
             details: $this->normalizeDetails($data['details'] ?? []),
@@ -131,6 +149,78 @@ final class StoreContactLeadRequest extends FormRequest
             submissionKey: $submissionKey,
             submissionPayloadHash: $submissionPayloadHash,
         );
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            $packageSlug = $this->input('service_package_slug');
+            if (! is_string($packageSlug) || $packageSlug === '') {
+                return;
+            }
+
+            $matchesService = ServicePackage::query()
+                ->published()
+                ->where('slug', $packageSlug)
+                ->whereHas('service', fn ($query) => $query->where('slug', $this->input('service_slug')))
+                ->exists();
+
+            if (! $matchesService) {
+                $validator->errors()->add(
+                    'service_package_slug',
+                    'The selected package does not belong to the selected service.',
+                );
+            }
+        });
+    }
+
+    private function selectedPackage(array $data): ?ServicePackage
+    {
+        $slug = $data['service_package_slug'] ?? null;
+        if (! is_string($slug) || $slug === '') {
+            return null;
+        }
+
+        return ServicePackage::query()
+            ->published()
+            ->with(['service', 'items.catalogItem'])
+            ->where('slug', $slug)
+            ->whereHas('service', fn ($query) => $query->where('slug', $data['service_slug']))
+            ->first();
+    }
+
+    private function packageSnapshot(ServicePackage $package, string $locale): array
+    {
+        $locale = in_array($locale, ['ka', 'en', 'ru'], true) ? $locale : 'ka';
+
+        return [
+            'id' => $package->getKey(),
+            'slug' => $package->slug,
+            'title' => $package->localized('title', $locale),
+            'service_slug' => $package->service->slug,
+            'price_status' => $package->price_status,
+            'display_price' => $package->display_price !== null ? (float) $package->display_price : null,
+            'currency' => strtoupper($package->currency ?: 'GEL'),
+            'inclusions' => collect(['installation', 'cabling', 'transport', 'tax'])
+                ->mapWithKeys(fn (string $key): array => [$key => (bool) data_get($package->inclusions, $key, false)])
+                ->all(),
+            'items' => $package->items->map(function ($item): array {
+                $catalog = $item->catalogItem;
+                $unitPrice = $catalog->effectiveSalePrice();
+
+                return [
+                    'key' => $catalog->component_key,
+                    'name' => $catalog->name,
+                    'brand' => $catalog->brand,
+                    'model' => $catalog->model,
+                    'quantity' => (float) $item->quantity,
+                    'unit' => $item->unit,
+                    'unit_price' => $unitPrice > 0 ? $unitPrice : null,
+                    'line_total' => $unitPrice > 0 ? round($unitPrice * (float) $item->quantity, 2) : null,
+                ];
+            })->values()->all(),
+            'captured_at' => now()->toIso8601String(),
+        ];
     }
 
     /** @return array<int, array<string, string>> */

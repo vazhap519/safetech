@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ContactLead extends Model
@@ -22,9 +23,11 @@ class ContactLead extends Model
         'address',
         'service',
         'service_slug',
+        'service_package_id',
         'project_size',
         'property_type',
         'details',
+        'package_snapshot',
         'message',
         'source',
         'status',
@@ -56,8 +59,14 @@ class ContactLead extends Model
     {
         return [
             'details' => 'array',
+            'package_snapshot' => 'array',
             'lead_score' => 'integer',
             'privacy_accepted_at' => 'datetime',
         ];
+    }
+
+    public function servicePackage(): BelongsTo
+    {
+        return $this->belongsTo(ServicePackage::class);
     }
 }

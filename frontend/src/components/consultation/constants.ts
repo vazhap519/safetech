@@ -4,6 +4,7 @@ export const CONSULTATION_CLOSE_EVENT = "safetech:consultation-close";
 
 export type ConsultationPrefill = {
     serviceSlug?: string;
+    servicePackageSlug?: string;
     message?: string;
     details?: Array<{
         key: string;
