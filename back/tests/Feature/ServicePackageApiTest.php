@@ -51,7 +51,7 @@ class ServicePackageApiTest extends TestCase
     public function test_package_must_belong_to_selected_service(): void
     {
         [, $package] = $this->records();
-        $other = Service::query()->create(['name' => 'Other', 'slug' => 'other-service', 'description' => 'Other service', 'is_published' => true]);
+        $other = Service::query()->create(['name' => 'Other', 'title' => 'Other', 'slug' => 'other-service', 'description' => 'Other service', 'is_published' => true]);
 
         $this->postJson('/api/contact-leads', [
             'firstName' => 'Test', 'lastName' => 'Customer', 'phone' => '+995555111222',
@@ -64,7 +64,7 @@ class ServicePackageApiTest extends TestCase
 
     private function records(): array
     {
-        $service = Service::query()->create(['name' => 'CCTV', 'slug' => 'security-camera-installation', 'description' => 'Camera service', 'is_published' => true]);
+        $service = Service::query()->create(['name' => 'CCTV', 'title' => 'CCTV', 'slug' => 'security-camera-installation', 'description' => 'Camera service', 'is_published' => true]);
         $catalog = QuoteCatalogItem::query()->create([
             'service_id' => $service->getKey(), 'component_key' => 'camera', 'name' => '4MP Camera',
             'category' => 'camera', 'supplier' => 'Private supplier', 'purchase_price' => 100,
