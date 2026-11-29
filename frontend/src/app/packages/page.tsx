@@ -68,7 +68,7 @@ const copy = {
   },
 } as const;
 
-export function packagesMetadata(locale: Locale): Metadata {
+function packagesMetadata(locale: Locale): Metadata {
   return createMetadata({
     title: copy[locale].title,
     description: copy[locale].description,
