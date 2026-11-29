@@ -5,6 +5,8 @@ namespace App\Support\Catalog;
 use App\Models\CatalogPriceImport;
 use App\Models\QuoteCatalogItem;
 use App\Models\Supplier;
+use App\Models\SupplierOffer;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use OpenSpout\Reader\XLSX\Reader as XlsxReader;
 use RuntimeException;
@@ -20,7 +22,8 @@ final class CatalogPriceImporter
     private const HEADERS = [
         'component_key', 'service_slug', 'supplier', 'brand', 'model', 'sku',
         'purchase_price', 'currency', 'exchange_rate', 'markup_percentage',
-        'sale_price', 'stock_quantity',
+        'sale_price', 'stock_quantity', 'offer_only', 'select_best',
+        'minimum_order_quantity', 'lead_time_days', 'valid_until',
     ];
 
     /** @return array{rows: array<int, array<string, mixed>>, valid: int, invalid: int} */
@@ -84,36 +87,74 @@ final class CatalogPriceImporter
         return DB::transaction(function () use ($validatedRows, $fileName): CatalogPriceImport {
             $count = 0;
             $snapshot = [];
+            $touchedItems = [];
+            $selectBest = [];
             foreach ($validatedRows as $row) {
                 $data = $row['data'];
                 $item = QuoteCatalogItem::query()->findOrFail($row['item_id']);
-                $before = $item->only(self::SNAPSHOT_FIELDS);
+                $itemId = (int) $item->getKey();
+                if (! isset($touchedItems[$itemId])) {
+                    $touchedItems[$itemId] = [
+                        'item' => $item,
+                        'before' => $item->only(self::SNAPSHOT_FIELDS),
+                        'offers_before' => $this->offerSnapshot($item),
+                    ];
+                }
                 $supplierName = $data['supplier'] ?: null;
                 $supplier = null;
                 if ($supplierName) {
                     $supplier = Supplier::query()->whereRaw('LOWER(name) = ?', [mb_strtolower($supplierName)])->first()
                         ?? Supplier::query()->create(['name' => $supplierName]);
                 }
-                $item->update([
-                    'supplier_id' => $supplier?->getKey(),
-                    'supplier' => $supplier?->name,
-                    'brand' => $data['brand'] ?: $item->brand,
-                    'model' => $data['model'] ?: $item->model,
-                    'sku' => $data['sku'] ?: $item->sku,
-                    'purchase_price' => $this->nullableFloat($data['purchase_price']),
-                    'currency' => $data['currency'],
-                    'exchange_rate' => (float) $data['exchange_rate'],
-                    'markup_percentage' => (float) $data['markup_percentage'],
-                    'sale_price' => $this->nullableFloat($data['sale_price']),
-                    'stock_quantity' => $this->nullableFloat($data['stock_quantity']),
-                ]);
-                $snapshot[] = [
-                    'item_id' => $item->getKey(),
-                    'name' => $item->name,
-                    'before' => $before,
-                    'after' => $item->fresh()->only(self::SNAPSHOT_FIELDS),
-                ];
+                if ($supplier && $data['purchase_price'] !== '') {
+                    SupplierOffer::query()->updateOrCreate([
+                        'quote_catalog_item_id' => $itemId,
+                        'supplier_id' => $supplier->getKey(),
+                    ], [
+                        'purchase_price' => (float) $data['purchase_price'],
+                        'currency' => $data['currency'],
+                        'exchange_rate' => (float) $data['exchange_rate'],
+                        'stock_quantity' => $this->nullableFloat($data['stock_quantity']),
+                        'minimum_order_quantity' => (float) $data['minimum_order_quantity'],
+                        'lead_time_days' => $data['lead_time_days'] === '' ? null : (int) $data['lead_time_days'],
+                        'valid_until' => $data['valid_until'] ?: null,
+                        'is_active' => true,
+                    ]);
+                }
+                if (! $this->booleanValue($data['offer_only'])) {
+                    $item->update([
+                        'supplier_id' => $supplier?->getKey(),
+                        'supplier' => $supplier?->name,
+                        'brand' => $data['brand'] ?: $item->brand,
+                        'model' => $data['model'] ?: $item->model,
+                        'sku' => $data['sku'] ?: $item->sku,
+                        'purchase_price' => $this->nullableFloat($data['purchase_price']),
+                        'currency' => $data['currency'],
+                        'exchange_rate' => (float) $data['exchange_rate'],
+                        'markup_percentage' => (float) $data['markup_percentage'],
+                        'sale_price' => $this->nullableFloat($data['sale_price']),
+                        'stock_quantity' => $this->nullableFloat($data['stock_quantity']),
+                    ]);
+                }
+                $selectBest[$itemId] = ($selectBest[$itemId] ?? false) || $this->booleanValue($data['select_best']);
                 $count++;
+            }
+
+            foreach ($touchedItems as $itemId => $entry) {
+                /** @var QuoteCatalogItem $item */
+                $item = $entry['item'];
+                if ($selectBest[$itemId] ?? false) {
+                    $item->bestAvailableSupplierOffer()?->promoteToCatalog();
+                }
+                $item->refresh();
+                $snapshot[] = [
+                    'item_id' => $itemId,
+                    'name' => $item->name,
+                    'before' => $entry['before'],
+                    'after' => $item->only(self::SNAPSHOT_FIELDS),
+                    'offers_before' => $entry['offers_before'],
+                    'offers_after' => $this->offerSnapshot($item),
+                ];
             }
 
             return CatalogPriceImport::query()->create([
@@ -141,10 +182,20 @@ final class CatalogPriceImporter
                 if (! $this->snapshotMatches($item, (array) $entry['after'])) {
                     throw new RuntimeException("„{$item->name}“ იმპორტის შემდეგ ხელით შეიცვალა; rollback უსაფრთხოების მიზნით შეჩერდა.");
                 }
+                if (array_key_exists('offers_after', $entry) && $this->offerSnapshot($item) !== (array) $entry['offers_after']) {
+                    throw new RuntimeException("„{$item->name}“ მომწოდებლის შეთავაზებები იმპორტის შემდეგ შეიცვალა; rollback შეჩერდა.");
+                }
             }
 
             foreach ($snapshot as $entry) {
-                QuoteCatalogItem::query()->findOrFail($entry['item_id'])->update((array) $entry['before']);
+                $item = QuoteCatalogItem::query()->findOrFail($entry['item_id']);
+                if (array_key_exists('offers_before', $entry)) {
+                    $item->supplierOffers()->delete();
+                    foreach ((array) $entry['offers_before'] as $offer) {
+                        $item->supplierOffers()->create($offer);
+                    }
+                }
+                $item->update((array) $entry['before']);
             }
             $import->update(['rolled_back_at' => now(), 'rolled_back_by' => auth()->id()]);
 
@@ -171,6 +222,9 @@ final class CatalogPriceImporter
         $data['currency'] = strtoupper($data['currency'] ?: 'GEL');
         $data['exchange_rate'] = $data['exchange_rate'] ?: '1';
         $data['markup_percentage'] = $data['markup_percentage'] ?: '60';
+        $data['offer_only'] = $data['offer_only'] ?: '0';
+        $data['select_best'] = $data['select_best'] ?: '0';
+        $data['minimum_order_quantity'] = $data['minimum_order_quantity'] ?: '1';
         $errors = [];
 
         if ($data['component_key'] === '') {
@@ -191,6 +245,23 @@ final class CatalogPriceImporter
             if ($data[$field] !== '' && (! is_numeric($data[$field]) || (float) $data[$field] < 0)) {
                 $errors[] = "{$field} არასწორია";
             }
+        }
+        foreach (['offer_only', 'select_best'] as $field) {
+            if (! in_array(strtolower($data[$field]), ['0', '1', 'true', 'false', 'yes', 'no'], true)) {
+                $errors[] = "{$field} უნდა იყოს 0/1, yes/no ან true/false";
+            }
+        }
+        if ($this->booleanValue($data['offer_only']) && ($data['supplier'] === '' || $data['purchase_price'] === '')) {
+            $errors[] = 'offer_only სტრიქონს supplier და purchase_price სჭირდება';
+        }
+        if (! is_numeric($data['minimum_order_quantity']) || (float) $data['minimum_order_quantity'] <= 0) {
+            $errors[] = 'minimum_order_quantity უნდა იყოს ნულზე მეტი';
+        }
+        if ($data['lead_time_days'] !== '' && (! ctype_digit($data['lead_time_days']) || (int) $data['lead_time_days'] < 0)) {
+            $errors[] = 'lead_time_days უნდა იყოს დადებითი მთელი რიცხვი';
+        }
+        if ($data['valid_until'] !== '' && ! Carbon::canBeCreatedFromFormat($data['valid_until'], 'Y-m-d')) {
+            $errors[] = 'valid_until ფორმატი უნდა იყოს YYYY-MM-DD';
         }
 
         $query = QuoteCatalogItem::query()->where('component_key', $data['component_key']);
@@ -278,6 +349,11 @@ final class CatalogPriceImporter
             'cost', 'cost_price' => 'purchase_price',
             'price', 'selling_price' => 'sale_price',
             'stock', 'quantity' => 'stock_quantity',
+            'offer', 'supplier_offer', 'offer_mode' => 'offer_only',
+            'auto_select_best', 'use_best_offer' => 'select_best',
+            'moq', 'minimum_order' => 'minimum_order_quantity',
+            'lead_time', 'delivery_days' => 'lead_time_days',
+            'price_valid_until', 'expires_at' => 'valid_until',
             default => in_array($header, self::HEADERS, true) ? $header : '',
         };
     }
@@ -285,5 +361,28 @@ final class CatalogPriceImporter
     private function nullableFloat(string $value): ?float
     {
         return $value === '' ? null : (float) $value;
+    }
+
+    private function booleanValue(string $value): bool
+    {
+        return in_array(strtolower(trim($value)), ['1', 'true', 'yes'], true);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function offerSnapshot(QuoteCatalogItem $item): array
+    {
+        return $item->supplierOffers()->orderBy('supplier_id')->get()->map(fn (SupplierOffer $offer): array => [
+            'supplier_id' => $offer->supplier_id,
+            'purchase_price' => (string) $offer->purchase_price,
+            'currency' => $offer->currency,
+            'exchange_rate' => (string) $offer->exchange_rate,
+            'stock_quantity' => $offer->stock_quantity === null ? null : (string) $offer->stock_quantity,
+            'minimum_order_quantity' => (string) $offer->minimum_order_quantity,
+            'lead_time_days' => $offer->lead_time_days,
+            'valid_until' => $offer->valid_until?->toDateString(),
+            'is_preferred' => (bool) $offer->is_preferred,
+            'is_active' => (bool) $offer->is_active,
+            'notes' => $offer->notes,
+        ])->values()->all();
     }
 }
