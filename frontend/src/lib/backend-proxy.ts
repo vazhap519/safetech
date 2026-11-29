@@ -6,7 +6,7 @@ export async function forwardBackendRequest(
     request: Request,
     path: string,
 ) {
-    const body = await request.text();
+    const body = await request.arrayBuffer();
     const idempotencyKey = request.headers.get("idempotency-key");
     const requestId = request.headers.get("x-request-id") || crypto.randomUUID();
 
@@ -31,7 +31,7 @@ export async function forwardBackendRequest(
                       }
                     : {}),
             },
-            body: body || undefined,
+            body: body.byteLength > 0 ? body : undefined,
             cache: "no-store",
             // Keep this above the browser timeout. The browser can retry with
             // the same durable idempotency key while this request completes.

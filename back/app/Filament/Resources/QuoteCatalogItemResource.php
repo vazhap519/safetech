@@ -18,6 +18,8 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\TextInputColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
@@ -156,13 +158,21 @@ class QuoteCatalogItemResource extends Resource
                 TextColumn::make('brand')->label('ბრენდი')->toggleable(),
                 TextColumn::make('model')->label('მოდელი')->searchable()->toggleable(),
                 TextColumn::make('supplier')->label('მომწოდებელი')->searchable()->toggleable(),
-                TextColumn::make('purchase_price')->label('შესყიდვა')->money('GEL')->sortable(),
-                TextColumn::make('markup_percentage')->label('ფასნამატი')->suffix('%')->sortable(),
-                TextColumn::make('sale_price')->label('ფიქს. გაყიდვა')->money('GEL')->sortable(),
+                TextInputColumn::make('purchase_price')->label('შესყიდვა ₾')->rules(['nullable', 'numeric', 'min:0'])->sortable(),
+                TextInputColumn::make('markup_percentage')->label('ფასნამატი %')->rules(['required', 'numeric', 'min:0', 'max:1000'])->sortable(),
+                TextInputColumn::make('sale_price')->label('ფიქს. გაყიდვა ₾')->rules(['nullable', 'numeric', 'min:0'])->sortable(),
+                TextColumn::make('effective_price')
+                    ->label('რეალური გაყიდვა')
+                    ->state(fn (QuoteCatalogItem $record): ?float => $record->purchase_price === null && $record->sale_price === null ? null : $record->effectiveSalePrice())
+                    ->money('GEL')
+                    ->placeholder('ფასი აკლია'),
                 IconColumn::make('is_active')->label('აქტიური')->boolean(),
             ])
             ->filters([
                 SelectFilter::make('service_id')->label('სერვისი')->relationship('service', 'name'),
+                Filter::make('missing_price')
+                    ->label('ფასი აკლია')
+                    ->query(fn ($query) => $query->whereNull('purchase_price')->whereNull('sale_price')),
             ])
             ->defaultSort('updated_at', 'desc')
             ->recordActions([EditAction::make()])

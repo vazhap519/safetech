@@ -26,4 +26,11 @@ class ServicePackageItem extends Model
     {
         return $this->belongsTo(QuoteCatalogItem::class, 'quote_catalog_item_id');
     }
+
+    protected static function booted(): void
+    {
+        $refresh = fn (self $item) => $item->package()->first()?->recalculatePrice();
+        static::saved($refresh);
+        static::deleted($refresh);
+    }
 }

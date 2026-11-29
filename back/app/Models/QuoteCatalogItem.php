@@ -32,6 +32,11 @@ class QuoteCatalogItem extends Model
         return $this->hasMany(QuoteCatalogPriceHistory::class)->latest('effective_at');
     }
 
+    public function packageItems(): HasMany
+    {
+        return $this->hasMany(ServicePackageItem::class);
+    }
+
     protected static function booted(): void
     {
         static::saved(function (self $item): void {
@@ -47,6 +52,10 @@ class QuoteCatalogItem extends Model
                 'sale_price' => $item->sale_price,
                 'effective_at' => now(),
             ]);
+
+            $item->packageItems()->with('package')->get()->each(
+                fn (ServicePackageItem $packageItem) => $packageItem->package?->recalculatePrice(),
+            );
         });
     }
 

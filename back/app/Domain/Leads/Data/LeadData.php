@@ -25,6 +25,7 @@ final readonly class LeadData
         public ?string $submissionPayloadHash = null,
         public ?int $servicePackageId = null,
         public ?array $packageSnapshot = null,
+        public ?array $calculationSnapshot = null,
     ) {}
 
     /** @return array<string, mixed> */
@@ -45,6 +46,7 @@ final readonly class LeadData
             'property_type' => $this->propertyType,
             'details' => $this->details,
             'package_snapshot' => $this->packageSnapshot,
+            'calculation_snapshot' => $this->calculationSnapshot,
             'message' => $this->message,
             'source' => $this->source,
             'ip_hash' => $this->ipHash,

@@ -10,6 +10,7 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -80,6 +81,17 @@ class ContactLeadResource extends Resource
                 ->dehydrated(false)
                 ->rows(6),
             Textarea::make('message')->label('შეტყობინება')->disabled()->rows(8),
+            Textarea::make('package_snapshot')
+                ->label('არჩეული კომპლექტაციის snapshot')
+                ->formatStateUsing(fn ($state): string => $state ? json_encode($state, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '—')
+                ->disabled()->dehydrated(false)->rows(12),
+            Textarea::make('calculation_snapshot')
+                ->label('კალკულაციისა და მომხმარებლის პარამეტრები')
+                ->formatStateUsing(fn ($state): string => $state ? json_encode($state, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '—')
+                ->disabled()->dehydrated(false)->rows(12),
+            Placeholder::make('attachments_list')
+                ->label('ატვირთული ფოტოები')
+                ->content(fn (?ContactLead $record): string => $record?->attachments->map(fn ($file): string => $file->original_name.' ('.number_format($file->size / 1024, 1).' KB)')->implode(', ') ?: '—'),
             Select::make('status')
                 ->label('სტატუსი')
                 ->options(self::statusOptions())
