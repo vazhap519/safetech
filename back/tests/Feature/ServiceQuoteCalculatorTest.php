@@ -67,6 +67,8 @@ class ServiceQuoteCalculatorTest extends TestCase
             'name' => 'მოწყობილობა',
             'category' => 'camera',
             'purchase_price' => 100,
+            'currency' => 'USD',
+            'exchange_rate' => 2,
             'markup_percentage' => 60,
             'sale_price' => null,
             'is_active' => true,
@@ -80,20 +82,20 @@ class ServiceQuoteCalculatorTest extends TestCase
 
         $this->assertSame(100.0, $quote['service_subtotal']);
         $this->assertSame(200.0, $quote['labor_subtotal']);
-        $this->assertSame(640.0, $quote['component_subtotal']);
-        $this->assertSame(94.0, $quote['discount_amount']);
-        $this->assertSame(846.0, $quote['final_total']);
-        $this->assertSame(400.0, $quote['known_cost_total']);
-        $this->assertSame(446.0, $quote['profit_total']);
-        $this->assertSame(52.72, $quote['gross_margin_percentage']);
+        $this->assertSame(1280.0, $quote['component_subtotal']);
+        $this->assertSame(158.0, $quote['discount_amount']);
+        $this->assertSame(1422.0, $quote['final_total']);
+        $this->assertSame(800.0, $quote['known_cost_total']);
+        $this->assertSame(622.0, $quote['profit_total']);
+        $this->assertSame(43.74, $quote['gross_margin_percentage']);
         $this->assertTrue($quote['pricing_complete']);
-        $this->assertSame(160.0, $quote['components'][0]['sale_price']);
+        $this->assertSame(320.0, $quote['components'][0]['sale_price']);
         $this->assertSame(4.0, $quote['components'][0]['quantity']);
 
         $publicProfile = app(CalculatorProfileBuilder::class)->build($service, 'ka');
         $this->assertSame('SafeCam', $publicProfile['components'][0]['brand']);
         $this->assertSame('SC-4MP', $publicProfile['components'][0]['model']);
-        $this->assertSame(160.0, $publicProfile['components'][0]['unitPrice']);
+        $this->assertSame(320.0, $publicProfile['components'][0]['unitPrice']);
         $this->assertFalse($publicProfile['components'][0]['priceOnRequest']);
     }
 
