@@ -2,6 +2,7 @@
 
 namespace App\Support\Catalog;
 
+use App\Models\CatalogPriceImport;
 use App\Models\QuoteCatalogItem;
 use App\Models\Supplier;
 use Illuminate\Support\Facades\DB;
@@ -11,6 +12,11 @@ use Throwable;
 
 final class CatalogPriceImporter
 {
+    private const SNAPSHOT_FIELDS = [
+        'supplier_id', 'supplier', 'brand', 'model', 'sku', 'purchase_price',
+        'currency', 'exchange_rate', 'markup_percentage', 'sale_price', 'stock_quantity',
+    ];
+
     private const HEADERS = [
         'component_key', 'service_slug', 'supplier', 'brand', 'model', 'sku',
         'purchase_price', 'currency', 'exchange_rate', 'markup_percentage',
@@ -60,6 +66,12 @@ final class CatalogPriceImporter
     /** @param array<int, array<string, mixed>> $rows */
     public function import(array $rows): int
     {
+        return $this->importWithHistory($rows)->row_count;
+    }
+
+    /** @param array<int, array<string, mixed>> $rows */
+    public function importWithHistory(array $rows, ?string $fileName = null): CatalogPriceImport
+    {
         $validatedRows = collect($rows)->map(fn (array $row): array => $this->validateRow(
             (array) ($row['data'] ?? []),
             (int) ($row['line'] ?? 0),
@@ -69,11 +81,13 @@ final class CatalogPriceImporter
             throw new RuntimeException('იმპორტამდე ყველა შეცდომა უნდა გამოსწორდეს.');
         }
 
-        return DB::transaction(function () use ($validatedRows): int {
+        return DB::transaction(function () use ($validatedRows, $fileName): CatalogPriceImport {
             $count = 0;
+            $snapshot = [];
             foreach ($validatedRows as $row) {
                 $data = $row['data'];
                 $item = QuoteCatalogItem::query()->findOrFail($row['item_id']);
+                $before = $item->only(self::SNAPSHOT_FIELDS);
                 $supplierName = $data['supplier'] ?: null;
                 $supplier = null;
                 if ($supplierName) {
@@ -93,11 +107,61 @@ final class CatalogPriceImporter
                     'sale_price' => $this->nullableFloat($data['sale_price']),
                     'stock_quantity' => $this->nullableFloat($data['stock_quantity']),
                 ]);
+                $snapshot[] = [
+                    'item_id' => $item->getKey(),
+                    'name' => $item->name,
+                    'before' => $before,
+                    'after' => $item->fresh()->only(self::SNAPSHOT_FIELDS),
+                ];
                 $count++;
             }
 
-            return $count;
+            return CatalogPriceImport::query()->create([
+                'imported_by' => auth()->id(),
+                'file_name' => $fileName ? mb_substr($fileName, 0, 255) : null,
+                'row_count' => $count,
+                'snapshot' => $snapshot,
+            ]);
         });
+    }
+
+    public function rollback(CatalogPriceImport $import): int
+    {
+        if ($import->rolled_back_at !== null) {
+            throw new RuntimeException('ეს იმპორტი უკვე გაუქმებულია.');
+        }
+        if (CatalogPriceImport::query()->whereNull('rolled_back_at')->where('id', '>', $import->getKey())->exists()) {
+            throw new RuntimeException('ჯერ უფრო ახალი იმპორტი უნდა გაუქმდეს.');
+        }
+
+        return DB::transaction(function () use ($import): int {
+            $snapshot = (array) $import->snapshot;
+            foreach ($snapshot as $entry) {
+                $item = QuoteCatalogItem::query()->lockForUpdate()->findOrFail($entry['item_id']);
+                if (! $this->snapshotMatches($item, (array) $entry['after'])) {
+                    throw new RuntimeException("„{$item->name}“ იმპორტის შემდეგ ხელით შეიცვალა; rollback უსაფრთხოების მიზნით შეჩერდა.");
+                }
+            }
+
+            foreach ($snapshot as $entry) {
+                QuoteCatalogItem::query()->findOrFail($entry['item_id'])->update((array) $entry['before']);
+            }
+            $import->update(['rolled_back_at' => now(), 'rolled_back_by' => auth()->id()]);
+
+            return count($snapshot);
+        });
+    }
+
+    /** @param array<string, mixed> $expected */
+    private function snapshotMatches(QuoteCatalogItem $item, array $expected): bool
+    {
+        foreach (self::SNAPSHOT_FIELDS as $field) {
+            if ((string) ($item->{$field} ?? '') !== (string) ($expected[$field] ?? '')) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** @param array<string, string> $data @return array<string, mixed> */

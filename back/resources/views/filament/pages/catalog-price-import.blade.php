@@ -37,5 +37,33 @@
                 </div>
             </x-filament::section>
         @endif
+
+        <x-filament::section>
+            <x-slot name="heading">იმპორტის ისტორია და rollback</x-slot>
+            <x-slot name="description">Rollback აღადგენს იმპორტამდე არსებულ ფასს, მომწოდებელს, მარჟასა და მარაგს. უსაფრთხოების მიზნით იმუშავებს მხოლოდ უახლეს აქტიურ იმპორტზე, თუ მონაცემები შემდეგ ხელით არ შეცვლილა.</x-slot>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead><tr class="border-b dark:border-gray-700"><th class="p-2">თარიღი</th><th class="p-2">ფაილი</th><th class="p-2">სტრიქონები</th><th class="p-2">მომხმარებელი</th><th class="p-2">სტატუსი</th><th class="p-2"></th></tr></thead>
+                    <tbody>
+                    @forelse ($this->importHistory as $batch)
+                        <tr class="border-b dark:border-gray-800">
+                            <td class="p-2">{{ $batch->created_at?->format('Y-m-d H:i') }}</td>
+                            <td class="p-2">{{ $batch->file_name ?: '—' }}</td>
+                            <td class="p-2">{{ $batch->row_count }}</td>
+                            <td class="p-2">{{ $batch->importedBy?->name ?: 'სისტემა' }}</td>
+                            <td class="p-2">{{ $batch->rolled_back_at ? 'გაუქმებულია' : 'აქტიური' }}</td>
+                            <td class="p-2">
+                                @if (! $batch->rolled_back_at)
+                                    <x-filament::button wire:click="rollbackImport({{ $batch->id }})" wire:confirm="დარწმუნებული ხართ, რომ ამ იმპორტამდე არსებულ ფასებს აღადგენთ?" color="danger" size="sm">Rollback</x-filament::button>
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td class="p-3 text-gray-500" colspan="6">იმპორტის ისტორია ჯერ არ არის.</td></tr>
+                    @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </x-filament::section>
     </div>
 </x-filament-panels::page>

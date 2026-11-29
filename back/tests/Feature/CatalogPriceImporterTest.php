@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\CatalogPriceImport;
 use App\Models\QuoteCatalogItem;
 use App\Models\Service;
 use App\Models\Supplier;
@@ -100,5 +101,64 @@ class CatalogPriceImporterTest extends TestCase
         $this->assertSame(1, $preview['valid']);
         $this->assertSame('USD', $preview['rows'][0]['data']['currency']);
         @unlink($path);
+    }
+
+    public function test_import_history_can_safely_restore_previous_catalog_values(): void
+    {
+        $service = Service::query()->create([
+            'name' => 'Network', 'title' => 'Network', 'slug' => 'network-test',
+            'description' => 'Network', 'is_published' => true,
+        ]);
+        $item = QuoteCatalogItem::query()->create([
+            'service_id' => $service->getKey(), 'component_key' => 'switch-test',
+            'name' => 'Switch', 'category' => 'network', 'purchase_price' => 100,
+            'currency' => 'GEL', 'exchange_rate' => 1, 'markup_percentage' => 50,
+            'stock_quantity' => 5, 'is_active' => true,
+        ]);
+        $path = tempnam(sys_get_temp_dir(), 'catalog-import-');
+        file_put_contents($path, "component_key,service_slug,purchase_price,currency,exchange_rate,markup_percentage,stock_quantity\nswitch-test,network-test,150,USD,2.7,60,12\n");
+
+        $importer = app(CatalogPriceImporter::class);
+        $preview = $importer->preview($path, 'csv');
+        $batch = $importer->importWithHistory($preview['rows'], 'prices.csv');
+        $this->assertSame('prices.csv', $batch->file_name);
+        $this->assertSame(150.0, (float) $item->fresh()->purchase_price);
+
+        $this->assertSame(1, $importer->rollback($batch));
+        $item->refresh();
+        $this->assertSame(100.0, (float) $item->purchase_price);
+        $this->assertSame('GEL', $item->currency);
+        $this->assertSame(5.0, (float) $item->stock_quantity);
+        $this->assertNotNull($batch->fresh()->rolled_back_at);
+        $this->assertSame(1, CatalogPriceImport::query()->count());
+        @unlink($path);
+    }
+
+    public function test_rollback_stops_when_catalog_was_changed_after_import(): void
+    {
+        $service = Service::query()->create([
+            'name' => 'Network', 'title' => 'Network', 'slug' => 'network-change-test',
+            'description' => 'Network', 'is_published' => true,
+        ]);
+        $item = QuoteCatalogItem::query()->create([
+            'service_id' => $service->getKey(), 'component_key' => 'router-test',
+            'name' => 'Router', 'category' => 'network', 'purchase_price' => 100,
+            'currency' => 'GEL', 'exchange_rate' => 1, 'markup_percentage' => 50, 'is_active' => true,
+        ]);
+        $path = tempnam(sys_get_temp_dir(), 'catalog-import-');
+        file_put_contents($path, "component_key,service_slug,purchase_price,currency,exchange_rate,markup_percentage\nrouter-test,network-change-test,120,GEL,1,50\n");
+        $importer = app(CatalogPriceImporter::class);
+        $batch = $importer->importWithHistory($importer->preview($path, 'csv')['rows']);
+        $item->update(['purchase_price' => 130]);
+
+        try {
+            $importer->rollback($batch);
+            $this->fail('Rollback should reject a manually changed catalog row.');
+        } catch (\RuntimeException) {
+            $this->assertSame(130.0, (float) $item->fresh()->purchase_price);
+            $this->assertNull($batch->fresh()->rolled_back_at);
+        } finally {
+            @unlink($path);
+        }
     }
 }

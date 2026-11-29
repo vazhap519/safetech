@@ -200,6 +200,24 @@ class QuoteCatalogItemResource extends Resource
                 Filter::make('out_of_stock')
                     ->label('მარაგი ამოიწურა')
                     ->query(fn ($query) => $query->whereNotNull('stock_quantity')->where('stock_quantity', '<=', 0)),
+                Filter::make('low_stock')
+                    ->label('დაბალი მარაგი (≤ 5)')
+                    ->query(fn ($query) => $query->where('stock_quantity', '>', 0)->where('stock_quantity', '<=', 5)),
+                Filter::make('incomplete_pricing')
+                    ->label('არასრული ფასის მონაცემები')
+                    ->query(fn ($query) => $query->where(function ($query): void {
+                        $query->whereNull('supplier_id')
+                            ->orWhere(function ($query): void {
+                                $query->whereNull('purchase_price')->whereNull('sale_price');
+                            });
+                    })),
+                Filter::make('suspicious_pricing')
+                    ->label('საეჭვო ფასი ან კურსი')
+                    ->query(fn ($query) => $query->where(function ($query): void {
+                        $query->where(function ($query): void {
+                            $query->where('currency', '<>', 'GEL')->where('exchange_rate', '<=', 1);
+                        })->orWhereRaw('sale_price IS NOT NULL AND purchase_price IS NOT NULL AND sale_price < (purchase_price * exchange_rate)');
+                    })),
             ])
             ->defaultSort('updated_at', 'desc')
             ->recordActions([EditAction::make()])
