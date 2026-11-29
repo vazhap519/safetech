@@ -92,9 +92,9 @@ export default async function PackagesPage() {
   ]);
 
   return (
-    <main className="mx-auto max-w-container-max px-5 py-12 md:px-8 md:py-16 xl:px-14">
+    <main className="mx-auto max-w-container-max overflow-x-clip px-4 pb-14 pt-28 sm:px-5 sm:pb-16 sm:pt-32 md:px-8 md:pt-36 xl:px-14">
       <header className="mx-auto max-w-4xl text-center">
-        <h1 className="text-4xl font-bold text-on-surface md:text-6xl">
+        <h1 className="break-words text-3xl font-bold leading-tight text-on-surface sm:text-4xl md:text-6xl">
           {text.heading}
         </h1>
         <p className="mt-5 text-lg leading-8 text-on-surface-variant">
@@ -102,7 +102,7 @@ export default async function PackagesPage() {
         </p>
       </header>
       <section
-        className="mt-12 grid gap-6 lg:grid-cols-2"
+        className="mt-10 grid min-w-0 gap-5 sm:mt-12 lg:grid-cols-2 lg:gap-6"
         aria-label={text.heading}
       >
         {packages.map((item) => {
@@ -113,7 +113,7 @@ export default async function PackagesPage() {
           return (
             <article
               key={item.id}
-              className="flex flex-col rounded-3xl border border-outline-variant/30 bg-surface-container p-6 shadow-sm md:p-8"
+              className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-outline-variant/30 bg-surface-container p-5 shadow-sm sm:rounded-3xl sm:p-6 md:p-8"
             >
               <p className="text-sm font-semibold text-primary">
                 {item.service.name}
@@ -128,10 +128,10 @@ export default async function PackagesPage() {
               <h3 className="mt-6 font-semibold text-on-surface">
                 {text.items}
               </h3>
-              <ul className="mt-3 space-y-2 text-sm text-on-surface-variant">
+              <ul className="mt-3 min-w-0 space-y-2 text-sm text-on-surface-variant">
                 {item.items.map((part) => (
-                  <li key={part.key} className="flex justify-between gap-4">
-                    <span>
+                  <li key={part.key} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-3">
+                    <span className="min-w-0 break-words">
                       {part.name}
                       {part.brand || part.model
                         ? ` — ${[part.brand, part.model].filter(Boolean).join(" ")}`
@@ -143,7 +143,7 @@ export default async function PackagesPage() {
                   </li>
                 ))}
               </ul>
-              <dl className="mt-6 grid grid-cols-2 gap-2 text-sm">
+              <dl className="mt-6 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
                 {(
                   Object.keys(text.labels) as Array<keyof typeof text.labels>
                 ).map((key) => (
