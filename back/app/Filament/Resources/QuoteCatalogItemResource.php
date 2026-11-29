@@ -8,7 +8,9 @@ use App\Models\QuoteCatalogItem;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -146,6 +148,39 @@ class QuoteCatalogItemResource extends Resource
                     Textarea::make('notes')->label('შიდა შენიშვნა')->rows(3),
                 ])
                 ->columns(2),
+            Section::make('მომწოდებლების შეთავაზებები')
+                ->description('შეინახეთ ერთი კომპონენტის რამდენიმე მომწოდებლის ფასი, მარაგი და მიწოდების პირობები. საუკეთესო შეთავაზება შეგიძლიათ ზედა მოქმედებიდან აირჩიოთ.')
+                ->visibleOn('edit')
+                ->schema([
+                    Repeater::make('supplierOffers')
+                        ->label('შეთავაზებები')
+                        ->relationship()
+                        ->schema([
+                            Select::make('supplier_id')->label('მომწოდებელი')
+                                ->relationship('supplier', 'name', fn ($query) => $query->where('is_active', true))
+                                ->searchable()->preload()->required()->distinct(),
+                            TextInput::make('purchase_price')->label('შესყიდვის ფასი')->numeric()->minValue(0)->required(),
+                            Select::make('currency')->label('ვალუტა')->options([
+                                'GEL' => 'GEL', 'USD' => 'USD', 'EUR' => 'EUR', 'GBP' => 'GBP',
+                                'TRY' => 'TRY', 'CNY' => 'CNY',
+                            ])->default('GEL')->required(),
+                            TextInput::make('exchange_rate')->label('კურსი ლარში')->numeric()->minValue(0.000001)->default(1)->required(),
+                            TextInput::make('stock_quantity')->label('მარაგი')->numeric()->minValue(0),
+                            TextInput::make('minimum_order_quantity')->label('მინ. შეკვეთა')->numeric()->minValue(0.01)->default(1)->required(),
+                            TextInput::make('lead_time_days')->label('მიწოდება')->suffix('დღე')->integer()->minValue(0),
+                            DatePicker::make('valid_until')->label('ფასი მოქმედებს თარიღამდე')->native(false),
+                            Toggle::make('is_active')->label('აქტიური')->default(true),
+                            Textarea::make('notes')->label('შენიშვნა')->rows(2)->columnSpanFull(),
+                        ])
+                        ->columns(3)
+                        ->defaultItems(0)
+                        ->addActionLabel('მომწოდებლის შეთავაზების დამატება')
+                        ->collapsible()
+                        ->itemLabel(fn (array $state): ?string => filled($state['purchase_price'] ?? null)
+                            ? ($state['purchase_price'].' '.($state['currency'] ?? 'GEL'))
+                            : 'ახალი შეთავაზება')
+                        ->columnSpanFull(),
+                ]),
             Section::make('ფასების ისტორია')
                 ->visibleOn('edit')
                 ->schema([
@@ -179,6 +214,7 @@ class QuoteCatalogItemResource extends Resource
                 TextColumn::make('model')->label('მოდელი')->searchable()->toggleable(),
                 TextColumn::make('sku')->label('SKU')->searchable()->toggleable(),
                 TextColumn::make('supplierRelation.name')->label('მომწოდებელი')->searchable()->toggleable(),
+                TextColumn::make('supplier_offers_count')->counts('supplierOffers')->label('შეთავაზებები')->sortable(),
                 TextInputColumn::make('purchase_price')->label('შესყიდვა')->rules(['nullable', 'numeric', 'min:0'])->sortable(),
                 TextColumn::make('currency')->label('ვალუტა')->badge()->sortable(),
                 TextInputColumn::make('exchange_rate')->label('კურსი')->rules(['required', 'numeric', 'min:0.000001'])->sortable(),

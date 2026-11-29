@@ -18,4 +18,9 @@ class Supplier extends Model
     {
         return $this->hasMany(QuoteCatalogItem::class);
     }
+
+    public function offers(): HasMany
+    {
+        return $this->hasMany(SupplierOffer::class);
+    }
 }
