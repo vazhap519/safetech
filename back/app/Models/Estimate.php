@@ -88,9 +88,10 @@ class Estimate extends Model
             default => 'unpaid',
         };
 
-        if ($this->payment_status !== $status) {
-            $this->updateQuietly(['payment_status' => $status]);
-        }
+        // Payment events may hold an older in-memory Estimate instance while a
+        // different payment has already changed the persisted status.
+        $this->updateQuietly(['payment_status' => $status]);
+        $this->payment_status = $status;
     }
 
     protected static function booted(): void
