@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\EstimateResource\Pages;
+use App\Filament\Resources\EstimateResource\RelationManagers\EmailDeliveriesRelationManager;
 use App\Filament\Resources\EstimateResource\RelationManagers\PaymentsRelationManager;
 use App\Filament\Support\NavigationGroup;
 use App\Models\Estimate;
@@ -421,7 +422,7 @@ class EstimateResource extends Resource
 
     public static function getRelations(): array
     {
-        return [PaymentsRelationManager::class];
+        return [PaymentsRelationManager::class, EmailDeliveriesRelationManager::class];
     }
 
     /**
