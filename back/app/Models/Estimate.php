@@ -89,9 +89,12 @@ class Estimate extends Model
         };
 
         // Payment events may hold an older in-memory Estimate instance while a
-        // different payment has already changed the persisted status.
-        $this->updateQuietly(['payment_status' => $status]);
-        $this->payment_status = $status;
+        // different payment has already changed the persisted status. A direct
+        // query avoids Eloquent skipping the write because that stale instance
+        // already happens to contain the newly calculated value.
+        static::query()->whereKey($this->getKey())->update(['payment_status' => $status]);
+        $this->setAttribute('payment_status', $status);
+        $this->syncOriginalAttribute('payment_status');
     }
 
     protected static function booted(): void
