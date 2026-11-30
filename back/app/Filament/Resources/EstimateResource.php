@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\EstimateResource\Pages;
+use App\Filament\Resources\EstimateResource\RelationManagers\PaymentsRelationManager;
 use App\Filament\Support\NavigationGroup;
 use App\Models\Estimate;
 use App\Support\Estimators\EstimateCalculator;
@@ -25,6 +26,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class EstimateResource extends Resource
 {
@@ -330,6 +332,7 @@ class EstimateResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->withSum('payments', 'amount'))
             ->columns([
                 TextColumn::make('estimate_number')
                     ->label('კოდი')
@@ -360,6 +363,14 @@ class EstimateResource extends Resource
                     ->formatStateUsing(fn ($state): string => self::formatMoney((float) $state))
                     ->sortable(),
                 TextColumn::make('payment_status')->label('გადახდა')->badge()->sortable(),
+                TextColumn::make('paid_amount')
+                    ->label('გადახდილი')
+                    ->state(fn (Estimate $record): float => $record->paidAmount())
+                    ->money('GEL'),
+                TextColumn::make('balance_due')
+                    ->label('დავალიანება')
+                    ->state(fn (Estimate $record): float => $record->balanceDue())
+                    ->money('GEL'),
                 TextColumn::make('profit_total')
                     ->label('მოგება')
                     ->formatStateUsing(fn ($state): string => self::formatMoney((float) $state))
@@ -406,6 +417,11 @@ class EstimateResource extends Resource
             'create' => Pages\CreateEstimate::route('/create'),
             'edit' => Pages\EditEstimate::route('/{record}/edit'),
         ];
+    }
+
+    public static function getRelations(): array
+    {
+        return [PaymentsRelationManager::class];
     }
 
     /**

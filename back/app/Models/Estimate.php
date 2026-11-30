@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 class Estimate extends Model
@@ -53,6 +54,49 @@ class Estimate extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    public function payments(): HasMany
+    {
+        return $this->hasMany(EstimatePayment::class)->orderByDesc('paid_at');
+    }
+
+    public function paidAmount(): float
+    {
+        if ($this->relationLoaded('payments')) {
+            return round((float) $this->payments->sum('amount'), 2);
+        }
+
+        if (array_key_exists('payments_sum_amount', $this->attributes)) {
+            return round((float) ($this->attributes['payments_sum_amount'] ?? 0), 2);
+        }
+
+        return round((float) $this->payments()->sum('amount'), 2);
+    }
+
+    public function balanceDue(): float
+    {
+        return round(max(0, (float) $this->final_total - $this->paidAmount()), 2);
+    }
+
+    public function syncPaymentStatus(): void
+    {
+        $paid = $this->paidAmount();
+        $total = round(max(0, (float) $this->final_total), 2);
+        $status = match (true) {
+            $total > 0 && $paid >= $total => 'paid',
+            $paid > 0 => 'partial',
+            $this->due_date?->lt(today()) => 'overdue',
+            default => 'unpaid',
+        };
+
+        // Payment events may hold an older in-memory Estimate instance while a
+        // different payment has already changed the persisted status. A direct
+        // query avoids Eloquent skipping the write because that stale instance
+        // already happens to contain the newly calculated value.
+        static::query()->whereKey($this->getKey())->update(['payment_status' => $status]);
+        $this->setAttribute('payment_status', $status);
+        $this->syncOriginalAttribute('payment_status');
+    }
+
     protected static function booted(): void
     {
         static::creating(function (Estimate $estimate): void {
@@ -65,6 +109,12 @@ class Estimate extends Model
                 now()->format('YmdHis'),
                 Str::upper(Str::random(4)),
             );
+        });
+
+        static::updated(function (Estimate $estimate): void {
+            if ($estimate->wasChanged(['final_total', 'due_date'])) {
+                $estimate->syncPaymentStatus();
+            }
         });
     }
 }

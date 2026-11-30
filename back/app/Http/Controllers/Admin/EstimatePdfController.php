@@ -15,6 +15,7 @@ class EstimatePdfController extends Controller
     public function __invoke(Estimate $estimate): Response
     {
         abort_unless(auth()->user()?->is_admin, 403);
+        $estimate->load(['payments.creator']);
 
         $branding = SiteSetting::query()
             ->where('key', 'branding')
@@ -27,7 +28,7 @@ class EstimatePdfController extends Controller
 
         $paymentPayload = implode("\n", array_filter([
             "SafeTech invoice {$estimate->estimate_number}",
-            'Amount: '.number_format((float) $estimate->final_total, 2, '.', '').' GEL',
+            'Amount due: '.number_format($estimate->balanceDue(), 2, '.', '').' GEL',
             $estimate->bank_name ? "Bank: {$estimate->bank_name}" : null,
             $estimate->bank_account ? "IBAN: {$estimate->bank_account}" : null,
             'Reference: '.($estimate->payment_reference ?: $estimate->estimate_number),
