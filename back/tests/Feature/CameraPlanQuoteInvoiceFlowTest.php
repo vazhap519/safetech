@@ -6,6 +6,7 @@ use App\Filament\Pages\QuoteEnginePage;
 use App\Filament\Resources\EstimateResource\Pages\EditEstimate;
 use App\Models\CameraPlan;
 use App\Models\Estimate;
+use App\Models\EstimatePayment;
 use App\Models\Service;
 use App\Models\User;
 use App\Support\Calculators\CanonicalServiceCalculator;
@@ -88,18 +89,33 @@ class CameraPlanQuoteInvoiceFlowTest extends TestCase
             ->assertHeader('content-type', 'application/pdf')
             ->assertHeader('x-robots-tag', 'noindex, nofollow, noarchive');
 
-        Livewire::test(EditEstimate::class, ['record' => $estimate->getRouteKey()])
-            ->fillForm(['payment_status' => 'partial'])
-            ->call('save')
-            ->assertHasNoFormErrors();
+        $firstPayment = round((float) $estimate->final_total * 0.4, 2);
+        EstimatePayment::query()->create([
+            'estimate_id' => $estimate->getKey(),
+            'amount' => $firstPayment,
+            'paid_at' => now(),
+            'method' => 'bank_transfer',
+            'reference' => 'PAYMENT-1',
+            'created_by' => $admin->getKey(),
+        ]);
 
-        $this->assertSame('partial', $estimate->refresh()->payment_status);
+        $estimate->refresh();
+        $this->assertSame('partial', $estimate->payment_status);
+        $this->assertSame($firstPayment, $estimate->paidAmount());
+        $this->assertSame(round((float) $estimate->final_total - $firstPayment, 2), $estimate->balanceDue());
 
-        Livewire::test(EditEstimate::class, ['record' => $estimate->getRouteKey()])
-            ->fillForm(['payment_status' => 'paid'])
-            ->call('save')
-            ->assertHasNoFormErrors();
+        EstimatePayment::query()->create([
+            'estimate_id' => $estimate->getKey(),
+            'amount' => $estimate->balanceDue(),
+            'paid_at' => now()->addMinute(),
+            'method' => 'cash',
+            'reference' => 'PAYMENT-2',
+            'created_by' => $admin->getKey(),
+        ]);
 
-        $this->assertSame('paid', $estimate->refresh()->payment_status);
+        $estimate->refresh();
+        $this->assertSame('paid', $estimate->payment_status);
+        $this->assertSame(0.0, $estimate->balanceDue());
+        $this->assertCount(2, $estimate->payments);
     }
 }

@@ -283,7 +283,36 @@
             <td>სრული ღირებულება</td>
             <td class="text-right">{{ $money($estimate->final_total) }}</td>
         </tr>
+        @if($estimate->paidAmount() > 0)
+            <tr>
+                <td>გადახდილი</td>
+                <td class="text-right">{{ $money($estimate->paidAmount()) }}</td>
+            </tr>
+        @endif
+        <tr>
+            <td>დარჩენილი დავალიანება</td>
+            <td class="text-right">{{ $money($estimate->balanceDue()) }}</td>
+        </tr>
     </table>
+
+    @if($estimate->payments->isNotEmpty())
+        <h2>გადახდების ისტორია</h2>
+        <table>
+            <thead>
+                <tr><th>თარიღი</th><th>მეთოდი</th><th>ტრანზაქცია</th><th class="text-right">თანხა</th></tr>
+            </thead>
+            <tbody>
+                @foreach($estimate->payments as $payment)
+                    <tr>
+                        <td>{{ $payment->paid_at?->format('Y-m-d H:i') }}</td>
+                        <td>{{ $payment->method }}</td>
+                        <td>{{ $payment->reference ?: '—' }}</td>
+                        <td class="text-right">{{ $money($payment->amount) }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
 
     @if($estimate->bank_name || $estimate->bank_account || $paymentQr)
         <table class="meta" style="margin-top: 22px;">
