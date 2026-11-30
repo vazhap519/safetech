@@ -330,7 +330,7 @@ function buildImageSitemapItems(services, projects) {
 export async function fetchImageSitemapItems() {
   const [services, projects] = await Promise.all([
     fetchAllPaginated("/services", { view: "sitemap" }),
-    fetchAllPaginated("/projects"),
+    fetchAllPaginated("/projects", { view: "sitemap" }),
   ]);
 
   return buildImageSitemapItems(services, projects);
@@ -357,7 +357,7 @@ export async function getSitemapIndexPaths() {
     projectCategoriesResponse,
   ] = await Promise.all([
     fetchAllPaginated("/services", { view: "sitemap" }),
-    fetchAllPaginated("/projects"),
+    fetchAllPaginated("/projects", { view: "sitemap" }),
     fetchAllPaginated("/pages"),
     safeFetchJson(buildSitemapApiUrl("/service-categories")),
     safeFetchJson(buildSitemapApiUrl("/project-categories")),

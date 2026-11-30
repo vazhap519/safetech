@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Domain\Content\Contracts\ProjectRepository;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ProjectResource;
+use App\Http\Resources\ProjectSitemapResource;
 use App\Http\Resources\ProjectSummaryResource;
+use App\Models\Project;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -16,6 +18,39 @@ final class ProjectController extends Controller
     {
         $featured = $request->has('featured') ? $request->boolean('featured') : null;
         $category = $request->string('category')->toString() ?: null;
+        $view = $request->string('view')->toString();
+
+        if ($view === 'sitemap') {
+            $projects = Project::query()
+                ->publiclyVisible()
+                ->when($featured !== null, fn ($query) => $query->where('is_featured', $featured))
+                ->when(
+                    $category && $category !== 'all',
+                    fn ($query) => $query->whereHas(
+                        'projectCategory',
+                        fn ($categoryQuery) => $categoryQuery->where('slug', $category),
+                    ),
+                )
+                ->with('media')
+                ->get([
+                    'id',
+                    'slug',
+                    'name',
+                    'title',
+                    'description',
+                    'excerpt',
+                    'content',
+                    'image',
+                    'video_url',
+                    'seo',
+                    'translations',
+                    'published_at',
+                    'updated_at',
+                ]);
+
+            return ProjectSitemapResource::collection($projects);
+        }
+
         $projects = $repository->allPublished($featured, $category);
 
         $perPage = min(max($request->integer('per_page', 0), 0), 24);
@@ -28,7 +63,7 @@ final class ProjectController extends Controller
             $projects = $projects->slice(($page - 1) * $perPage, $perPage)->values();
         }
 
-        if ($request->string('view')->toString() === 'summary') {
+        if ($view === 'summary') {
             $collection = ProjectSummaryResource::collection($projects);
 
             return $perPage > 0

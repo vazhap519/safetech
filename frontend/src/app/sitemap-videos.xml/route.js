@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const entries = await Promise.all(supportedLocales.map(async (locale) => {
-    const projects = await fetchAllPaginated("/projects", { locale });
+    const projects = await fetchAllPaginated("/projects", { locale, view: "sitemap" });
     return projects.filter(isIndexableProject).flatMap((project) => {
       const video = getProjectVideo(project, locale);
       if (!video) return [];
