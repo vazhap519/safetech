@@ -14,8 +14,14 @@ on:
       - "back/tests/Unit/CctvEngineeringCalculatorTest.php"
       - "back/tests/Feature/CameraPlanApiTest.php"
       - "back/tests/Feature/CameraPlanQuoteInvoiceFlowTest.php"
+      - "back/tests/Feature/EstimatePaymentTest.php"
+      - "back/tests/Feature/EstimateCreditNoteTest.php"
+      - "back/tests/Feature/SendEstimateInvoiceEmailTest.php"
       - "back/app/Filament/Pages/QuoteEnginePage.php"
       - "back/app/Http/Controllers/Admin/EstimatePdfController.php"
+      - "back/app/Jobs/SendEstimateInvoiceEmail.php"
+      - "back/app/Models/EstimatePayment.php"
+      - "back/app/Models/EstimateCreditNote.php"
       - ".github/workflows/cctv-planner-checks.yml"
 
 permissions:
@@ -47,4 +53,4 @@ jobs:
       - name: Verify migrations and isolated CCTV unit/API tests
         run: |
           php artisan migrate:fresh --force
-          php artisan test tests/Unit/CctvEngineeringCalculatorTest.php tests/Feature/CameraPlanApiTest.php tests/Feature/CameraPlanVisionApiTest.php tests/Feature/CameraPlanQuoteInvoiceFlowTest.php tests/Feature/EstimatePdfTest.php
+          php artisan test tests/Unit/CctvEngineeringCalculatorTest.php tests/Feature/CameraPlanApiTest.php tests/Feature/CameraPlanVisionApiTest.php tests/Feature/CameraPlanQuoteInvoiceFlowTest.php tests/Feature/EstimatePdfTest.php tests/Feature/EstimatePaymentTest.php tests/Feature/EstimateCreditNoteTest.php tests/Feature/SendEstimateInvoiceEmailTest.php

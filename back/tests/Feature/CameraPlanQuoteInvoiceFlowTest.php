@@ -4,14 +4,19 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\QuoteEnginePage;
 use App\Filament\Resources\EstimateResource\Pages\EditEstimate;
+use App\Jobs\SendEstimateInvoiceEmail;
+use App\Mail\EstimateInvoiceMail;
 use App\Models\CameraPlan;
 use App\Models\Estimate;
+use App\Models\EstimateEmailDelivery;
 use App\Models\EstimatePayment;
 use App\Models\Service;
 use App\Models\User;
 use App\Support\Calculators\CanonicalServiceCalculator;
+use App\Support\Estimates\EstimatePdfDocument;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -19,8 +24,9 @@ class CameraPlanQuoteInvoiceFlowTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_camera_plan_becomes_a_vat_invoice_and_downloadable_pdf(): void
+    public function test_complete_camera_plan_to_cancelled_invoice_business_flow(): void
     {
+        Mail::fake();
         $admin = User::factory()->create(['is_admin' => true]);
         $this->actingAs($admin);
         Filament::setCurrentPanel(Filament::getPanel('admin'));
@@ -89,6 +95,18 @@ class CameraPlanQuoteInvoiceFlowTest extends TestCase
             ->assertHeader('content-type', 'application/pdf')
             ->assertHeader('x-robots-tag', 'noindex, nofollow, noarchive');
 
+        $delivery = EstimateEmailDelivery::query()->create([
+            'estimate_id' => $estimate->getKey(),
+            'recipient_email' => $estimate->email,
+            'status' => 'pending',
+            'created_by' => $admin->getKey(),
+        ]);
+        (new SendEstimateInvoiceEmail($delivery->getKey()))->handle(app(EstimatePdfDocument::class));
+
+        Mail::assertSent(EstimateInvoiceMail::class, fn (EstimateInvoiceMail $mail): bool => $mail->hasTo('client@example.com')
+            && count($mail->attachments()) === 1);
+        $this->assertSame('sent', $delivery->refresh()->status);
+
         $firstPayment = round((float) $estimate->final_total * 0.4, 2);
         EstimatePayment::query()->create([
             'estimate_id' => $estimate->getKey(),
@@ -102,20 +120,21 @@ class CameraPlanQuoteInvoiceFlowTest extends TestCase
         $estimate->refresh();
         $this->assertSame('partial', $estimate->payment_status);
         $this->assertSame($firstPayment, $estimate->paidAmount());
-        $this->assertSame(round((float) $estimate->final_total - $firstPayment, 2), $estimate->balanceDue());
+        $remainingBalance = round((float) $estimate->final_total - $firstPayment, 2);
+        $this->assertSame($remainingBalance, $estimate->balanceDue());
 
-        EstimatePayment::query()->create([
-            'estimate_id' => $estimate->getKey(),
-            'amount' => $estimate->balanceDue(),
-            'paid_at' => now()->addMinute(),
-            'method' => 'cash',
-            'reference' => 'PAYMENT-2',
-            'created_by' => $admin->getKey(),
-        ]);
+        $creditNote = $estimate->cancelWithCreditNote('Client cancelled the remaining camera installation scope', $admin->getKey());
 
         $estimate->refresh();
-        $this->assertSame('paid', $estimate->payment_status);
+        $this->assertNotNull($creditNote);
+        $this->assertSame($remainingBalance, (float) $creditNote->amount);
+        $this->assertSame('issued', $creditNote->status);
+        $this->assertSame('cancelled', $estimate->payment_status);
         $this->assertSame(0.0, $estimate->balanceDue());
-        $this->assertCount(2, $estimate->payments);
+        $this->assertCount(1, $estimate->payments);
+        $this->assertCount(1, $estimate->creditNotes);
+
+        $cancelledPdf = app(EstimatePdfDocument::class)->render($estimate);
+        $this->assertStringStartsWith('%PDF-', $cancelledPdf);
     }
 }
