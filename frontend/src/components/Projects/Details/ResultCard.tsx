@@ -20,7 +20,7 @@ export default function ResultCard({ result }: { result: Result }) {
         >
             {isCompactMetric && metric ? (
                 <strong
-                    className={`mb-4 block break-words text-center text-4xl font-bold sm:text-5xl ${secondary ? "text-secondary-container" : "text-primary-container"}`}
+                    className={`mb-4 block whitespace-nowrap text-center text-4xl font-bold sm:text-5xl ${secondary ? "text-secondary-container" : "text-primary-container"}`}
                 >
                     {metric}
                 </strong>
@@ -32,13 +32,13 @@ export default function ResultCard({ result }: { result: Result }) {
             ) : null}
             {!isCompactMetric && metric ? (
                 factList.length > 1 ? (
-                    <ul className="mb-4 list-inside list-disc space-y-2 break-words text-left text-base leading-7 text-on-surface-variant [overflow-wrap:anywhere]">
+                    <ul className="mb-4 list-inside list-disc space-y-2 break-words text-left text-base leading-7 text-on-surface-variant">
                         {factList.map((fact, index) => (
                             <li key={`${index}-${fact}`}>{fact.replace(/[.;]+$/, "")}</li>
                         ))}
                     </ul>
                 ) : (
-                    <p className="mb-4 whitespace-pre-line break-words text-left text-base leading-7 text-on-surface-variant [overflow-wrap:anywhere]">
+                    <p className="mb-4 whitespace-pre-line break-words text-left text-base leading-7 text-on-surface-variant">
                         {metric}
                     </p>
                 )

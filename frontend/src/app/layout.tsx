@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import localFont from "next/font/local";
+import { Noto_Sans_Georgian } from "next/font/google";
 import { cookies } from "next/headers";
 
 import "./globals.css";
@@ -35,22 +35,12 @@ import {
 import { createTranslator } from "@/lib/translations";
 import { ANALYTICS_CONSENT_COOKIE } from "@/lib/consent-config";
 
-const siteFont = localFont({
-    src: [
-        {
-            path: "../assets/fonts/firago-400.woff2",
-            weight: "400",
-            style: "normal",
-        },
-        {
-            path: "../assets/fonts/firago-600.woff2",
-            weight: "600 900",
-            style: "normal",
-        },
-    ],
-    display: "optional",
+const siteFont = Noto_Sans_Georgian({
+    subsets: ["georgian", "latin"],
+    weight: ["400", "500", "600", "700"],
+    display: "swap",
     fallback: ["Segoe UI", "Arial", "sans-serif"],
-    adjustFontFallback: "Arial",
+    adjustFontFallback: true,
     preload: true,
     variable: "--font-site",
 });

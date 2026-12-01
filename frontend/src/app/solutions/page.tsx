@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 
 import { getCurrentLocale } from "@/lib/locale-server";
 import { createMetadata, localizeHref } from "@/lib/seo";
@@ -28,5 +29,38 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function SolutionsPage() {
   const locale = await getCurrentLocale();
   const text = content[locale];
-  return <main className="mx-auto max-w-container-max px-5 py-12 md:px-8 md:py-16 xl:px-14"><header className="mx-auto max-w-4xl text-center"><h1 className="text-4xl font-bold text-on-surface md:text-6xl">{text.heading}</h1><p className="mt-5 text-lg leading-8 text-on-surface-variant">{text.intro}</p></header><section className="mt-12 grid gap-5 md:grid-cols-2 xl:grid-cols-3">{text.types.map(([name, description], index) => { const [objectType, service] = solutionTargets[index]; return <article className="rounded-2xl border border-outline-variant/30 bg-surface-container p-6" key={name}><h2 className="text-2xl font-bold text-on-surface">{name}</h2><p className="mt-3 leading-7 text-on-surface-variant">{description}</p><Link className="mt-6 inline-flex font-semibold text-primary" href={localizeHref(`/packages?object=${objectType}&service=${service}#quote-wizard`, locale)}>{text.open} →</Link></article>; })}</section></main>;
+  return (
+    <main className="mx-auto max-w-container-max px-5 pb-12 pt-28 md:px-8 md:pb-16 xl:px-14">
+      <header className="mx-auto max-w-4xl text-center">
+        <h1 className="text-4xl font-bold text-on-surface md:text-6xl">{text.heading}</h1>
+        <p className="mt-5 text-lg leading-8 text-on-surface-variant">{text.intro}</p>
+      </header>
+      <section className="mt-12 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+        {text.types.map(([name, description], index) => {
+          const [objectType, service] = solutionTargets[index];
+          return (
+            <article
+              className="flex h-full flex-col justify-between rounded-2xl border border-outline-variant/30 bg-surface-container p-6"
+              key={name}
+            >
+              <div>
+                <h2 className="line-clamp-2 text-2xl font-bold text-on-surface">{name}</h2>
+                <p className="mt-3 leading-7 text-on-surface-variant">{description}</p>
+              </div>
+              <Link
+                className="group mt-6 inline-flex items-center gap-2 font-semibold text-primary transition-colors hover:text-secondary"
+                href={localizeHref(`/packages?object=${objectType}&service=${service}#quote-wizard`, locale)}
+              >
+                <span>{text.open}</span>
+                <ArrowRight
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-1"
+                />
+              </Link>
+            </article>
+          );
+        })}
+      </section>
+    </main>
+  );
 }

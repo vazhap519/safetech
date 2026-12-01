@@ -11,6 +11,7 @@ type OrganizationContact = {
     phones?: string[];
     email?: string;
     address?: string;
+    hours?: string;
 };
 
 type OrganizationBranding = {
@@ -18,6 +19,14 @@ type OrganizationBranding = {
     footerLogo?: string | null;
     defaultImage?: string | null;
 };
+
+const DEFAULT_BUSINESS_PHONES = ["+995 571 430 169", "+995 557 316 310"];
+const SERVED_CITIES = [
+    { "@type": "City", name: "Tbilisi" },
+    { "@type": "City", name: "Khashuri" },
+    { "@type": "City", name: "Borjomi" },
+    { "@type": "City", name: "Bakuriani" },
+];
 
 export function buildOrganizationEntity({
     branding,
@@ -42,41 +51,30 @@ export function buildOrganizationEntity({
             branding.defaultImage ||
             DEFAULT_SOCIAL_IMAGE,
     );
-    const phones = [
+    const configuredPhones = [
         ...(contact.phones ?? []),
         ...(contact.phone ? [contact.phone] : []),
     ].filter(Boolean);
-    const uniquePhones = [...new Set(phones)];
+    const uniquePhones = [
+        ...new Set(
+            configuredPhones.length
+                ? configuredPhones
+                : DEFAULT_BUSINESS_PHONES,
+        ),
+    ];
     const primaryPhone = uniquePhones[0];
     const availableLanguage = supportedLocales.map(getLanguageTag);
-    const contactPoint =
-        uniquePhones.length || contact.email
-            ? [
-                  ...(uniquePhones.length
-                      ? uniquePhones.map((phone) => ({
-                            "@type": "ContactPoint",
-                            contactType,
-                            telephone: phone,
-                            ...(contact.email ? { email: contact.email } : {}),
-                            areaServed: TARGET_COUNTRY_CODE,
-                            availableLanguage,
-                        }))
-                      : [
-                            {
-                                "@type": "ContactPoint",
-                                contactType,
-                                ...(contact.email ? { email: contact.email } : {}),
-                                areaServed: TARGET_COUNTRY_CODE,
-                                availableLanguage,
-                            },
-                        ]),
-              ]
-            : undefined;
+    const contactPoint = uniquePhones.map((phone) => ({
+        "@type": "ContactPoint",
+        contactType,
+        telephone: phone,
+        ...(contact.email ? { email: contact.email } : {}),
+        areaServed: TARGET_COUNTRY_CODE,
+        availableLanguage,
+    }));
 
     return {
-        "@type": contact.address
-            ? ["Organization", "LocalBusiness", "ProfessionalService"]
-            : "Organization",
+        "@type": ["LocalBusiness", "ProfessionalService", "Organization"],
         name: siteName,
         url,
         logo,
@@ -86,19 +84,33 @@ export function buildOrganizationEntity({
             name: TARGET_COUNTRY_NAME,
             identifier: TARGET_COUNTRY_CODE,
         },
+        serviceArea: SERVED_CITIES,
         ...(description ? { description } : {}),
         ...(primaryPhone ? { telephone: primaryPhone } : {}),
         ...(contact.email ? { email: contact.email } : {}),
-        ...(contact.address
-            ? {
-                  address: {
-                      "@type": "PostalAddress",
-                      streetAddress: contact.address,
-                      addressCountry: TARGET_COUNTRY_CODE,
-                  },
-              }
-            : {}),
-        ...(contactPoint ? { contactPoint } : {}),
+        address: {
+            "@type": "PostalAddress",
+            ...(contact.address ? { streetAddress: contact.address } : {}),
+            addressLocality: "Tbilisi",
+            addressCountry: TARGET_COUNTRY_CODE,
+        },
+        openingHours: "Mo-Sa 09:30-19:00",
+        openingHoursSpecification: [
+            {
+                "@type": "OpeningHoursSpecification",
+                dayOfWeek: [
+                    "Monday",
+                    "Tuesday",
+                    "Wednesday",
+                    "Thursday",
+                    "Friday",
+                    "Saturday",
+                ],
+                opens: "09:30",
+                closes: "19:00",
+            },
+        ],
+        contactPoint,
         ...(socialUrls.length ? { sameAs: socialUrls } : {}),
     };
 }

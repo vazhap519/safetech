@@ -1,3 +1,5 @@
+import { ArrowRight } from "lucide-react";
+
 import LocalizedLink from "@/components/ui/LocalizedLink";
 import { getLocalServiceLandings } from "@/lib/local-service-landings";
 import type { Locale } from "@/lib/locales";
@@ -69,9 +71,10 @@ export default async function LocalServiceLinks({
                                         {copy.cta}
                                     </span>
                                 </span>
-                                <span aria-hidden="true" className="text-xl text-primary">
-                                    →
-                                </span>
+                                <ArrowRight
+                                    aria-hidden="true"
+                                    className="h-4 w-4 shrink-0 text-primary transition-transform group-hover:translate-x-1"
+                                />
                             </LocalizedLink>
                         </li>
                     ))}

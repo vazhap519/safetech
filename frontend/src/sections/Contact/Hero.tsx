@@ -1,4 +1,5 @@
-import ConsultationTrigger from "@/components/consultation/ConsultationTrigger";
+import { ArrowDown } from "lucide-react";
+
 import Typography from "@/components/ui/Typography";
 import { getSiteSettings } from "@/lib/site-settings";
 import { translateText } from "@/lib/translations";
@@ -16,13 +17,17 @@ export default async function Hero() {
         translations,
         "contact.hero.button",
         locale,
-        null,
+        {
+            ka: "კონსულტაციის მიღება",
+            en: "Get consultation",
+            ru: "Получить консультацию",
+        },
     );
 
     if (!title && !description && !buttonLabel) return null;
 
     return (
-        <section className="hero-mesh topology-grid relative flex min-h-[clamp(22rem,46svh,30rem)] items-center justify-center overflow-hidden px-5 pb-10 pt-16 sm:pb-12 md:pt-20">
+        <section className="hero-mesh topology-grid relative flex min-h-[clamp(22rem,46svh,30rem)] items-center justify-center overflow-hidden px-5 pb-10 pt-24 sm:pb-12 md:pt-28">
             <div className="pointer-events-none absolute inset-0">
                 <div className="animated-glow absolute left-1/4 top-1/4 h-48 w-48 rounded-full bg-primary/10 blur-[80px] md:h-96 md:w-96 md:blur-[120px]" />
                 <div
@@ -54,11 +59,13 @@ export default async function Hero() {
 
                 {buttonLabel ? (
                     <div className="flex justify-center">
-                        <ConsultationTrigger
-                            className="rounded-full px-unit-lg py-4"
+                        <a
+                            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-sky-500 px-6 py-3 text-base font-semibold text-white shadow-lg shadow-sky-500/25 transition-all hover:bg-sky-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                            href="#contact-form"
                         >
-                            {buttonLabel}
-                        </ConsultationTrigger>
+                            <span>{buttonLabel}</span>
+                            <ArrowDown aria-hidden="true" className="h-4 w-4 shrink-0" />
+                        </a>
                     </div>
                 ) : null}
             </div>

@@ -1,5 +1,6 @@
+import { ArrowRight } from "lucide-react";
+
 import { CARD_ACTION_CLASS } from "@/components/ui/cardAction";
-import Icon from "@/components/ui/Icon";
 import Link from "next/link";
 import { localizeHref } from "@/lib/seo";
 import { getSiteSettings } from "@/lib/site-settings";
@@ -23,12 +24,15 @@ export default async function ProjectDetailsLink({
 
     return (
         <Link
-            className={`${CARD_ACTION_CLASS} ${className}`.trim()}
+            className={`${CARD_ACTION_CLASS} group ${className}`.trim()}
             href={localizeHref(`/projects/${slug}`, locale)}
             prefetch={false}
         >
-            {label}
-            <Icon aria-hidden="true" name="arrow_forward" />
+            <span>{label}</span>
+            <ArrowRight
+                aria-hidden="true"
+                className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-1"
+            />
         </Link>
     );
 }

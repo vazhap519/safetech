@@ -179,7 +179,7 @@ export default async function Hero() {
                                 height={900}
                                 priority
                                 quality={68}
-                                sizes="(max-width: 1023px) 1px, (max-width: 1280px) 46vw, 610px"
+                                sizes="(max-width: 768px) 100vw, 50vw"
                                 src={homeHero}
                                 variant="home-hero"
                                 width={1600}

@@ -30,7 +30,7 @@ export default function ServiceDetailView({
         <article className="pt-[76px]">
             <ServiceViewTracker serviceSlug={service.slug} />
             <ServiceHero service={service} />
-            <ServiceOverview service={service} />
+            <ServiceOverview locale={locale} service={service} />
             {sharing.enabled &&
             sharing.showOnServices &&
             sharing.buttons.length ? (

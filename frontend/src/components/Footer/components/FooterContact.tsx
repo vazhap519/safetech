@@ -49,7 +49,7 @@ export default function FooterContact({
                   key: "email",
                   content: (
                       <a
-                          className="inline-flex min-h-9 items-center break-all transition-colors hover:text-secondary"
+                          className="inline-flex min-h-9 items-center break-words transition-colors hover:text-secondary"
                           href={toEmailHref(contact.email)}
                       >
                           {contact.email}

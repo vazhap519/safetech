@@ -14,7 +14,13 @@ export default function ProjectStat({
     return (
         <div className="glass-card flex min-h-36 min-w-0 flex-col items-center justify-center rounded-2xl p-4 text-center sm:min-h-40 sm:p-unit-md">
             {value ? (
-                <strong className={`block max-w-full whitespace-pre-line break-words [overflow-wrap:anywhere] ${isShortValue ? "text-[clamp(24px,2.2vw,34px)] font-semibold leading-tight text-secondary-fixed-dim" : "text-base font-medium leading-7 text-on-surface sm:text-lg"}`}>
+                <strong
+                    className={`block max-w-full ${
+                        isShortValue
+                            ? "whitespace-nowrap text-[clamp(24px,2.2vw,34px)] font-semibold leading-tight text-secondary-fixed-dim"
+                            : "whitespace-pre-line break-words text-base font-medium leading-7 text-on-surface sm:text-lg"
+                    }`}
+                >
                     {value}
                 </strong>
             ) : null}
