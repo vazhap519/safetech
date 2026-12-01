@@ -2,13 +2,14 @@
 
 namespace App\Console\Commands;
 
-use App\Filament\Resources\QuoteCatalogItemResource;
+use App\Filament\Pages\CatalogStockPage;
 use App\Models\QuoteCatalogItem;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Mail;
 
 class NotifyLowCatalogStock extends Command
 {
@@ -21,7 +22,7 @@ class NotifyLowCatalogStock extends Command
         $threshold = max(0, (float) $this->option('threshold'));
         $items = QuoteCatalogItem::query()->where('is_active', true)
             ->whereNotNull('stock_quantity')->where('stock_quantity', '<=', $threshold)
-            ->orderBy('stock_quantity')->get(['id', 'name', 'stock_quantity']);
+            ->orderBy('stock_quantity')->orderBy('id')->get(['id', 'name', 'stock_quantity']);
 
         if ($items->isEmpty()) {
             $this->info('No low-stock catalog items found.');
@@ -50,13 +51,25 @@ class NotifyLowCatalogStock extends Command
 
         $depleted = $items->where('stock_quantity', '<=', 0)->count();
         $preview = $items->take(5)->map(fn (QuoteCatalogItem $item): string => "{$item->name}: {$item->stock_quantity}")->implode(' • ');
+        $title = "დაბალი მარაგი — {$items->count()} პოზიცია";
+        $body = ($depleted ? "ამოწურულია {$depleted}. " : '').$preview;
+        $url = CatalogStockPage::getUrl(panel: 'admin');
+
         foreach ($admins as $admin) {
+            $emailKey = $cacheKey.':email:'.$admin->getKey();
+            if (! $this->option('force') && Cache::has($emailKey)) {
+                continue;
+            }
+
+            Mail::raw($body."\n\n".$url, fn ($message) => $message->to($admin->email)->subject($title));
+            Cache::put($emailKey, true, now()->endOfDay());
+
             Notification::make()
-                ->title("დაბალი მარაგი — {$items->count()} პოზიცია")
-                ->body(($depleted ? "ამოწურულია {$depleted}. " : '').$preview)
+                ->title($title)
+                ->body($body)
                 ->warning()
                 ->actions([
-                    Action::make('view')->label('Quote Catalog-ის გახსნა')->url(QuoteCatalogItemResource::getUrl('index')),
+                    Action::make('view')->label('კრიტიკული მარაგის გახსნა')->url($url),
                 ])
                 ->sendToDatabase($admin);
         }

@@ -6,7 +6,9 @@ use App\Models\QuoteCatalogItem;
 use App\Models\Service;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
 
 class NotifyLowCatalogStockTest extends TestCase
@@ -16,7 +18,8 @@ class NotifyLowCatalogStockTest extends TestCase
     public function test_command_notifies_admin_once_per_identical_daily_stock_state(): void
     {
         Cache::flush();
-        config(['cms.admin.email' => 'admin@example.com']);
+        config(['cms.admin.email' => 'admin@example.com', 'mail.default' => 'array']);
+        Event::fake([MessageSent::class]);
         $admin = User::factory()->create(['email' => 'admin@example.com', 'is_admin' => true]);
         $service = Service::query()->create([
             'name' => 'CCTV', 'title' => 'CCTV', 'slug' => 'low-stock-test',
@@ -30,8 +33,10 @@ class NotifyLowCatalogStockTest extends TestCase
 
         $this->artisan('catalog:notify-low-stock --threshold=5')->assertSuccessful();
         $this->assertCount(1, $admin->fresh()->notifications);
+        Event::assertDispatched(MessageSent::class, fn (MessageSent $event): bool => $event->message->getTo()[0]->getAddress() === $admin->email);
 
         $this->artisan('catalog:notify-low-stock --threshold=5')->assertSuccessful();
         $this->assertCount(1, $admin->fresh()->notifications);
+        Event::assertDispatchedTimes(MessageSent::class, 1);
     }
 }
