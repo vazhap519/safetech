@@ -89,7 +89,14 @@ class CatalogPriceImportPage extends Page
 
     public function getImportHistoryProperty()
     {
-        return CatalogPriceImport::query()->with(['importedBy', 'rolledBackBy'])->latest()->limit(20)->get();
+        $importer = app(CatalogPriceImporter::class);
+
+        return CatalogPriceImport::query()->with(['importedBy', 'rolledBackBy'])->latest()->limit(20)->get()
+            ->each(function (CatalogPriceImport $batch) use ($importer): void {
+                $batch->setAttribute('rollback_blocker', $importer->rollbackBlocker($batch));
+                $batch->setAttribute('rollback_summary', $importer->rollbackSummary($batch));
+                $batch->setAttribute('change_summary', $importer->changeSummary($batch));
+            });
     }
 
     public function downloadTemplate(): Response
