@@ -14,12 +14,13 @@ export default function FeaturedProjectCard({
     const videoUrl = getYouTubeWatchUrl(project.videoUrl);
 
     return (
-        <article className="glass-card group relative overflow-hidden rounded-lg transition-transform duration-300 motion-safe:hover:scale-[1.02]">
-            <div className="relative aspect-[16/10] overflow-hidden">
+        <article className="glass-card group relative flex h-full flex-col overflow-hidden rounded-lg transition-transform duration-300 motion-safe:hover:scale-[1.02]">
+            <div className="relative aspect-video overflow-hidden">
                 <Image
                     alt={project.imageAlt || project.title}
                     className="object-cover transition-transform duration-700 group-hover:scale-105"
                     fill
+                    quality={82}
                     sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
                     src={project.image}
                     unoptimized={project.image.endsWith(".svg")}
@@ -38,46 +39,58 @@ export default function FeaturedProjectCard({
                     </a>
                 ) : null}
             </div>
-            <div className="p-unit-lg">
-                {project.category ? (
-                    <p className="mb-2 font-mono-sm text-mono-sm uppercase tracking-widest text-secondary">
-                        {project.category}
-                    </p>
-                ) : null}
-                {project.title ? (
-                    <h3 className="mb-4 font-headline-md text-headline-md text-white">
-                        <LocalizedLink
-                            className="transition-colors hover:text-secondary"
-                            href={`/projects/${project.slug}`}
-                            prefetch={false}
-                        >
-                            {project.title}
-                        </LocalizedLink>
-                    </h3>
-                ) : null}
-                {project.specs.length ? (
-                    <dl className="space-y-3 border-t border-outline-variant/20 pt-4">
-                        {project.specs
-                            .filter((spec) => spec.label || spec.value)
-                            .map((spec) => (
-                                <div
-                                    className="flex items-center justify-between gap-4"
-                                    key={`${spec.label}-${spec.value}`}
-                                >
-                                    {spec.label ? (
-                                        <dt className="text-label-md text-on-surface-variant">
-                                            {spec.label}
-                                        </dt>
-                                    ) : null}
-                                    {spec.value ? (
-                                        <dd className="text-right font-bold text-white">
-                                            {spec.value}
-                                        </dd>
-                                    ) : null}
-                                </div>
-                            ))}
-                    </dl>
-                ) : null}
+            <div className="flex flex-1 flex-col justify-between p-unit-lg">
+                <div>
+                    {project.category ? (
+                        <p className="mb-2 font-mono-sm text-mono-sm uppercase tracking-widest text-secondary">
+                            {project.category}
+                        </p>
+                    ) : null}
+                    {project.title ? (
+                        <h3 className="mb-4 line-clamp-2 break-words font-headline-md text-headline-md text-white">
+                            <LocalizedLink
+                                className="transition-colors hover:text-secondary"
+                                href={`/projects/${project.slug}`}
+                                prefetch={false}
+                            >
+                                {project.title}
+                            </LocalizedLink>
+                        </h3>
+                    ) : null}
+                    {project.specs.length ? (
+                        <dl className="space-y-3 border-t border-outline-variant/20 pt-4">
+                            {project.specs
+                                .filter((spec) => spec.label || spec.value)
+                                .map((spec) => {
+                                    const isCompactValue =
+                                        spec.value.trim().length <= 18;
+                                    return (
+                                        <div
+                                            className="flex items-center justify-between gap-4"
+                                            key={`${spec.label}-${spec.value}`}
+                                        >
+                                            {spec.label ? (
+                                                <dt className="break-words text-label-md text-on-surface-variant">
+                                                    {spec.label}
+                                                </dt>
+                                            ) : null}
+                                            {spec.value ? (
+                                                <dd
+                                                    className={`text-right font-bold text-white ${
+                                                        isCompactValue
+                                                            ? "shrink-0 whitespace-nowrap"
+                                                            : "break-words"
+                                                    }`}
+                                                >
+                                                    {spec.value}
+                                                </dd>
+                                            ) : null}
+                                        </div>
+                                    );
+                                })}
+                        </dl>
+                    ) : null}
+                </div>
                 <ProjectDetailsLink className="mt-5" slug={project.slug} />
             </div>
         </article>

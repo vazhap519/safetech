@@ -69,7 +69,7 @@ export default function Typography({
     return (
         <Component
             className={clsx(
-                "min-w-0 max-w-full break-words [overflow-wrap:anywhere] text-on-surface",
+                "min-w-0 max-w-full break-words text-on-surface",
                 variantClasses[variant],
                 className,
             )}

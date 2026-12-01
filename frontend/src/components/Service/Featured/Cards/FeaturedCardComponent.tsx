@@ -1,3 +1,5 @@
+import { ArrowRight } from "lucide-react";
+
 import Image from "@/components/ui/Image";
 import Icon from "@/components/ui/Icon";
 import LocalizedLink from "@/components/ui/LocalizedLink";
@@ -61,7 +63,7 @@ export default async function FeaturedCardComponent({
                 {service.title ? (
                     <Typography
                         as="h3"
-                        className="mb-2 font-headline-md text-headline-md text-white"
+                        className="mb-2 line-clamp-2 font-headline-md text-headline-md text-white"
                         variant="why-component-header"
                     >
                         <LocalizedLink
@@ -85,15 +87,14 @@ export default async function FeaturedCardComponent({
                 {detailsLabel ? (
                     <LocalizedLink
                         aria-label={`${detailsLabel}: ${service.title || service.slug}`}
-                        className={`${CARD_ACTION_CLASS} mt-4`}
+                        className={`${CARD_ACTION_CLASS} group mt-4`}
                         href={`/services/${service.slug}`}
                         prefetch={false}
                     >
-                        {detailsLabel}
-                        <Icon
+                        <span>{detailsLabel}</span>
+                        <ArrowRight
                             aria-hidden="true"
-                            className="text-[18px] transition-transform group-hover:translate-x-1"
-                            name="arrow_forward"
+                            className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-1"
                         />
                     </LocalizedLink>
                 ) : null}

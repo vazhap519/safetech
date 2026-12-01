@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ArrowDown, ArrowRight } from "lucide-react";
 
 import ServiceCalculatorSlot from "@/components/calculator/ServiceCalculatorSlot";
 import { getCurrentLocale } from "@/lib/locale-server";
@@ -81,15 +82,25 @@ export default async function CalculatorsPage({ searchParams }: CalculatorsPageP
             </header>
 
             <nav aria-label={text.heading} className="mt-10 grid gap-4 md:grid-cols-2">
-                <a className="rounded-2xl border border-primary/20 bg-primary/10 p-6" href="#service-calculator">
-                    <h2 className="text-xl font-semibold text-on-surface">{text.service}</h2>
-                    <p className="mt-2 leading-7 text-on-surface-variant">{text.serviceText}</p>
-                    <span className="mt-5 inline-flex font-semibold text-primary">{text.open} ↓</span>
+                <a className="group flex h-full flex-col justify-between rounded-2xl border border-primary/20 bg-primary/10 p-6" href="#service-calculator">
+                    <div>
+                        <h2 className="text-xl font-semibold text-on-surface">{text.service}</h2>
+                        <p className="mt-2 leading-7 text-on-surface-variant">{text.serviceText}</p>
+                    </div>
+                    <span className="mt-5 inline-flex items-center gap-2 font-semibold text-primary">
+                        <span>{text.open}</span>
+                        <ArrowDown aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    </span>
                 </a>
-                <Link className="rounded-2xl border border-outline-variant/30 bg-surface-container p-6" href={localizeHref("/camera-planner", locale)}>
-                    <h2 className="text-xl font-semibold text-on-surface">{text.planner}</h2>
-                    <p className="mt-2 leading-7 text-on-surface-variant">{text.plannerText}</p>
-                    <span className="mt-5 inline-flex font-semibold text-primary">{text.open} →</span>
+                <Link className="group flex h-full flex-col justify-between rounded-2xl border border-outline-variant/30 bg-surface-container p-6" href={localizeHref("/camera-planner", locale)}>
+                    <div>
+                        <h2 className="text-xl font-semibold text-on-surface">{text.planner}</h2>
+                        <p className="mt-2 leading-7 text-on-surface-variant">{text.plannerText}</p>
+                    </div>
+                    <span className="mt-5 inline-flex items-center gap-2 font-semibold text-primary">
+                        <span>{text.open}</span>
+                        <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-1" />
+                    </span>
                 </Link>
             </nav>
 

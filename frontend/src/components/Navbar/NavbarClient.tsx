@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { ChevronDown } from "lucide-react";
 
 import LocaleSwitcher from "@/components/LocaleSwitcher";
 import ConsultationTrigger from "@/components/consultation/ConsultationTrigger";
@@ -9,7 +10,7 @@ import { useLocalization } from "@/components/providers/LocalizationProvider";
 import Image from "@/components/ui/Image";
 import LocalizedLink from "@/components/ui/LocalizedLink";
 import { localizePath } from "@/lib/locales";
-import { buildPrimaryNavigation, primaryNavigation } from "@/lib/navigation";
+import { buildHeaderNavigation, primaryNavigation } from "@/lib/navigation";
 
 type NavbarClientProps = {
   logo: string | null;
@@ -20,7 +21,12 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
   const { locale, t } = useLocalization();
   const pathname = usePathname() || "/";
   const mobileMenuRef = useRef<HTMLDetailsElement>(null);
-  const navigation = buildPrimaryNavigation();
+  const dropdownRef = useRef<HTMLLIElement>(null);
+  const [openDropdown, setOpenDropdown] = useState<{
+    href: string;
+    pathname: string;
+  } | null>(null);
+  const navigation = buildHeaderNavigation();
   const homeLabel = t("nav.home", primaryNavigation[0].fallback);
   const consultationLabel = t("nav.consultation", {
     ka: "კონსულტაცია",
@@ -41,6 +47,12 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
     .map((item) => ({
       ...item,
       label: t(item.key, item.fallback),
+      children: item.children
+        ?.map((child) => ({
+          ...child,
+          label: t(child.key, child.fallback),
+        }))
+        .filter((child) => child.label),
     }))
     .filter((item) => item.label);
   const headerLogo = logo?.trim() || null;
@@ -49,6 +61,31 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
   useEffect(() => {
     if (mobileMenuRef.current) mobileMenuRef.current.open = false;
   }, [pathname]);
+
+  useEffect(() => {
+    function handleDocumentClick(event: MouseEvent) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target as Node)
+      ) {
+        setOpenDropdown(null);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpenDropdown(null);
+        if (mobileMenuRef.current) mobileMenuRef.current.open = false;
+      }
+    }
+
+    document.addEventListener("mousedown", handleDocumentClick);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleDocumentClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
 
   function isCurrentPage(href: string) {
     const localizedHref = localizePath(href, locale);
@@ -89,7 +126,7 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
               />
             ) : null}
             {!headerLogo && siteName ? (
-              <span className="font-headline-md text-[22px] font-bold leading-none">
+              <span className="whitespace-nowrap font-headline-md text-[22px] font-bold leading-none">
                 {siteName}
               </span>
             ) : null}
@@ -98,25 +135,100 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
           <span aria-hidden="true" />
         )}
 
-        <ul className="ml-auto hidden items-center gap-4 xl:flex min-[1440px]:gap-5">
-          {navigationItems.map((item) => (
-            <li key={item.href}>
-              <LocalizedLink
-                aria-current={isCurrentPage(item.href) ? "page" : undefined}
-                className="inline-flex min-h-11 items-center whitespace-nowrap font-label-md text-[13px] font-semibold text-on-surface-variant transition-colors hover:text-primary aria-[current=page]:text-primary min-[1440px]:text-sm"
-                href={item.href}
-                prefetch={false}
-              >
-                {item.label}
-              </LocalizedLink>
-            </li>
-          ))}
+        <ul className="ml-auto hidden items-center gap-5 xl:flex min-[1440px]:gap-7">
+          {navigationItems.map((item) => {
+            const hasChildren = Boolean(item.children?.length);
+            const isOpen =
+              openDropdown?.href === item.href &&
+              openDropdown.pathname === pathname;
+            const isGroupActive =
+              isCurrentPage(item.href) ||
+              Boolean(item.children?.some((child) => isCurrentPage(child.href)));
+
+            if (hasChildren) {
+              return (
+                <li
+                  className="relative"
+                  key={item.href}
+                  onMouseEnter={() =>
+                    setOpenDropdown({ href: item.href, pathname })
+                  }
+                  onMouseLeave={() => setOpenDropdown(null)}
+                  ref={dropdownRef}
+                >
+                  <button
+                    aria-expanded={isOpen}
+                    aria-haspopup="menu"
+                    className={`inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap font-label-md text-[13px] font-semibold transition-colors hover:text-primary min-[1440px]:text-sm ${
+                      isGroupActive ? "text-primary" : "text-on-surface-variant"
+                    }`}
+                    onClick={() =>
+                      setOpenDropdown((current) =>
+                        current?.href === item.href &&
+                        current.pathname === pathname
+                          ? null
+                          : { href: item.href, pathname },
+                      )
+                    }
+                    type="button"
+                  >
+                    <span>{item.label}</span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={`h-4 w-4 shrink-0 transition-transform duration-200 ${
+                        isOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+
+                  {isOpen ? (
+                    <div
+                      className="absolute right-0 top-full pt-2"
+                      role="menu"
+                    >
+                      <ul className="min-w-[230px] rounded-xl border border-white/10 bg-[#0b111c]/95 p-2 shadow-2xl shadow-black/50 backdrop-blur-xl">
+                        {item.children?.map((child) => (
+                          <li key={child.href} role="none">
+                            <LocalizedLink
+                              aria-current={
+                                isCurrentPage(child.href) ? "page" : undefined
+                              }
+                              className="flex min-h-10 items-center whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium text-slate-200 transition-colors hover:bg-white/5 hover:text-primary aria-[current=page]:bg-primary/10 aria-[current=page]:text-primary"
+                              href={child.href}
+                              onClick={() => setOpenDropdown(null)}
+                              prefetch={false}
+                              role="menuitem"
+                            >
+                              {child.label}
+                            </LocalizedLink>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                </li>
+              );
+            }
+
+            return (
+              <li key={item.href}>
+                <LocalizedLink
+                  aria-current={isCurrentPage(item.href) ? "page" : undefined}
+                  className="inline-flex min-h-11 items-center whitespace-nowrap font-label-md text-[13px] font-semibold text-on-surface-variant transition-colors hover:text-primary aria-[current=page]:text-primary min-[1440px]:text-sm"
+                  href={item.href}
+                  prefetch={false}
+                >
+                  {item.label}
+                </LocalizedLink>
+              </li>
+            );
+          })}
         </ul>
 
-        <div className="hidden shrink-0 items-center gap-2 xl:flex">
+        <div className="hidden shrink-0 items-center gap-3 xl:flex">
           <LocaleSwitcher variant="header" />
           {consultationLabel ? (
-            <ConsultationTrigger className="min-h-11 rounded-lg bg-primary-container px-5 py-3 text-sm font-semibold text-on-primary-container shadow-lg shadow-blue-500/20 transition-all hover:brightness-110">
+            <ConsultationTrigger className="min-h-11 whitespace-nowrap rounded-lg bg-primary-container px-5 py-3 text-sm font-semibold text-on-primary-container shadow-lg shadow-blue-500/20 transition-all hover:brightness-110">
               {consultationLabel}
             </ConsultationTrigger>
           ) : null}
@@ -154,27 +266,54 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
               <path d="M6 18 18 6M6 6l12 12" strokeLinecap="round" />
             </svg>
           </summary>
-          <div className="absolute right-0 top-14 hidden max-h-[calc(100dvh-6.5rem)] w-[min(20rem,calc(100vw-2.5rem))] overflow-y-auto rounded-lg border border-white/10 bg-[#0b111c] p-5 text-white shadow-2xl shadow-black/50 group-open:block">
-            <ul className="flex flex-col gap-4">
+          <div className="absolute right-0 top-14 hidden max-h-[calc(100dvh-6.5rem)] w-[min(21rem,calc(100vw-2.5rem))] overflow-y-auto rounded-xl border border-white/10 bg-[#0b111c] p-5 text-white shadow-2xl shadow-black/50 group-open:block">
+            <ul className="flex flex-col gap-2">
               {navigationItems.map((item) => (
                 <li key={item.href}>
-                  <LocalizedLink
-                    aria-current={isCurrentPage(item.href) ? "page" : undefined}
-                    className="flex min-h-11 items-center text-slate-200 transition-colors hover:text-primary aria-[current=page]:text-primary"
-                    href={item.href}
-                    onClick={closeMobileMenu}
-                    prefetch={false}
-                  >
-                    {item.label}
-                  </LocalizedLink>
+                  {item.children?.length ? (
+                    <div className="space-y-1 py-1">
+                      <span className="block px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                        {item.label}
+                      </span>
+                      <ul className="flex flex-col gap-1 border-l border-white/10 pl-3">
+                        {item.children.map((child) => (
+                          <li key={child.href}>
+                            <LocalizedLink
+                              aria-current={
+                                isCurrentPage(child.href) ? "page" : undefined
+                              }
+                              className="flex min-h-10 items-center whitespace-nowrap text-slate-200 transition-colors hover:text-primary aria-[current=page]:text-primary"
+                              href={child.href}
+                              onClick={closeMobileMenu}
+                              prefetch={false}
+                            >
+                              {child.label}
+                            </LocalizedLink>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : (
+                    <LocalizedLink
+                      aria-current={
+                        isCurrentPage(item.href) ? "page" : undefined
+                      }
+                      className="flex min-h-11 items-center whitespace-nowrap text-slate-200 transition-colors hover:text-primary aria-[current=page]:text-primary"
+                      href={item.href}
+                      onClick={closeMobileMenu}
+                      prefetch={false}
+                    >
+                      {item.label}
+                    </LocalizedLink>
+                  )}
                 </li>
               ))}
-              <li className="pt-2">
+              <li className="pt-3">
                 <LocaleSwitcher variant="header" />
               </li>
               {consultationLabel ? (
-                <li>
-                  <ConsultationTrigger className="min-h-11 w-full rounded-lg bg-primary-container px-6 py-3 text-center font-semibold text-on-primary-container">
+                <li className="pt-2">
+                  <ConsultationTrigger className="min-h-11 w-full whitespace-nowrap rounded-lg bg-primary-container px-6 py-3 text-center font-semibold text-on-primary-container">
                     {consultationLabel}
                   </ConsultationTrigger>
                 </li>

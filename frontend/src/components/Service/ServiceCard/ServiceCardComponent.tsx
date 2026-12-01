@@ -1,5 +1,7 @@
 "use client";
 
+import { ArrowRight } from "lucide-react";
+
 import { useLocalization } from "@/components/providers/LocalizationProvider";
 import { CARD_ACTION_CLASS } from "@/components/ui/cardAction";
 import Icon from "@/components/ui/Icon";
@@ -25,44 +27,46 @@ export default function ServiceCardComponent({ service }: Props) {
     });
 
     return (
-        <div className="glass-card flex h-full flex-col rounded-lg p-unit-lg">
-            <div className="mb-unit-md flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10">
-                <Icon className="text-[28px] text-primary" name={service.icon} />
+        <div className="glass-card flex h-full flex-col justify-between rounded-lg p-unit-lg">
+            <div>
+                <div className="mb-unit-md flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10">
+                    <Icon className="text-[28px] text-primary" name={service.icon} />
+                </div>
+
+                {service.title ? (
+                    <h3 className="mb-unit-sm line-clamp-2 break-words font-headline-md text-headline-md">
+                        {service.slug ? (
+                            <LocalizedLink
+                                className="transition-colors hover:text-secondary"
+                                href={`/services/${service.slug}`}
+                                prefetch={false}
+                            >
+                                {service.title}
+                            </LocalizedLink>
+                        ) : (
+                            service.title
+                        )}
+                    </h3>
+                ) : null}
+
+                {service.description ? (
+                    <p className="mb-unit-lg break-words font-body-md text-body-md text-on-surface-variant">
+                        {service.description}
+                    </p>
+                ) : null}
             </div>
-
-            {service.title ? (
-                <h3 className="mb-unit-sm font-headline-md text-headline-md">
-                    {service.slug ? (
-                        <LocalizedLink
-                            className="transition-colors hover:text-secondary"
-                            href={`/services/${service.slug}`}
-                            prefetch={false}
-                        >
-                            {service.title}
-                        </LocalizedLink>
-                    ) : (
-                        service.title
-                    )}
-                </h3>
-            ) : null}
-
-            {service.description ? (
-                <p className="mb-unit-lg flex-grow font-body-md text-body-md text-on-surface-variant">
-                    {service.description}
-                </p>
-            ) : null}
 
             {service.slug && readMoreLabel ? (
                 <LocalizedLink
                     aria-label={`${readMoreLabel}: ${service.title || service.slug}`}
-                    className={`${CARD_ACTION_CLASS} group`}
+                    className={`${CARD_ACTION_CLASS} group mt-auto`}
                     href={`/services/${service.slug}`}
                     prefetch={false}
                 >
-                    {readMoreLabel}
-                    <Icon
-                        className="text-[18px] transition-transform group-hover:translate-x-1"
-                        name="arrow_forward"
+                    <span>{readMoreLabel}</span>
+                    <ArrowRight
+                        aria-hidden="true"
+                        className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-1"
                     />
                 </LocalizedLink>
             ) : null}

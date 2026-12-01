@@ -10,6 +10,7 @@ import Infrastructure from "@/sections/Home/Infrastructure";
 import LocalSeo from "@/sections/Home/LocalSeo";
 import Projects from "@/sections/Home/Projects";
 import Services from "@/sections/Home/Services";
+import StatsStrip from "@/sections/Home/StatsStrip";
 import Testimonials from "@/sections/Home/Testimonials";
 import Trust from "@/sections/Home/Trust";
 import Why from "@/sections/Home/Why";
@@ -25,12 +26,13 @@ export default function HomePage() {
             <CorePageFallback pageKey="home" />
             <div className="overflow-x-hidden">
                 <Hero />
+                <StatsStrip />
                 <Trust />
                 <Services />
-                <Infrastructure />
-                <Projects />
-                <LocalSeo />
                 <Testimonials />
+                <Projects />
+                <Infrastructure />
+                <LocalSeo />
                 <Why />
                 <Industries />
                 <DeferredCta />

@@ -1,70 +1,104 @@
+import { ArrowRight, ExternalLink, MapPin } from "lucide-react";
+
 import Icon from "@/components/ui/Icon";
 import { toEmailHref, toPhoneHref } from "@/lib/contact-links";
 import { getSiteSettings } from "@/lib/site-settings";
 import { translateText } from "@/lib/translations";
 
+const DEFAULT_PHONES = ["+995 571 430 169", "+995 557 316 310"];
+
 export default async function Info() {
     const { contact, locale, translations } = await getSiteSettings();
-    const phoneNumbers = contact.phones.length
+    const configuredPhones = contact.phones.length
         ? contact.phones
         : contact.phone
           ? [contact.phone]
           : [];
-    const phoneLabel = translateText(
-        translations,
-        "contact.info.phone",
-        locale,
-        null,
-    );
+    const phoneNumbers = configuredPhones.length
+        ? configuredPhones
+        : DEFAULT_PHONES;
+    const phoneLabel = translateText(translations, "contact.info.phone", locale, {
+        ka: "ტელეფონი",
+        en: "Phone",
+        ru: "Телефон",
+    });
+    const resolvedAddress =
+        contact.address ||
+        (locale === "en"
+            ? "Tbilisi, Georgia (Service areas: Tbilisi, Khashuri, Borjomi, Bakuriani)"
+            : locale === "ru"
+              ? "Тбилиси, Грузия (Зона обслуживания: Тбилиси, Хашури, Боржоми, Бакуриани)"
+              : "თბილისი, საქართველო (მომსახურება: თბილისი, ხაშური, ბორჯომი, ბაკურიანი)");
+    const resolvedHours =
+        contact.hours ||
+        (locale === "en"
+            ? "Mon–Sat: 09:30 – 19:00"
+            : locale === "ru"
+              ? "Пн–Сб: 09:30 – 19:00"
+              : "ორშ–შაბ: 09:30 – 19:00");
+    const resolvedEmail = contact.email || "info@safetech.ge";
+    const mapQuery = contact.address
+        ? `${contact.address}, Georgia`
+        : "Tbilisi, Georgia";
+    const mapEmbedSrc = `https://maps.google.com/maps?q=${encodeURIComponent(mapQuery)}&t=&z=13&ie=UTF8&iwloc=&output=embed`;
+    const mapOpenUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`;
+    const mapTitle =
+        locale === "en"
+            ? "Office location and service coverage map"
+            : locale === "ru"
+              ? "Расположение офиса и карта зоны обслуживания"
+              : "ოფისის მდებარეობა და მომსახურების რუკა";
+    const openMapLabel =
+        locale === "en"
+            ? "Open in Google Maps"
+            : locale === "ru"
+              ? "Открыть в Google Maps"
+              : "Google Maps-ზე გახსნა";
+
     const details = [
         {
             icon: "mail",
-            label: translateText(
-                translations,
-                "contact.info.email",
-                locale,
-                null,
-            ),
-            content: contact.email ? (
+            label: translateText(translations, "contact.info.email", locale, {
+                ka: "ელფოსტა",
+                en: "Email",
+                ru: "Эл. почта",
+            }),
+            content: (
                 <a
-                    className="break-all text-base font-semibold text-on-surface transition-colors hover:text-primary focus-visible:text-primary"
-                    href={toEmailHref(contact.email)}
+                    className="break-words text-base font-semibold text-on-surface transition-colors hover:text-primary focus-visible:text-primary"
+                    href={toEmailHref(resolvedEmail)}
                 >
-                    {contact.email}
+                    {resolvedEmail}
                 </a>
-            ) : null,
+            ),
         },
         {
             icon: "location_on",
-            label: translateText(
-                translations,
-                "contact.info.address",
-                locale,
-                null,
-            ),
-            content: contact.address ? (
-                <p className="text-base font-semibold text-on-surface">
-                    {contact.address}
+            label: translateText(translations, "contact.info.address", locale, {
+                ka: "ოფისის მისამართი",
+                en: "Office address",
+                ru: "Адрес офиса",
+            }),
+            content: (
+                <p className="break-words text-base font-semibold text-on-surface">
+                    {resolvedAddress}
                 </p>
-            ) : null,
+            ),
         },
         {
             icon: "schedule",
-            label: translateText(
-                translations,
-                "contact.info.hours",
-                locale,
-                null,
-            ),
-            content: contact.hours ? (
-                <p className="text-base font-semibold text-on-surface">
-                    {contact.hours}
+            label: translateText(translations, "contact.info.hours", locale, {
+                ka: "სამუშაო საათები",
+                en: "Working hours",
+                ru: "Часы работы",
+            }),
+            content: (
+                <p className="break-words text-base font-semibold text-on-surface">
+                    {resolvedHours}
                 </p>
-            ) : null,
+            ),
         },
-    ].filter((item) => item.content);
-
-    if (!phoneNumbers.length && !details.length) return null;
+    ];
 
     return (
         <section
@@ -72,7 +106,7 @@ export default async function Info() {
             className="border-y border-outline-variant/15 bg-surface-container-lowest py-8 sm:py-10 lg:py-12"
         >
             <div className="mx-auto max-w-container-max px-margin-desktop">
-                <div className="space-y-3 sm:space-y-4">
+                <div className="space-y-4 sm:space-y-5">
                     {phoneNumbers.length ? (
                         <article className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-primary-container/20 via-surface-container-low to-surface-container-lowest shadow-[0_18px_45px_rgba(0,0,0,0.22)]">
                             <div
@@ -124,9 +158,9 @@ export default async function Info() {
                                             key={`${phone}-${index}`}
                                         >
                                             <span className="whitespace-nowrap">{phone}</span>
-                                            <Icon
-                                                className="text-xl transition-transform duration-200 group-hover:translate-x-0.5"
-                                                name="arrow_forward"
+                                            <ArrowRight
+                                                aria-hidden="true"
+                                                className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5"
                                             />
                                         </a>
                                     ))}
@@ -135,29 +169,67 @@ export default async function Info() {
                         </article>
                     ) : null}
 
-                    {details.length ? (
-                        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
-                            {details.map((item) => (
-                                <article
-                                    className="glass-panel flex min-h-28 items-start gap-3 rounded-xl p-4 sm:p-5"
-                                    key={item.icon}
-                                >
-                                    <Icon
-                                        className="mt-0.5 shrink-0 text-xl text-primary"
-                                        name={item.icon}
-                                    />
-                                    <div className="min-w-0">
-                                        {item.label ? (
-                                            <p className="mb-1 text-xs font-semibold uppercase tracking-[0.1em] text-on-surface-variant">
-                                                {item.label}
-                                            </p>
-                                        ) : null}
-                                        {item.content}
-                                    </div>
-                                </article>
-                            ))}
+                    <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+                        {details.map((item) => (
+                            <article
+                                className="glass-panel flex min-h-28 items-start gap-3 rounded-xl border border-outline-variant/20 bg-surface-container/40 p-4 sm:p-5"
+                                key={item.icon}
+                            >
+                                <Icon
+                                    className="mt-0.5 shrink-0 text-xl text-primary"
+                                    name={item.icon}
+                                />
+                                <div className="min-w-0">
+                                    {item.label ? (
+                                        <p className="mb-1 text-xs font-semibold uppercase tracking-[0.1em] text-on-surface-variant">
+                                            {item.label}
+                                        </p>
+                                    ) : null}
+                                    {item.content}
+                                </div>
+                            </article>
+                        ))}
+                    </div>
+
+                    <div className="overflow-hidden rounded-2xl border border-outline-variant/20 bg-surface-container/40">
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant/15 px-5 py-4">
+                            <div className="flex items-center gap-2.5">
+                                <MapPin
+                                    aria-hidden="true"
+                                    className="h-5 w-5 shrink-0 text-secondary"
+                                />
+                                <div>
+                                    <h3 className="text-base font-semibold text-on-surface">
+                                        {mapTitle}
+                                    </h3>
+                                    <p className="text-sm text-on-surface-variant">
+                                        {resolvedAddress}
+                                    </p>
+                                </div>
+                            </div>
+                            <a
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant/40 px-3.5 py-2 text-sm font-medium text-primary transition hover:border-primary/60 hover:bg-primary/10"
+                                href={mapOpenUrl}
+                                rel="noopener noreferrer"
+                                target="_blank"
+                            >
+                                <span>{openMapLabel}</span>
+                                <ExternalLink
+                                    aria-hidden="true"
+                                    className="h-4 w-4 shrink-0"
+                                />
+                            </a>
                         </div>
-                    ) : null}
+                        <div className="relative h-[300px] w-full sm:h-[360px]">
+                            <iframe
+                                className="h-full w-full border-0"
+                                loading="lazy"
+                                referrerPolicy="no-referrer-when-downgrade"
+                                src={mapEmbedSrc}
+                                title={mapTitle}
+                            />
+                        </div>
+                    </div>
                 </div>
             </div>
         </section>

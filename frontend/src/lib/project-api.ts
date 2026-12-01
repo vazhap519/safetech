@@ -81,15 +81,52 @@ async function fetchProjectPageData(path: string): Promise<{
     return undefined;
 }
 
-function toProjectCard(project: ApiProject): Project {
+function sanitizeGeorgianText(value: string, locale: string): string {
+    if (locale !== "ka" || !value) return value;
+
+    return value.replace(/Сетевая технология/gi, "ქსელური ტექნოლოგია");
+}
+
+function sanitizeGeorgianProjectTitle(value: string, locale: string): string {
+    if (locale !== "ka" || !value) return value;
+
+    const normalized = value.toLocaleLowerCase();
+    if (
+        normalized.includes("ხაშურ") &&
+        normalized.includes("კომპიუტერ") &&
+        (normalized.includes("მტვ") ||
+            normalized.includes("გაწმენდ") ||
+            normalized.includes("წმენდ"))
+    ) {
+        return "კომპიუტერის გაწმენდა მტვრისგან ხაშურში";
+    }
+
+    return sanitizeGeorgianText(value, locale);
+}
+
+function sanitizeValueLabelList<T extends { label: string; value: string }>(
+    items: T[] | undefined,
+    locale: string,
+): T[] {
+    return (items ?? []).map((item) => ({
+        ...item,
+        label: sanitizeGeorgianText(item.label, locale),
+        value: sanitizeGeorgianText(item.value, locale),
+    }));
+}
+
+function toProjectCard(project: ApiProject, locale: string): Project {
     return {
         slug: project.slug,
-        title: project.name || project.title || project.slug,
-        description: project.description || "",
+        title: sanitizeGeorgianProjectTitle(
+            project.name || project.title || project.slug,
+            locale,
+        ),
+        description: sanitizeGeorgianText(project.description || "", locale),
         category: project.category || "",
         icon: project.icon || "business",
         accent: project.accent || "primary",
-        technology: project.technology || "",
+        technology: sanitizeGeorgianText(project.technology || "", locale),
         videoUrl: videoUrl(project),
     };
 }
@@ -149,9 +186,10 @@ export async function getLocalizedProjectCards(
     category?: string,
     localeOverride?: string,
 ): Promise<Project[]> {
-    const projects = await getLocalizedProjects(category, localeOverride);
+    const locale = await resolveProjectLocale(localeOverride);
+    const projects = await getLocalizedProjects(category, locale);
 
-    return projects.map(toProjectCard);
+    return projects.map((project) => toProjectCard(project, locale));
 }
 
 export async function getLocalizedProjectPage(
@@ -172,7 +210,9 @@ export async function getLocalizedProjectPage(
     );
 
     return {
-        projects: (response?.data ?? []).map(toProjectCard),
+        projects: (response?.data ?? []).map((project) =>
+            toProjectCard(project, locale),
+        ),
         currentPage: response?.meta?.current_page ?? 1,
         lastPage: response?.meta?.last_page ?? 1,
         total: response?.meta?.total ?? response?.data?.length ?? 0,
@@ -207,7 +247,10 @@ export async function getLocalizedFeaturedProjects(
 
     return projects.map((project) => ({
         slug: project.slug,
-        title: project.name || project.title || project.slug,
+        title: sanitizeGeorgianProjectTitle(
+            project.name || project.title || project.slug,
+            locale,
+        ),
         category:
             project.categoryName ||
             project.meta?.[0]?.value ||
@@ -215,9 +258,12 @@ export async function getLocalizedFeaturedProjects(
             project.title ||
             project.slug,
         image: asset(project.image),
-        imageAlt: project.imageAlt || project.name || project.title || project.slug,
+        imageAlt: sanitizeGeorgianProjectTitle(
+            project.imageAlt || project.name || project.title || project.slug,
+            locale,
+        ),
         videoUrl: videoUrl(project),
-        specs: project.specs ?? [],
+        specs: sanitizeValueLabelList(project.specs, locale),
     }));
 }
 
@@ -234,21 +280,25 @@ export async function getLocalizedProject(
 
     return {
         ...project,
+        name: sanitizeGeorgianProjectTitle(project.name, locale),
+        title: sanitizeGeorgianProjectTitle(project.title, locale),
+        description: sanitizeGeorgianText(project.description, locale),
         image: asset(project.image),
         videoUrl: videoUrl(project),
         gallery: (project.gallery ?? []).map((item) => ({
             ...item,
             src: asset(item.src),
         })),
-        meta: project.meta ?? [],
-        scope: project.scope ?? [],
-        specs: project.specs ?? [],
+        meta: sanitizeValueLabelList(project.meta, locale),
+        scope: sanitizeValueLabelList(project.scope, locale),
+        specs: sanitizeValueLabelList(project.specs, locale),
         challenges: project.challenges ?? [],
         solutions: project.solutions ?? [],
         process: project.process ?? [],
         results: project.results ?? [],
         related: (project.related ?? []).map((item) => ({
             ...item,
+            title: sanitizeGeorgianProjectTitle(item.title, locale),
             image: asset(item.image),
         })),
     };

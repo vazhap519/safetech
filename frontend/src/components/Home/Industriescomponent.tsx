@@ -13,7 +13,7 @@ export default function Industriescomponent({
                 className="shrink-0 text-[38px] transition-transform group-hover:scale-110 sm:text-[42px]"
                 name={icon}
             />
-            <span className="max-w-full break-words font-headline-md text-lg leading-snug [overflow-wrap:anywhere] sm:text-xl md:text-[22px]">
+            <span className="max-w-full break-words font-headline-md text-lg leading-snug sm:text-xl md:text-[22px]">
                 {title}
             </span>
         </div>
