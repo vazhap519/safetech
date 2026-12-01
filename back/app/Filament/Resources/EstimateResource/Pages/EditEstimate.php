@@ -7,6 +7,7 @@ use App\Jobs\SendEstimateInvoiceEmail;
 use App\Models\EstimateEmailDelivery;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -45,6 +46,28 @@ class EditEstimate extends EditRecord
                     Notification::make()
                         ->title('ინვოისი გაგზავნის რიგში დაემატა')
                         ->body($data['recipient_email'])
+                        ->success()
+                        ->send();
+                }),
+            Action::make('cancelInvoice')
+                ->label('ინვოისის გაუქმება')
+                ->icon('heroicon-o-x-circle')
+                ->color('danger')
+                ->visible(fn (): bool => $this->record->payment_status !== 'cancelled')
+                ->schema([
+                    Textarea::make('reason')
+                        ->label('გაუქმების მიზეზი')
+                        ->required()
+                        ->rows(4),
+                ])
+                ->requiresConfirmation()
+                ->modalDescription('დარჩენილ თანხაზე შეიქმნება კრედიტ-ნოტა. გადახდების ისტორია არ წაიშლება.')
+                ->action(function (array $data): void {
+                    $this->record->cancelWithCreditNote($data['reason'], auth()->id());
+
+                    Notification::make()
+                        ->title('ინვოისი გაუქმებულია')
+                        ->body('გადახდების ისტორია შენარჩუნდა და დარჩენილ თანხაზე კრედიტ-ნოტა შეიქმნა.')
                         ->success()
                         ->send();
                 }),

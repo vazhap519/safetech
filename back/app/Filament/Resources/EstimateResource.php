@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\EstimateResource\Pages;
+use App\Filament\Resources\EstimateResource\RelationManagers\CreditNotesRelationManager;
 use App\Filament\Resources\EstimateResource\RelationManagers\EmailDeliveriesRelationManager;
 use App\Filament\Resources\EstimateResource\RelationManagers\PaymentsRelationManager;
 use App\Filament\Support\NavigationGroup;
@@ -107,7 +108,7 @@ class EstimateResource extends Resource
                     DatePicker::make('due_date')->label('გადახდის ვადა')->native(false),
                     Select::make('payment_status')->label('გადახდის სტატუსი')->options([
                         'unpaid' => 'გადასახდელი', 'partial' => 'ნაწილობრივ გადახდილი',
-                        'paid' => 'გადახდილი', 'overdue' => 'ვადაგადაცილებული', 'cancelled' => 'გაუქმებული',
+                        'paid' => 'გადახდილი', 'credited' => 'კრედიტ-ნოტით დახურული', 'overdue' => 'ვადაგადაცილებული', 'cancelled' => 'გაუქმებული',
                     ])->default('unpaid')->required(),
                     TextInput::make('bank_name')->label('ბანკი'),
                     TextInput::make('bank_account')->label('ანგარიში / IBAN'),
@@ -422,7 +423,7 @@ class EstimateResource extends Resource
 
     public static function getRelations(): array
     {
-        return [PaymentsRelationManager::class, EmailDeliveriesRelationManager::class];
+        return [PaymentsRelationManager::class, CreditNotesRelationManager::class, EmailDeliveriesRelationManager::class];
     }
 
     /**

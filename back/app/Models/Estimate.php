@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class Estimate extends Model
@@ -64,6 +65,11 @@ class Estimate extends Model
         return $this->hasMany(EstimateEmailDelivery::class)->latest();
     }
 
+    public function creditNotes(): HasMany
+    {
+        return $this->hasMany(EstimateCreditNote::class)->orderByDesc('issued_at');
+    }
+
     public function paidAmount(): float
     {
         if ($this->relationLoaded('payments')) {
@@ -79,15 +85,30 @@ class Estimate extends Model
 
     public function balanceDue(): float
     {
-        return round(max(0, (float) $this->final_total - $this->paidAmount()), 2);
+        return round(max(0, (float) $this->final_total - $this->paidAmount() - $this->creditedAmount()), 2);
+    }
+
+    public function creditedAmount(): float
+    {
+        if ($this->relationLoaded('creditNotes')) {
+            return round((float) $this->creditNotes->where('status', 'issued')->sum('amount'), 2);
+        }
+
+        return round((float) $this->creditNotes()->where('status', 'issued')->sum('amount'), 2);
     }
 
     public function syncPaymentStatus(): void
     {
+        if ($this->payment_status === 'cancelled') {
+            return;
+        }
+
         $paid = $this->paidAmount();
+        $credited = $this->creditedAmount();
         $total = round(max(0, (float) $this->final_total), 2);
         $status = match (true) {
-            $total > 0 && $paid >= $total => 'paid',
+            $total > 0 && $paid + $credited >= $total && $paid <= 0 => 'credited',
+            $total > 0 && $paid + $credited >= $total => 'paid',
             $paid > 0 => 'partial',
             $this->due_date?->lt(today()) => 'overdue',
             default => 'unpaid',
@@ -100,6 +121,25 @@ class Estimate extends Model
         static::query()->whereKey($this->getKey())->update(['payment_status' => $status]);
         $this->setAttribute('payment_status', $status);
         $this->syncOriginalAttribute('payment_status');
+    }
+
+    public function cancelWithCreditNote(string $reason, ?int $createdBy = null): ?EstimateCreditNote
+    {
+        return DB::transaction(function () use ($reason, $createdBy): ?EstimateCreditNote {
+            $this->refresh();
+            $balance = $this->balanceDue();
+            $creditNote = $balance > 0 ? $this->creditNotes()->create([
+                'amount' => $balance,
+                'status' => 'issued',
+                'reason' => $reason,
+                'issued_at' => now(),
+                'created_by' => $createdBy,
+            ]) : null;
+
+            $this->update(['payment_status' => 'cancelled']);
+
+            return $creditNote;
+        });
     }
 
     protected static function booted(): void
