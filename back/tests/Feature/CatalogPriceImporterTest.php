@@ -124,6 +124,14 @@ class CatalogPriceImporterTest extends TestCase
         $batch = $importer->importWithHistory($preview['rows'], 'prices.csv');
         $this->assertSame('prices.csv', $batch->file_name);
         $this->assertSame(150.0, (float) $item->fresh()->purchase_price);
+        $this->assertNull($importer->rollbackBlocker($batch));
+        $this->assertSame(['items' => 1, 'offers' => 0], $importer->rollbackSummary($batch));
+        $this->assertSame([
+            'price_increased' => 1,
+            'price_decreased' => 0,
+            'stock_increased' => 1,
+            'stock_decreased' => 0,
+        ], $importer->changeSummary($batch));
 
         $this->assertSame(1, $importer->rollback($batch));
         $item->refresh();
@@ -131,6 +139,7 @@ class CatalogPriceImporterTest extends TestCase
         $this->assertSame('GEL', $item->currency);
         $this->assertSame(5.0, (float) $item->stock_quantity);
         $this->assertNotNull($batch->fresh()->rolled_back_at);
+        $this->assertSame('ეს იმპორტი უკვე გაუქმებულია.', $importer->rollbackBlocker($batch->fresh()));
         $this->assertSame(1, CatalogPriceImport::query()->count());
         @unlink($path);
     }
@@ -151,6 +160,7 @@ class CatalogPriceImporterTest extends TestCase
         $importer = app(CatalogPriceImporter::class);
         $batch = $importer->importWithHistory($importer->preview($path, 'csv')['rows']);
         $item->update(['purchase_price' => 130]);
+        $this->assertStringContainsString('ხელით შეიცვალა', (string) $importer->rollbackBlocker($batch));
 
         try {
             $importer->rollback($batch);

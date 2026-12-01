@@ -51,10 +51,20 @@
                             <td class="p-2">{{ $batch->file_name ?: '—' }}</td>
                             <td class="p-2">{{ $batch->row_count }}</td>
                             <td class="p-2">{{ $batch->importedBy?->name ?: 'სისტემა' }}</td>
-                            <td class="p-2">{{ $batch->rolled_back_at ? 'გაუქმებულია' : 'აქტიური' }}</td>
                             <td class="p-2">
-                                @if (! $batch->rolled_back_at)
-                                    <x-filament::button wire:click="rollbackImport({{ $batch->id }})" wire:confirm="დარწმუნებული ხართ, რომ ამ იმპორტამდე არსებულ ფასებს აღადგენთ?" color="danger" size="sm">Rollback</x-filament::button>
+                                <div>{{ $batch->rolled_back_at ? 'გაუქმებულია' : ($batch->rollback_blocker ? 'Rollback დაბლოკილია' : 'აღდგენა შესაძლებელია') }}</div>
+                                <div class="text-xs text-gray-500">{{ data_get($batch->rollback_summary, 'items', 0) }} პოზიცია · {{ data_get($batch->rollback_summary, 'offers', 0) }} შეთავაზება</div>
+                                <div class="mt-1 text-xs text-gray-500">
+                                    ფასი: ↑ {{ data_get($batch->change_summary, 'price_increased', 0) }} / ↓ {{ data_get($batch->change_summary, 'price_decreased', 0) }}
+                                    · მარაგი: ↑ {{ data_get($batch->change_summary, 'stock_increased', 0) }} / ↓ {{ data_get($batch->change_summary, 'stock_decreased', 0) }}
+                                </div>
+                                @if ($batch->rollback_blocker && ! $batch->rolled_back_at)
+                                    <div class="mt-1 text-xs text-danger-600">{{ $batch->rollback_blocker }}</div>
+                                @endif
+                            </td>
+                            <td class="p-2">
+                                @if (! $batch->rolled_back_at && ! $batch->rollback_blocker)
+                                    <x-filament::button wire:click="rollbackImport({{ $batch->id }})" wire:confirm="აღდგება {{ data_get($batch->rollback_summary, 'items', 0) }} პოზიციის წინა ფასი, მარაგი და მომწოდებლის შეთავაზებები. გაგრძელდეს?" color="danger" size="sm">Rollback</x-filament::button>
                                 @endif
                             </td>
                         </tr>

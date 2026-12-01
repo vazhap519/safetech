@@ -168,11 +168,8 @@ final class CatalogPriceImporter
 
     public function rollback(CatalogPriceImport $import): int
     {
-        if ($import->rolled_back_at !== null) {
-            throw new RuntimeException('ეს იმპორტი უკვე გაუქმებულია.');
-        }
-        if (CatalogPriceImport::query()->whereNull('rolled_back_at')->where('id', '>', $import->getKey())->exists()) {
-            throw new RuntimeException('ჯერ უფრო ახალი იმპორტი უნდა გაუქმდეს.');
+        if ($blocker = $this->rollbackBlocker($import)) {
+            throw new RuntimeException($blocker);
         }
 
         return DB::transaction(function () use ($import): int {
@@ -201,6 +198,104 @@ final class CatalogPriceImporter
 
             return count($snapshot);
         });
+    }
+
+    public function rollbackBlocker(CatalogPriceImport $import): ?string
+    {
+        if ($import->rolled_back_at !== null) {
+            return 'ეს იმპორტი უკვე გაუქმებულია.';
+        }
+        if (CatalogPriceImport::query()->whereNull('rolled_back_at')->where('id', '>', $import->getKey())->exists()) {
+            return 'ჯერ უფრო ახალი აქტიური იმპორტი უნდა გაუქმდეს.';
+        }
+
+        foreach ((array) $import->snapshot as $entry) {
+            $item = QuoteCatalogItem::query()->find($entry['item_id'] ?? null);
+            if (! $item) {
+                return 'იმპორტში არსებული კატალოგის პოზიცია აღარ არსებობს.';
+            }
+            if (! $this->snapshotMatches($item, (array) ($entry['after'] ?? []))) {
+                return "„{$item->name}“ იმპორტის შემდეგ ხელით შეიცვალა.";
+            }
+            if (array_key_exists('offers_after', $entry) && $this->offerSnapshot($item) !== (array) $entry['offers_after']) {
+                return "„{$item->name}“ მომწოდებლის შეთავაზებები იმპორტის შემდეგ შეიცვალა.";
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array{items:int, offers:int} */
+    public function rollbackSummary(CatalogPriceImport $import): array
+    {
+        $snapshot = (array) $import->snapshot;
+
+        return [
+            'items' => count($snapshot),
+            'offers' => collect($snapshot)->sum(fn (array $entry): int => count((array) ($entry['offers_after'] ?? []))),
+        ];
+    }
+
+    /** @return array{price_increased:int, price_decreased:int, stock_increased:int, stock_decreased:int} */
+    public function changeSummary(CatalogPriceImport $import): array
+    {
+        $summary = [
+            'price_increased' => 0,
+            'price_decreased' => 0,
+            'stock_increased' => 0,
+            'stock_decreased' => 0,
+        ];
+
+        foreach ((array) $import->snapshot as $entry) {
+            $before = (array) ($entry['before'] ?? []);
+            $after = (array) ($entry['after'] ?? []);
+            $beforePrice = $this->effectiveSnapshotPrice($before);
+            $afterPrice = $this->effectiveSnapshotPrice($after);
+
+            if ($beforePrice !== null && $afterPrice !== null) {
+                if ($afterPrice > $beforePrice) {
+                    $summary['price_increased']++;
+                } elseif ($afterPrice < $beforePrice) {
+                    $summary['price_decreased']++;
+                }
+            }
+
+            $beforeStock = $this->nullableSnapshotFloat($before['stock_quantity'] ?? null);
+            $afterStock = $this->nullableSnapshotFloat($after['stock_quantity'] ?? null);
+            if ($beforeStock !== null && $afterStock !== null) {
+                if ($afterStock > $beforeStock) {
+                    $summary['stock_increased']++;
+                } elseif ($afterStock < $beforeStock) {
+                    $summary['stock_decreased']++;
+                }
+            }
+        }
+
+        return $summary;
+    }
+
+    /** @param array<string, mixed> $snapshot */
+    private function effectiveSnapshotPrice(array $snapshot): ?float
+    {
+        $salePrice = $this->nullableSnapshotFloat($snapshot['sale_price'] ?? null);
+        if ($salePrice !== null) {
+            return $salePrice;
+        }
+
+        $purchasePrice = $this->nullableSnapshotFloat($snapshot['purchase_price'] ?? null);
+        if ($purchasePrice === null) {
+            return null;
+        }
+
+        $exchangeRate = $this->nullableSnapshotFloat($snapshot['exchange_rate'] ?? null) ?? 1;
+        $markup = $this->nullableSnapshotFloat($snapshot['markup_percentage'] ?? null) ?? 0;
+
+        return round($purchasePrice * $exchangeRate * (1 + ($markup / 100)), 2);
+    }
+
+    private function nullableSnapshotFloat(mixed $value): ?float
+    {
+        return $value === null || $value === '' ? null : (float) $value;
     }
 
     /** @param array<string, mixed> $expected */

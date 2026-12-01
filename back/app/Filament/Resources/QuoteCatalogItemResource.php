@@ -24,6 +24,7 @@ use Filament\Tables\Columns\TextInputColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\HtmlString;
 
 class QuoteCatalogItemResource extends Resource
@@ -215,6 +216,24 @@ class QuoteCatalogItemResource extends Resource
                 TextColumn::make('sku')->label('SKU')->searchable()->toggleable(),
                 TextColumn::make('supplierRelation.name')->label('მომწოდებელი')->searchable()->toggleable(),
                 TextColumn::make('supplier_offers_count')->counts('supplierOffers')->label('შეთავაზებები')->sortable(),
+                TextColumn::make('supplier_comparison')
+                    ->label('მომწოდებლების შედარება')
+                    ->state(function (QuoteCatalogItem $record): string {
+                        $offers = $record->supplierOffers->filter(fn ($offer): bool => $offer->is_active
+                            && (! $offer->valid_until || $offer->valid_until->gte(today()))
+                            && ($offer->stock_quantity === null || (float) $offer->stock_quantity > 0))
+                            ->sortBy(fn ($offer): float => $offer->costInGel())->values();
+                        if ($offers->isEmpty()) {
+                            return 'ხელმისაწვდომი შეთავაზება არ არის';
+                        }
+                        $best = $offers->first();
+                        $highest = (float) $offers->max(fn ($offer): float => $offer->costInGel());
+                        $saving = round(max(0, $highest - $best->costInGel()), 2);
+
+                        return sprintf('%s · %.2f ₾%s', $best->supplier?->name ?? '—', $best->costInGel(), $saving > 0 ? " · დაზოგვა {$saving} ₾" : '');
+                    })
+                    ->wrap()
+                    ->toggleable(),
                 TextInputColumn::make('purchase_price')->label('შესყიდვა')->rules(['nullable', 'numeric', 'min:0'])->sortable(),
                 TextColumn::make('currency')->label('ვალუტა')->badge()->sortable(),
                 TextInputColumn::make('exchange_rate')->label('კურსი')->rules(['required', 'numeric', 'min:0.000001'])->sortable(),
@@ -226,8 +245,24 @@ class QuoteCatalogItemResource extends Resource
                     ->money('GEL')
                     ->placeholder('ფასი აკლია'),
                 TextInputColumn::make('stock_quantity')->label('მარაგი')->rules(['nullable', 'numeric', 'min:0'])->sortable(),
+                TextColumn::make('stock_status')
+                    ->label('მარაგის სტატუსი')
+                    ->state(fn (QuoteCatalogItem $record): string => match (true) {
+                        $record->stock_quantity === null => 'უცნობია',
+                        (float) $record->stock_quantity <= 0 => 'ამოწურულია',
+                        (float) $record->stock_quantity <= 5 => 'დაბალია',
+                        default => 'საკმარისია',
+                    })
+                    ->badge()
+                    ->color(fn (string $state): string => match ($state) {
+                        'ამოწურულია' => 'danger',
+                        'დაბალია' => 'warning',
+                        'საკმარისია' => 'success',
+                        default => 'gray',
+                    }),
                 IconColumn::make('is_active')->label('აქტიური')->boolean(),
             ])
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['supplierOffers.supplier']))
             ->filters([
                 SelectFilter::make('service_id')->label('სერვისი')->relationship('service', 'name'),
                 Filter::make('missing_price')
