@@ -10,6 +10,8 @@ use Illuminate\Cache\LockTimeoutException;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 final class ContactLeadController extends Controller
 {
@@ -25,7 +27,7 @@ final class ContactLeadController extends Controller
 
         try {
             [$lead, $created, $conflict] = $idempotencyKey === ''
-                ? [$action->execute($request->toData()), true, false]
+                ? [$this->createLeadWithAttachments($request, $action), true, false]
                 : $this->createIdempotently($idempotencyKey, $request, $action);
         } catch (LockTimeoutException) {
             return response()->json([
@@ -45,19 +47,6 @@ final class ContactLeadController extends Controller
                     default => 'ეს გაგზავნის გასაღები უკვე გამოყენებულია სხვა მონაცემებისთვის. გთხოვთ, ფორმა თავიდან გაგზავნოთ.',
                 },
             ], 409);
-        }
-
-        if ($created && $request->hasFile('photos')) {
-            foreach ($request->file('photos', []) as $photo) {
-                $path = $photo->store("lead-attachments/{$lead->getKey()}", 'local');
-                $lead->attachments()->create([
-                    'disk' => 'local',
-                    'path' => $path,
-                    'original_name' => mb_substr($photo->getClientOriginalName(), 0, 255),
-                    'mime_type' => $photo->getMimeType() ?: 'application/octet-stream',
-                    'size' => $photo->getSize(),
-                ]);
-            }
         }
 
         $message = match ($request->input('locale')) {
@@ -126,10 +115,12 @@ final class ContactLeadController extends Controller
                 }
 
                 try {
-                    $lead = $action->execute($request->toData(
+                    $lead = $this->createLeadWithAttachments(
+                        $request,
+                        $action,
                         $idempotencyKey,
                         $payloadHash,
-                    ));
+                    );
                 } catch (QueryException $exception) {
                     // Cache locks are not shared when instances use different
                     // cache stores. The database unique key is the final guard.
@@ -150,6 +141,7 @@ final class ContactLeadController extends Controller
 
                     return [$lead, false, false];
                 }
+
                 Cache::put($cacheKey, [
                     'lead_id' => $lead->getKey(),
                     'payload_hash' => $payloadHash,
@@ -158,5 +150,48 @@ final class ContactLeadController extends Controller
                 return [$lead, true, false];
             },
         );
+    }
+
+    private function createLeadWithAttachments(
+        StoreContactLeadRequest $request,
+        CreateLead $action,
+        ?string $idempotencyKey = null,
+        ?string $payloadHash = null,
+    ): ContactLead {
+        $lead = $action->execute($request->toData(
+            $idempotencyKey,
+            $payloadHash,
+        ));
+
+        if (! $request->hasFile('photos')) {
+            return $lead;
+        }
+
+        $storedPaths = [];
+
+        try {
+            foreach ($request->file('photos', []) as $photo) {
+                $path = $photo->store("lead-attachments/{$lead->getKey()}", 'local');
+                if ($path === false) {
+                    continue;
+                }
+                $storedPaths[] = $path;
+                $lead->attachments()->create([
+                    'disk' => 'local',
+                    'path' => $path,
+                    'original_name' => mb_substr($photo->getClientOriginalName(), 0, 255),
+                    'mime_type' => $photo->getMimeType() ?: 'application/octet-stream',
+                    'size' => $photo->getSize(),
+                ]);
+            }
+        } catch (Throwable $exception) {
+            foreach ($storedPaths as $storedPath) {
+                Storage::disk('local')->delete($storedPath);
+            }
+
+            throw $exception;
+        }
+
+        return $lead;
     }
 }

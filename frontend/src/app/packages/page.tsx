@@ -92,7 +92,7 @@ export default async function PackagesPage() {
   ]);
 
   return (
-    <main className="mx-auto max-w-container-max overflow-x-clip px-4 pb-14 pt-28 sm:px-5 sm:pb-16 sm:pt-32 md:px-8 md:pt-36 xl:px-14">
+    <div className="mx-auto max-w-container-max overflow-x-clip px-4 pb-14 pt-28 sm:px-5 sm:pb-16 sm:pt-32 md:px-8 md:pt-36 xl:px-14">
       <header className="mx-auto max-w-4xl text-center">
         <h1 className="break-words text-3xl font-bold leading-tight text-on-surface sm:text-4xl md:text-6xl">
           {text.heading}
@@ -188,6 +188,6 @@ export default async function PackagesPage() {
           serviceSlug: item.service.slug,
         }))}
       />
-    </main>
+    </div>
   );
 }

@@ -4,6 +4,7 @@ namespace App\Support\Catalog;
 
 use App\Models\CatalogPriceImport;
 use App\Models\QuoteCatalogItem;
+use App\Models\ServicePackage;
 use App\Models\Supplier;
 use App\Models\SupplierOffer;
 use Carbon\Carbon;
@@ -157,12 +158,16 @@ final class CatalogPriceImporter
                 ];
             }
 
-            return CatalogPriceImport::query()->create([
+            $batch = CatalogPriceImport::query()->create([
                 'imported_by' => auth()->id(),
                 'file_name' => $fileName ? mb_substr($fileName, 0, 255) : null,
                 'row_count' => $count,
                 'snapshot' => $snapshot,
             ]);
+
+            ServicePackage::refreshPublicContent();
+
+            return $batch;
         });
     }
 
@@ -195,6 +200,8 @@ final class CatalogPriceImporter
                 $item->update((array) $entry['before']);
             }
             $import->update(['rolled_back_at' => now(), 'rolled_back_by' => auth()->id()]);
+
+            ServicePackage::refreshPublicContent();
 
             return count($snapshot);
         });

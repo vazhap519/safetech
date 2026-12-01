@@ -18,19 +18,24 @@ class RevalidateFrontend implements ShouldQueue
     public array $backoff = [5, 30, 120];
 
     public function __construct(
-        public string $frontendUrl,
-        public string $secret,
         public ?string $tag = null,
         public ?string $path = null,
     ) {}
 
     public function handle(): void
     {
+        $frontendUrl = rtrim((string) config('app.frontend_url', ''), '/');
+        $secret = (string) config('app.revalidate_secret', '');
+
+        if ($frontendUrl === '' || $secret === '' || ($this->tag === null && $this->path === null)) {
+            return;
+        }
+
         try {
             $response = Http::connectTimeout(1)
                 ->timeout(3)
-                ->withHeaders(['x-secret' => $this->secret])
-                ->post("{$this->frontendUrl}/api/revalidate", array_filter([
+                ->withHeaders(['x-secret' => $secret])
+                ->post("{$frontendUrl}/api/revalidate", array_filter([
                     'tag' => $this->tag,
                     'path' => $this->path,
                 ], fn ($value) => $value !== null && $value !== ''));

@@ -284,7 +284,7 @@ export default async function RootLayout({
                     text-on-background
                     font-body-md
                     antialiased
-                    overflow-x-hidden
+                    overflow-x-clip
                     min-h-screen
                 "
             >

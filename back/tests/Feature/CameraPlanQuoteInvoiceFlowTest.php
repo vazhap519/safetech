@@ -28,6 +28,7 @@ class CameraPlanQuoteInvoiceFlowTest extends TestCase
     {
         Mail::fake();
         $admin = User::factory()->create(['is_admin' => true]);
+        config()->set('cms.admin.email', $admin->email);
         $this->actingAs($admin);
         Filament::setCurrentPanel(Filament::getPanel('admin'));
 
