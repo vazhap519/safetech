@@ -3,8 +3,12 @@
 namespace App\Filament\Resources\EstimateResource\Pages;
 
 use App\Filament\Resources\EstimateResource;
+use App\Jobs\SendEstimateInvoiceEmail;
+use App\Models\EstimateEmailDelivery;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 
 class EditEstimate extends EditRecord
@@ -20,6 +24,30 @@ class EditEstimate extends EditRecord
                 ->color('gray')
                 ->url(fn (): string => route('admin.estimates.pdf', $this->record))
                 ->openUrlInNewTab(),
+            Action::make('sendInvoice')
+                ->label('ინვოისის ელფოსტით გაგზავნა')
+                ->icon('heroicon-o-envelope')
+                ->schema([
+                    TextInput::make('recipient_email')
+                        ->label('მიმღების ელფოსტა')
+                        ->email()
+                        ->required(),
+                ])
+                ->fillForm(fn (): array => ['recipient_email' => $this->record->email])
+                ->action(function (array $data): void {
+                    $delivery = EstimateEmailDelivery::query()->create([
+                        'estimate_id' => $this->record->getKey(),
+                        'recipient_email' => $data['recipient_email'],
+                        'status' => 'pending',
+                        'created_by' => auth()->id(),
+                    ]);
+                    SendEstimateInvoiceEmail::dispatch($delivery->getKey());
+                    Notification::make()
+                        ->title('ინვოისი გაგზავნის რიგში დაემატა')
+                        ->body($data['recipient_email'])
+                        ->success()
+                        ->send();
+                }),
             DeleteAction::make()
                 ->label('წაშლა')
                 ->requiresConfirmation(),

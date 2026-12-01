@@ -59,6 +59,11 @@ class Estimate extends Model
         return $this->hasMany(EstimatePayment::class)->orderByDesc('paid_at');
     }
 
+    public function emailDeliveries(): HasMany
+    {
+        return $this->hasMany(EstimateEmailDelivery::class)->latest();
+    }
+
     public function paidAmount(): float
     {
         if ($this->relationLoaded('payments')) {
