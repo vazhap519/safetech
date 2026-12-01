@@ -19,7 +19,7 @@ type NavbarClientProps = {
 export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
   const { locale, t } = useLocalization();
   const pathname = usePathname() || "/";
-  const mobileMenuRef = useRef<HTMLDetailsElement>(null);
+  const navRef = useRef<HTMLElement>(null);
   const navigation = buildPrimaryNavigation();
   const homeLabel = t("nav.home", primaryNavigation[0].fallback);
   const consultationLabel = t("nav.consultation", {
@@ -46,9 +46,18 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
   const headerLogo = logo?.trim() || null;
   const hasBrand = Boolean(headerLogo || siteName);
 
+  const groups = [
+    { label: t("nav.services", { ka: "სერვისები", en: "Services", ru: "Услуги" }), paths: ["/services", "/solutions", "/packages", "/calculators"] },
+    { label: t("nav.company", { ka: "კომპანია", en: "Company", ru: "Компания" }), paths: ["/about", "/projects"] },
+  ];
+
   useEffect(() => {
-    if (mobileMenuRef.current) mobileMenuRef.current.open = false;
-  }, [pathname]);
+    function dismiss(event: PointerEvent) {
+      if (event.target instanceof Node && !navRef.current?.contains(event.target)) closeMenus();
+    }
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, []);
 
   function isCurrentPage(href: string) {
     const localizedHref = localizePath(href, locale);
@@ -58,12 +67,62 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
       : pathname === localizedHref || pathname.startsWith(`${localizedHref}/`);
   }
 
-  function closeMobileMenu() {
-    if (mobileMenuRef.current) mobileMenuRef.current.open = false;
+  function closeMenus() {
+    navRef.current?.querySelectorAll<HTMLDetailsElement>("details[open]").forEach((menu) => { menu.open = false; });
+  }
+
+  function renderNavigation() {
+    const link = (item: (typeof navigationItems)[number]) => (
+      <LocalizedLink
+        aria-current={isCurrentPage(item.href) ? "page" : undefined}
+        className="flex min-h-11 items-center rounded-md px-2 py-2 text-sm font-semibold text-on-surface-variant hover:text-primary aria-[current=page]:text-primary"
+        href={item.href}
+        onClick={closeMenus}
+        prefetch={false}
+      >
+        {item.label}
+      </LocalizedLink>
+    );
+
+    return (
+      <>
+        {navigationItems.filter(({ href }) => href === "/").map((item) => <li key={item.href}>{link(item)}</li>)}
+        {groups.map(({ label, paths }) => (
+          <li key={paths[0]}>
+            <details className="relative" onToggle={(event) => {
+              const menu = event.currentTarget;
+              if (menu.open) menu.closest("ul")?.querySelectorAll<HTMLDetailsElement>(":scope > li > details[open]").forEach((other) => {
+                if (other !== menu) other.open = false;
+              });
+            }}>
+              <summary className={`flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-md px-2 text-sm font-semibold marker:hidden hover:text-primary ${paths.some(isCurrentPage) ? "text-primary" : "text-on-surface-variant"}`}>
+                {label}<span aria-hidden="true">⌄</span>
+              </summary>
+              <ul className="ml-2 border-l border-outline-variant/40 pl-2 min-[1280px]:absolute min-[1280px]:left-0 min-[1280px]:top-full min-[1280px]:ml-0 min-[1280px]:w-56 min-[1280px]:rounded-lg min-[1280px]:border min-[1280px]:bg-surface min-[1280px]:p-2 min-[1280px]:shadow-xl">
+                {paths.map((path) => {
+                  const item = navigationItems.find(({ href }) => href === path);
+                  return item ? <li key={path}>{link(item)}</li> : null;
+                })}
+              </ul>
+            </details>
+          </li>
+        ))}
+        {navigationItems.filter(({ href }) => href === "/contact").map((item) => <li key={item.href}>{link(item)}</li>)}
+      </>
+    );
   }
 
   return (
     <nav
+      ref={navRef}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !(event.target instanceof HTMLElement)) return;
+        const menu = event.target.closest<HTMLDetailsElement>("details[open]");
+        if (menu) {
+          menu.open = false;
+          menu.querySelector("summary")?.focus();
+        }
+      }}
       aria-label={navigationLabel || undefined}
       className="fixed top-0 z-[95] w-full border-b border-outline-variant/20 bg-surface/95 shadow-lg shadow-black/20 backdrop-blur-xl"
     >
@@ -71,9 +130,9 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
         {hasBrand ? (
           <LocalizedLink
             aria-label={[siteName, homeLabel].filter(Boolean).join(" - ")}
-            className="group flex min-h-11 shrink-0 cursor-pointer items-center gap-3 text-primary"
+            className="group flex min-h-11 min-w-0 cursor-pointer items-center gap-3 text-primary"
             href="/"
-            onClick={closeMobileMenu}
+            onClick={closeMenus}
             prefetch={false}
             title={homeLabel}
           >
@@ -89,7 +148,7 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
               />
             ) : null}
             {!headerLogo && siteName ? (
-              <span className="font-headline-md text-[22px] font-bold leading-none">
+              <span className="truncate font-headline-md text-[22px] font-bold leading-none">
                 {siteName}
               </span>
             ) : null}
@@ -98,22 +157,11 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
           <span aria-hidden="true" />
         )}
 
-        <ul className="ml-auto hidden items-center gap-4 xl:flex min-[1440px]:gap-5">
-          {navigationItems.map((item) => (
-            <li key={item.href}>
-              <LocalizedLink
-                aria-current={isCurrentPage(item.href) ? "page" : undefined}
-                className="inline-flex min-h-11 items-center whitespace-nowrap font-label-md text-[13px] font-semibold text-on-surface-variant transition-colors hover:text-primary aria-[current=page]:text-primary min-[1440px]:text-sm"
-                href={item.href}
-                prefetch={false}
-              >
-                {item.label}
-              </LocalizedLink>
-            </li>
-          ))}
+        <ul key={`desktop-${pathname}`} className="ml-auto hidden items-center gap-2 min-[1280px]:flex">
+          {renderNavigation()}
         </ul>
 
-        <div className="hidden shrink-0 items-center gap-2 xl:flex">
+        <div className="hidden shrink-0 items-center gap-2 min-[1280px]:flex">
           <LocaleSwitcher variant="header" />
           {consultationLabel ? (
             <ConsultationTrigger className="min-h-11 rounded-lg bg-primary-container px-5 py-3 text-sm font-semibold text-on-primary-container shadow-lg shadow-blue-500/20 transition-all hover:brightness-110">
@@ -123,8 +171,8 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
         </div>
 
         <details
-          className="group relative ml-auto xl:hidden"
-          ref={mobileMenuRef}
+          key={`mobile-${pathname}`}
+          className="group/mobile relative ml-auto shrink-0 min-[1280px]:hidden"
         >
           <summary
             aria-label={mobileMenuLabel || undefined}
@@ -132,7 +180,7 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
           >
             <svg
               aria-hidden="true"
-              className="h-6 w-6 group-open:hidden"
+              className="h-6 w-6 group-open/mobile:hidden"
               fill="none"
               stroke="currentColor"
               strokeWidth="1.5"
@@ -145,7 +193,7 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
             </svg>
             <svg
               aria-hidden="true"
-              className="hidden h-6 w-6 group-open:block"
+              className="hidden h-6 w-6 group-open/mobile:block"
               fill="none"
               stroke="currentColor"
               strokeWidth="1.5"
@@ -154,21 +202,9 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
               <path d="M6 18 18 6M6 6l12 12" strokeLinecap="round" />
             </svg>
           </summary>
-          <div className="absolute right-0 top-14 hidden max-h-[calc(100dvh-6.5rem)] w-[min(20rem,calc(100vw-2.5rem))] overflow-y-auto rounded-lg border border-white/10 bg-[#0b111c] p-5 text-white shadow-2xl shadow-black/50 group-open:block">
-            <ul className="flex flex-col gap-4">
-              {navigationItems.map((item) => (
-                <li key={item.href}>
-                  <LocalizedLink
-                    aria-current={isCurrentPage(item.href) ? "page" : undefined}
-                    className="flex min-h-11 items-center text-slate-200 transition-colors hover:text-primary aria-[current=page]:text-primary"
-                    href={item.href}
-                    onClick={closeMobileMenu}
-                    prefetch={false}
-                  >
-                    {item.label}
-                  </LocalizedLink>
-                </li>
-              ))}
+          <div className="absolute right-0 top-14 max-h-[calc(100dvh-6.5rem)] w-[min(20rem,calc(100vw-2.5rem))] overflow-y-auto rounded-lg border border-white/10 bg-[#0b111c] p-4 text-white shadow-2xl shadow-black/50">
+            <ul className="flex flex-col gap-1">
+              {renderNavigation()}
               <li className="pt-2">
                 <LocaleSwitcher variant="header" />
               </li>

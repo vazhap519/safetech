@@ -728,7 +728,7 @@ export default function ServiceCalculator({
                     </ol>
                 </header>
 
-                <div className="grid gap-8 p-5 sm:p-8 lg:grid-cols-[minmax(0,1fr)_25rem] lg:items-start">
+                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8 p-4 sm:p-8 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,0.6fr)] xl:items-start">
                     <div className="space-y-8">
                         <section className="space-y-7 rounded-2xl border border-outline-variant/20 bg-surface p-5 sm:p-6">
                             <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
