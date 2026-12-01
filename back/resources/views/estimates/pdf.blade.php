@@ -289,6 +289,12 @@
                 <td class="text-right">{{ $money($estimate->paidAmount()) }}</td>
             </tr>
         @endif
+        @if($estimate->creditedAmount() > 0)
+            <tr>
+                <td class="label">კრედიტ-ნოტები</td>
+                <td class="text-right">-{{ $money($estimate->creditedAmount()) }}</td>
+            </tr>
+        @endif
         <tr>
             <td>დარჩენილი დავალიანება</td>
             <td class="text-right">{{ $money($estimate->balanceDue()) }}</td>

@@ -1,0 +1,120 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Estimate;
+use App\Models\EstimateCreditNote;
+use App\Models\EstimatePayment;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+class EstimateCreditNoteTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_issued_credit_notes_reduce_balance_and_update_status(): void
+    {
+        $estimate = Estimate::query()->create([
+            'project_type' => 'service',
+            'client_name' => 'Credit Client',
+            'final_total' => 1000,
+            'payment_status' => 'unpaid',
+        ]);
+        EstimatePayment::query()->create([
+            'estimate_id' => $estimate->getKey(),
+            'amount' => 200,
+            'paid_at' => now(),
+            'method' => 'bank_transfer',
+        ]);
+        $creditNote = EstimateCreditNote::query()->create([
+            'estimate_id' => $estimate->getKey(),
+            'amount' => 300,
+            'status' => 'issued',
+            'reason' => 'Scope reduction',
+            'issued_at' => now(),
+        ]);
+
+        $estimate->refresh();
+        $this->assertSame(200.0, $estimate->paidAmount());
+        $this->assertSame(300.0, $estimate->creditedAmount());
+        $this->assertSame(500.0, $estimate->balanceDue());
+        $this->assertSame('partial', $estimate->payment_status);
+
+        $creditNote->update(['amount' => 800]);
+        $estimate->refresh();
+        $this->assertSame(0.0, $estimate->balanceDue());
+        $this->assertSame('paid', $estimate->payment_status);
+    }
+
+    public function test_void_credit_note_does_not_reduce_balance(): void
+    {
+        $estimate = Estimate::query()->create([
+            'project_type' => 'service',
+            'final_total' => 400,
+            'payment_status' => 'unpaid',
+        ]);
+        EstimateCreditNote::query()->create([
+            'estimate_id' => $estimate->getKey(),
+            'amount' => 400,
+            'status' => 'void',
+            'reason' => 'Entered by mistake',
+            'issued_at' => now(),
+            'voided_at' => now(),
+        ]);
+
+        $estimate->refresh();
+        $this->assertSame(0.0, $estimate->creditedAmount());
+        $this->assertSame(400.0, $estimate->balanceDue());
+        $this->assertSame('unpaid', $estimate->payment_status);
+    }
+
+    public function test_credit_note_cannot_exceed_unsettled_invoice_amount(): void
+    {
+        $estimate = Estimate::query()->create([
+            'project_type' => 'service',
+            'final_total' => 400,
+            'payment_status' => 'unpaid',
+        ]);
+        EstimatePayment::query()->create([
+            'estimate_id' => $estimate->getKey(),
+            'amount' => 100,
+            'paid_at' => now(),
+            'method' => 'cash',
+        ]);
+
+        $this->expectException(ValidationException::class);
+        EstimateCreditNote::query()->create([
+            'estimate_id' => $estimate->getKey(),
+            'amount' => 301,
+            'status' => 'issued',
+            'reason' => 'Too much credit',
+            'issued_at' => now(),
+        ]);
+    }
+
+    public function test_cancelling_invoice_preserves_payments_and_credits_only_the_balance(): void
+    {
+        $estimate = Estimate::query()->create([
+            'project_type' => 'service',
+            'final_total' => 1000,
+            'payment_status' => 'unpaid',
+        ]);
+        EstimatePayment::query()->create([
+            'estimate_id' => $estimate->getKey(),
+            'amount' => 250,
+            'paid_at' => now(),
+            'method' => 'bank_transfer',
+        ]);
+
+        $creditNote = $estimate->cancelWithCreditNote('Client cancelled the remaining scope');
+
+        $estimate->refresh();
+        $this->assertNotNull($creditNote);
+        $this->assertSame(750.0, (float) $creditNote->amount);
+        $this->assertSame(250.0, $estimate->paidAmount());
+        $this->assertSame(750.0, $estimate->creditedAmount());
+        $this->assertSame(0.0, $estimate->balanceDue());
+        $this->assertSame('cancelled', $estimate->payment_status);
+    }
+}

@@ -12,7 +12,7 @@ class EstimatePdfDocument
 {
     public function render(Estimate $estimate): string
     {
-        $estimate->loadMissing(['payments.creator']);
+        $estimate->loadMissing(['payments.creator', 'creditNotes.creator']);
         $branding = SiteSetting::query()->where('key', 'branding')->first()?->value ?? [];
         $contact = SiteSetting::query()->where('key', 'contact')->first()?->value ?? [];
         $paymentPayload = implode("\n", array_filter([
