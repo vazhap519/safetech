@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -6,11 +7,26 @@ type RevalidatePayload = {
     tag?: string;
 };
 
+function hasValidSecret(provided: string | null, expected: string | undefined): boolean {
+    if (!provided || !expected) {
+        return false;
+    }
+
+    const providedBuffer = Buffer.from(provided, "utf8");
+    const expectedBuffer = Buffer.from(expected, "utf8");
+
+    if (providedBuffer.length !== expectedBuffer.length) {
+        return false;
+    }
+
+    return timingSafeEqual(providedBuffer, expectedBuffer);
+}
+
 export async function POST(request: NextRequest) {
     try {
         const secret = request.headers.get("x-secret");
 
-        if (!process.env.REVALIDATE_SECRET || secret !== process.env.REVALIDATE_SECRET) {
+        if (!hasValidSecret(secret, process.env.REVALIDATE_SECRET)) {
             return NextResponse.json(
                 { success: false, message: "Unauthorized" },
                 { status: 401 },

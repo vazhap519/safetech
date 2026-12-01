@@ -30,7 +30,7 @@ export default async function SolutionsPage() {
   const locale = await getCurrentLocale();
   const text = content[locale];
   return (
-    <main className="mx-auto max-w-container-max px-5 pb-12 pt-28 md:px-8 md:pb-16 xl:px-14">
+    <div className="mx-auto max-w-container-max px-5 pb-12 pt-28 md:px-8 md:pb-16 xl:px-14">
       <header className="mx-auto max-w-4xl text-center">
         <h1 className="text-4xl font-bold text-on-surface md:text-6xl">{text.heading}</h1>
         <p className="mt-5 text-lg leading-8 text-on-surface-variant">{text.intro}</p>
@@ -61,6 +61,6 @@ export default async function SolutionsPage() {
           );
         })}
       </section>
-    </main>
+    </div>
   );
 }

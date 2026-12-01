@@ -109,7 +109,6 @@ class AppServiceProvider extends ServiceProvider
             return [
                 Limit::perMinute(1)->by("ai-camera-minute|{$ip}"),
                 Limit::perHour(3)->by("ai-camera-hour|{$ip}"),
-                Limit::perDay(10)->by('ai-camera-global'),
             ];
         });
 

@@ -14,6 +14,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
 class SeoPageResource extends Resource
@@ -45,6 +46,18 @@ class SeoPageResource extends Resource
         return [
             //
         ];
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        if (
+            $record instanceof SeoPage
+            && in_array($record->key, ['home', 'about', 'services', 'projects', 'contact', 'privacy', 'terms'], true)
+        ) {
+            return false;
+        }
+
+        return parent::canDelete($record);
     }
 
     public static function getPages(): array

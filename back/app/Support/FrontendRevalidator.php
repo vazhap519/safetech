@@ -26,7 +26,7 @@ final class FrontendRevalidator
         self::$pending[$key] = ['tag' => $tag, 'path' => $path];
 
         if (app()->runningInConsole()) {
-            self::flushPending($frontendUrl, $secret);
+            self::flushPending();
 
             return;
         }
@@ -37,13 +37,13 @@ final class FrontendRevalidator
 
         self::$terminatingCallbackRegistered = true;
 
-        app()->terminating(function () use ($frontendUrl, $secret): void {
-            self::flushPending($frontendUrl, $secret);
+        app()->terminating(function (): void {
+            self::flushPending();
             self::$terminatingCallbackRegistered = false;
         });
     }
 
-    private static function flushPending(string $frontendUrl, string $secret): void
+    private static function flushPending(): void
     {
         $pending = self::$pending;
         self::$pending = [];
@@ -51,8 +51,6 @@ final class FrontendRevalidator
         foreach ($pending as $request) {
             try {
                 RevalidateFrontend::dispatch(
-                    $frontendUrl,
-                    $secret,
                     $request['tag'],
                     $request['path'],
                 );

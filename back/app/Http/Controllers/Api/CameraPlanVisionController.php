@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -26,6 +27,12 @@ final class CameraPlanVisionController extends Controller
             'ai_consent' => ['accepted'],
             'website' => ['nullable', 'max:0'],
         ]);
+
+        if (! $this->consumeDailyGlobalBudget()) {
+            return response()->json([
+                'message' => 'Daily AI planning limit reached. Manual planning still works.',
+            ], 429)->header('Cache-Control', 'no-store, private');
+        }
 
         try {
             $draft = $vision->propose(
@@ -52,5 +59,16 @@ final class CameraPlanVisionController extends Controller
 
         return response()->json(['data' => $draft], 200)
             ->header('Cache-Control', 'no-store, private');
+    }
+
+    private function consumeDailyGlobalBudget(): bool
+    {
+        $dailyLimit = max(1, (int) config('services.openai.planner_daily_limit', 10));
+        $key = 'ai-camera-global:'.now()->toDateString();
+
+        Cache::add($key, 0, now()->endOfDay()->addMinutes(5));
+        $count = (int) Cache::increment($key);
+
+        return $count <= $dailyLimit;
     }
 }

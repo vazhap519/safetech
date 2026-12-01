@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\ServicePackageResource\Pages;
 use App\Filament\Support\NavigationGroup;
+use App\Filament\Support\StableSlug;
 use App\Models\QuoteCatalogItem;
 use App\Models\ServicePackage;
 use Filament\Actions\Action;
@@ -50,7 +51,11 @@ class ServicePackageResource extends Resource
             Section::make('ძირითადი ინფორმაცია')->schema([
                 Select::make('service_id')->label('სერვისი')->relationship('service', 'name')->searchable()->preload()->required()->live(),
                 TextInput::make('slug')->label('Slug')->required()->unique(ignoreRecord: true),
-                TextInput::make('title')->label('ქართული სათაური')->required(),
+                TextInput::make('title')
+                    ->label('ქართული სათაური')
+                    ->required()
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(StableSlug::syncOnCreate()),
                 Textarea::make('description')->label('ქართული აღწერა')->rows(3)->required(),
                 TextInput::make('translations.fields.title.en')->label('English title'),
                 TextInput::make('translations.fields.title.ru')->label('Русский заголовок'),

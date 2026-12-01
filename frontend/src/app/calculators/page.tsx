@@ -68,7 +68,7 @@ export default async function CalculatorsPage({ searchParams }: CalculatorsPageP
     const text = copy[locale];
 
     return (
-        <main className="mx-auto max-w-container-max px-5 py-12 md:px-8 md:py-16 xl:px-14">
+        <div className="mx-auto max-w-container-max px-5 pb-12 pt-28 md:px-8 md:pb-16 md:pt-32 xl:px-14">
             <header className="max-w-4xl">
                 <p className="text-sm font-semibold uppercase tracking-[0.18em] text-primary">
                     {text.title}
@@ -105,6 +105,6 @@ export default async function CalculatorsPage({ searchParams }: CalculatorsPageP
             </nav>
 
             <ServiceCalculatorSlot initialService={selectedService} />
-        </main>
+        </div>
     );
 }

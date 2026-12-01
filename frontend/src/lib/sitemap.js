@@ -22,7 +22,11 @@ function normalizeApiBase(value) {
   if (!trimmed) return null;
 
   try {
-    return new URL(trimmed).toString().replace(/\/$/, "");
+    const url = new URL(trimmed);
+    if (url.pathname === "" || url.pathname === "/") {
+      url.pathname = "/api";
+    }
+    return url.toString().replace(/\/$/, "");
   } catch {
     return null;
   }
@@ -38,6 +42,15 @@ function getSitemapApiBase() {
     normalizeApiBase(process.env.NEXT_PUBLIC_API_URL) ||
     DEFAULT_API_BASE
   );
+}
+
+function getPublicSitemapApiOrigin() {
+  const publicBase =
+    normalizeApiBase(process.env.NEXT_PUBLIC_API_URL) ||
+    normalizeApiBase(process.env.BACKEND_API_URL) ||
+    DEFAULT_API_BASE;
+
+  return new URL(publicBase).origin;
 }
 
 export function buildSitemapApiUrl(path, params = {}) {
@@ -101,12 +114,13 @@ function backendAssetUrl(pathOrUrl) {
   if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
 
   const value = String(pathOrUrl);
+  const publicOrigin = getPublicSitemapApiOrigin();
   if (value.startsWith("/storage") || value.startsWith("/uploads")) {
-    return `${new URL(getSitemapApiBase()).origin}${value}`;
+    return `${publicOrigin}${value}`;
   }
   if (value.startsWith("/")) return absoluteUrl(value);
 
-  return `${new URL(getSitemapApiBase()).origin}/storage/${value.replace(/^\/+/, "")}`;
+  return `${publicOrigin}/storage/${value.replace(/^\/+/, "")}`;
 }
 
 export async function safeFetchJson(url) {
@@ -285,7 +299,7 @@ export async function categorySitemapResponse({
   ]);
 
   if (!response) {
-    return xmlResponse(urlset([]));
+    return xmlResponse(urlset([]), { noStore: true });
   }
 
   const eligibleCategorySlugs = contentEndpoint
@@ -434,8 +448,15 @@ ${uniqueItems.map((item) => `  <url>\n    <loc>${escapeXml(item.loc)}</loc>\n   
 </urlset>`;
 }
 
-export function xmlResponse(xml) {
-  return new Response(xml, { headers: sitemapHeaders });
+export function xmlResponse(xml, { noStore = false } = {}) {
+  return new Response(xml, {
+    headers: noStore
+      ? {
+          "Content-Type": "application/xml; charset=utf-8",
+          "Cache-Control": "no-store",
+        }
+      : sitemapHeaders,
+  });
 }
 
 export function videoUrlset(items) {
