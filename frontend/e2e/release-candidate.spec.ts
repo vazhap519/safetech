@@ -34,7 +34,7 @@ async function revealConsultationTriggers(page: Page): Promise<Locator> {
 
     if ((await triggers.count()) === 0) {
         const mobileMenu = page.locator("nav details:visible").first();
-        const summary = mobileMenu.locator("summary");
+        const summary = mobileMenu.locator(":scope > summary");
 
         await expect(summary).toBeVisible();
         await summary.click();
@@ -52,7 +52,7 @@ async function revealMobileNavigation(page: Page) {
     if ((await mobileMenu.count()) === 0) return;
     if ((await mobileMenu.getAttribute("open")) !== null) return;
 
-    const summary = mobileMenu.locator("summary");
+    const summary = mobileMenu.locator(":scope > summary");
     await expect(summary).toBeVisible();
     await summary.click();
     await expect(mobileMenu).toHaveAttribute("open", "");
