@@ -26,7 +26,7 @@ export default async function ProjectCard({ project }: { project: Project }) {
 
     return (
         <article
-            className={`glass-card group rounded-lg border-l-4 p-6 ${
+            className={`glass-card group flex h-full min-w-0 flex-col rounded-lg border-l-4 p-6 ${
                 color === "secondary" ? "border-secondary" : "border-primary"
             }`}
         >
@@ -38,9 +38,9 @@ export default async function ProjectCard({ project }: { project: Project }) {
                     name={project.icon}
                 />
                 {project.technology || videoUrl ? (
-                    <div className="flex items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
                         {project.technology ? (
-                            <span className="rounded bg-surface-container-high px-2 py-1 text-[10px] font-bold uppercase text-on-surface-variant">
+                            <span className="rounded bg-surface-container-high px-2 py-1 text-[10px] font-bold uppercase text-on-surface-variant [overflow-wrap:anywhere]">
                                 {project.technology}
                             </span>
                         ) : null}
@@ -82,9 +82,9 @@ export default async function ProjectCard({ project }: { project: Project }) {
                 </p>
             ) : null}
             {project.slug ? (
-                <ProjectDetailsLink slug={project.slug} />
+                <ProjectDetailsLink className="mt-auto self-start" slug={project.slug} />
             ) : completedLabel ? (
-                <span className="inline-flex items-center gap-2 font-bold text-secondary/70">
+                <span className="mt-auto inline-flex items-center gap-2 font-bold text-secondary/70">
                     {completedLabel}
                 </span>
             ) : null}

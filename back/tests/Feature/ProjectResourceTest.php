@@ -10,6 +10,31 @@ class ProjectResourceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_khashuri_project_copy_correction_is_scoped_and_idempotent(): void
+    {
+        $project = Project::query()->create([
+            'slug' => 'kompiuteris-gatsmenda-mtvrisgan-khashurshi',
+            'name' => 'კომპიუტერის განმენდა',
+            'title' => 'კომპიუტერის განმენდა',
+            'description' => 'ტექნიკოსმა განმინდა კომპიუტერი.',
+            'seo_description' => 'კომპიუტერის განმენდა ხაშურში.',
+            'translations' => ['ka' => ['title' => 'კომპიუტერის განმენდა']],
+        ]);
+        $other = $project->replicate();
+        $other->slug = 'unrelated-project';
+        $other->save();
+
+        $migration = require database_path('migrations/2026_12_03_000001_correct_khashuri_project_copy.php');
+        $migration->up();
+        $migration->up();
+
+        $project->refresh();
+        $this->assertSame('კომპიუტერის გაწმენდა', $project->title);
+        $this->assertSame('ტექნიკოსმა გაწმინდა კომპიუტერი.', $project->description);
+        $this->assertSame('კომპიუტერის გაწმენდა', $project->translations['ka']['title']);
+        $this->assertSame('კომპიუტერის განმენდა', $other->fresh()->title);
+    }
+
     public function test_network_spec_correction_preserves_other_languages(): void
     {
         $project = Project::query()->create([
