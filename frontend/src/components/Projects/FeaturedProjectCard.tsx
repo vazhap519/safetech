@@ -15,12 +15,12 @@ export default function FeaturedProjectCard({
 
     return (
         <article className="glass-card group relative flex h-full min-w-0 flex-col overflow-hidden rounded-lg transition-transform duration-300 motion-safe:hover:scale-[1.02]">
-            <div className="relative aspect-[16/10] shrink-0 overflow-hidden bg-surface-container-lowest">
+            <div className={`relative aspect-[16/10] shrink-0 overflow-hidden ${project.imageFit === "contain" ? "bg-gradient-to-br from-primary/15 to-surface-container-high" : "bg-surface-container-lowest"}`}>
                 <Image
                     alt={project.imageAlt || project.title}
                     className={project.imageFit === "contain" ? "object-contain" : "object-cover transition-transform duration-700 group-hover:scale-105"}
                     fill
-                    sizes="(max-width: 639px) 100vw, (max-width: 1279px) 50vw, 33vw"
+                    sizes={project.imageFit === "contain" ? "(max-width: 639px) 48vw, 24vw" : "(max-width: 639px) 100vw, (max-width: 1279px) 50vw, 33vw"}
                     src={project.image}
                     unoptimized={project.image.endsWith(".svg")}
                 />
