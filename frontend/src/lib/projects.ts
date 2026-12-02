@@ -9,6 +9,7 @@ export type FeaturedProject = {
     category: string;
     image: string;
     imageAlt: string;
+    imageFit?: "contain" | "cover";
     videoUrl?: string | null;
     specs: Array<{ label: string; value: string }>;
 };

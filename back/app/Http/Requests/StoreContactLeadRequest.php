@@ -79,17 +79,20 @@ final class StoreContactLeadRequest extends FormRequest
     /** @return array<string, mixed> */
     public function rules(): array
     {
+        $shortForm = in_array($this->input('source'), ['consultation-popup', 'contact-page'], true);
+        $detailRequirement = $shortForm ? 'nullable' : 'required';
+
         return [
             'name' => ['nullable', 'string', 'max:100'],
             'first_name' => ['required', 'string', 'min:2', 'max:60'],
-            'last_name' => ['required', 'string', 'min:2', 'max:60'],
+            'last_name' => [$detailRequirement, 'string', 'min:2', 'max:60'],
             'company' => ['nullable', 'string', 'max:120'],
             'phone' => ['required', 'string', 'regex:/^[+()0-9\s-]{7,24}$/'],
-            'email' => ['required', 'email:rfc', 'max:160'],
-            'address' => ['required', 'string', 'min:2', 'max:255'],
+            'email' => [$detailRequirement, 'email:rfc', 'max:160'],
+            'address' => [$detailRequirement, 'string', 'min:2', 'max:255'],
             'service' => ['nullable', 'string', 'max:120'],
             'service_slug' => [
-                'required',
+                $detailRequirement,
                 'string',
                 'max:120',
                 Rule::exists('services', 'slug')->where(
@@ -112,7 +115,7 @@ final class StoreContactLeadRequest extends FormRequest
             'details.*.label' => ['required_with:details', 'string', 'max:160'],
             'details.*.type' => ['nullable', 'string', 'max:40'],
             'details.*.value' => ['nullable', 'string', 'max:500'],
-            'message' => ['required', 'string', 'min:10', 'max:3000'],
+            'message' => $shortForm ? ['nullable', 'string', 'max:3000'] : ['required', 'string', 'min:10', 'max:3000'],
             'source' => ['required', 'string', Rule::in(self::PUBLIC_SOURCES)],
             'locale' => ['nullable', 'string', 'in:ka,en,ru'],
             'privacy' => ['accepted'],

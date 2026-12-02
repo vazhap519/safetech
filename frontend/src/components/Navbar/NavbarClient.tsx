@@ -96,7 +96,10 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
               });
             }}>
               <summary className={`flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-md px-2 text-sm font-semibold marker:hidden hover:text-primary ${paths.some(isCurrentPage) ? "text-primary" : "text-on-surface-variant"}`}>
-                {label}<span aria-hidden="true">⌄</span>
+                {label}
+                <svg aria-hidden="true" className="size-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                  <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
               </summary>
               <ul className="ml-2 border-l border-outline-variant/40 pl-2 min-[1280px]:absolute min-[1280px]:left-0 min-[1280px]:top-full min-[1280px]:ml-0 min-[1280px]:w-56 min-[1280px]:rounded-lg min-[1280px]:border min-[1280px]:bg-surface min-[1280px]:p-2 min-[1280px]:shadow-xl">
                 {paths.map((path) => {

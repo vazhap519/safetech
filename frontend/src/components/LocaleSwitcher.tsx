@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import type { MouseEvent } from "react";
 
 import { useLocalization } from "@/components/providers/LocalizationProvider";
 import {
@@ -18,7 +17,7 @@ type LocaleSwitcherProps = {
 export default function LocaleSwitcher({
     variant = "footer",
 }: LocaleSwitcherProps) {
-    const { locale: activeLocale, selectLocale } = useLocalization();
+    const { locale: activeLocale } = useLocalization();
     const pathname = usePathname();
     const searchParams = useSearchParams();
 
@@ -37,6 +36,9 @@ export default function LocaleSwitcher({
                     query ? `${currentPath}?${query}` : currentPath,
                     locale,
                 );
+                const href = !isActive && /^\/blog(?:\/|$)/.test(currentPath)
+                    ? localizePath("/", locale)
+                    : nextPath;
                 const className =
                     variant === "header"
                         ? isActive
@@ -54,21 +56,6 @@ export default function LocaleSwitcher({
                         ? { minHeight: 44, minWidth: 44 }
                         : undefined;
 
-                function handleLocaleClick(
-                    event: MouseEvent<HTMLAnchorElement>,
-                ) {
-                    const isPlainLeftClick =
-                        event.button === 0 &&
-                        !event.altKey &&
-                        !event.ctrlKey &&
-                        !event.metaKey &&
-                        !event.shiftKey;
-
-                    if (isPlainLeftClick && !event.defaultPrevented) {
-                        selectLocale(locale);
-                    }
-                }
-
                 return isActive ? (
                     <span
                         aria-current="page"
@@ -81,9 +68,8 @@ export default function LocaleSwitcher({
                 ) : (
                     <Link
                         className={className}
-                        href={nextPath}
+                        href={href}
                         key={locale}
-                        onClick={handleLocaleClick}
                         prefetch
                         replace
                         scroll={false}

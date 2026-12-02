@@ -17,6 +17,7 @@ class ProjectSummaryResource extends ProjectResource
             'title',
             'description',
             'image',
+            'imageFit',
             'imageAlt',
             'videoUrl',
             'video_url',

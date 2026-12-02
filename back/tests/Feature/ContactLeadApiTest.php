@@ -127,17 +127,25 @@ class ContactLeadApiTest extends TestCase
                 ->assertUnprocessable()
                 ->assertJsonValidationErrors([
                     'first_name',
-                    'last_name',
                     'phone',
                     'email',
-                    'address',
-                    'service_slug',
-                    'message',
                     'privacy',
                 ]);
         }
 
         $this->assertDatabaseCount('contact_leads', 0);
+    }
+
+    public function test_short_contact_forms_accept_a_name_and_phone_without_comment(): void
+    {
+        foreach (['consultation-popup', 'contact-page'] as $source) {
+            $this->postJson('/api/contact-leads', [
+                'firstName' => 'Test',
+                'phone' => '+995555000001',
+                'source' => $source,
+                'privacy' => true,
+            ])->assertCreated();
+        }
     }
 
     public function test_it_rejects_an_unknown_public_source(): void

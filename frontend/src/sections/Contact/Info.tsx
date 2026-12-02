@@ -43,8 +43,18 @@ export default async function Info() {
                 null,
             ),
             content: contact.address ? (
+                <div className="space-y-2">
+                    <p className="text-base font-semibold text-on-surface">{contact.address}</p>
+                    <a
+                        className="inline-flex min-h-11 items-center gap-2 underline underline-offset-4 hover:text-primary"
+                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(contact.address)}`}
+                    >
+                        {{ ka: "რუკაზე ნახვა", en: "View on map", ru: "Посмотреть на карте" }[locale]}
+                    </a>
+                </div>
+            ) : contact.serviceAreaBusiness ? (
                 <p className="text-base font-semibold text-on-surface">
-                    {contact.address}
+                    {{ ka: "მომსახურება ადგილზე — თბილისი და რეგიონები", en: "On-site service in Tbilisi and the regions", ru: "Выездное обслуживание в Тбилиси и регионах" }[locale]}
                 </p>
             ) : null,
         },

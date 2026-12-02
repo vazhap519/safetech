@@ -5,13 +5,23 @@ import type { ConsultationPrefill } from "@/components/consultation/constants";
 import PrivacyConsent from "@/components/forms/PrivacyConsent";
 import { useLocalization } from "@/components/providers/LocalizationProvider";
 import { useLeadForm } from "@/hooks/useLeadForm";
+import QuickConsultationForm from "@/components/consultation/QuickConsultationForm";
 
 type ServiceOption = {
     slug: string;
     label: string;
 };
 
-export default function ConsultationForm({
+export default function ConsultationForm(props: {
+    prefill?: ConsultationPrefill;
+    serviceOptions: ServiceOption[];
+}) {
+    return props.prefill?.servicePackageSlug
+        ? <PackageConsultationForm {...props} />
+        : <QuickConsultationForm prefill={props.prefill} source="consultation-popup" />;
+}
+
+function PackageConsultationForm({
     prefill,
     serviceOptions,
 }: {
@@ -97,7 +107,7 @@ export default function ConsultationForm({
     const hasServices = serviceOptions.length > 0;
 
     return (
-        <form className="space-y-unit-md" onSubmit={submit}>
+        <form className="space-y-unit-md" noValidate onSubmit={submit}>
             {prefill?.servicePackageSlug ? (
                 <input
                     name="servicePackageSlug"

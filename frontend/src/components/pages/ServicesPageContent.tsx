@@ -83,6 +83,11 @@ export default async function ServicesPageContent({
                         >
                             {cameraGuide.link}
                         </LocalizedLink>
+                        {locale === "ka" ? (
+                            <LocalizedLink className="mt-4 block w-fit text-primary underline underline-offset-4" href="/blog">
+                                ყველა ტექნიკური გზამკვლევი
+                            </LocalizedLink>
+                        ) : null}
                     </div>
                 </section>
             ) : null}

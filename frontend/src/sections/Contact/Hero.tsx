@@ -1,4 +1,3 @@
-import ConsultationTrigger from "@/components/consultation/ConsultationTrigger";
 import Typography from "@/components/ui/Typography";
 import { getSiteSettings } from "@/lib/site-settings";
 import { translateText } from "@/lib/translations";
@@ -54,11 +53,12 @@ export default async function Hero() {
 
                 {buttonLabel ? (
                     <div className="flex justify-center">
-                        <ConsultationTrigger
-                            className="rounded-full px-unit-lg py-4"
+                        <a
+                            className="inline-flex min-h-11 items-center rounded-xl bg-primary-container px-6 py-3 font-semibold text-on-primary-container transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+                            href="#contact-form"
                         >
                             {buttonLabel}
-                        </ConsultationTrigger>
+                        </a>
                     </div>
                 ) : null}
             </div>
