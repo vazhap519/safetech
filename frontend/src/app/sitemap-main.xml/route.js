@@ -6,6 +6,7 @@ import {
   xmlResponse,
 } from "@/lib/sitemap";
 import { addSitemapStylesheet } from "@/lib/sitemap-style";
+import { blogGuides } from "@/lib/blog-guides";
 
 export const dynamic = "force-dynamic";
 
@@ -55,6 +56,8 @@ export async function GET() {
           priority: "0.5",
         });
       }),
+      ...["/blog", ...blogGuides.map(({ slug }) => `/blog/${slug}`)]
+        .flatMap((path) => localizedUrlEntries(path, {}, ["ka"])),
     ],
   );
 

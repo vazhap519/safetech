@@ -166,7 +166,8 @@ function auditHtmlPage(body, path, publicSiteUrl) {
         }
     }
 
-    for (const hreflang of REQUIRED_HREFLANGS) {
+    const requiredHreflangs = /^\/blog(?:\/|$)/.test(path) ? ["ka-GE", "x-default"] : REQUIRED_HREFLANGS;
+    for (const hreflang of requiredHreflangs) {
         assert(alternates.includes(hreflang), `${path}: missing hreflang ${hreflang}`);
     }
 

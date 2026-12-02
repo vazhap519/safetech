@@ -42,6 +42,8 @@ class ProjectResource extends JsonResource
         $city = $this->translated('city', $this->city, $locale);
         $objectType = $this->translated('objectType', $this->object_type, $locale);
         $image = $this->cover_url ?: $this->image;
+        $cover = $this->getFirstMedia('cover');
+        $preserveCrop = $cover?->getCustomProperty('preserve_original_crop') === true;
 
         return [
             'id' => $this->id,
@@ -51,7 +53,8 @@ class ProjectResource extends JsonResource
             'title' => $title ?: $name,
             'description' => $description,
             'seoDescription' => $seoDescription,
-            'image' => $image,
+            'image' => $preserveCrop ? $cover->getUrl() : $image,
+            'imageFit' => $preserveCrop ? 'contain' : 'cover',
             'imageAlt' => $imageAlt,
             'videoUrl' => $this->video_url,
             'video_url' => $this->video_url,

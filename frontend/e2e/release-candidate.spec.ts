@@ -78,20 +78,8 @@ async function closeConsultation(page: Page) {
 }
 
 async function fillConsultationForm(form: Locator, phone: string, details: string) {
-    const serviceSelect = form.locator('select[name="serviceSlug"]');
-    await expect(serviceSelect).toBeEnabled();
-    const serviceOptions = serviceSelect.locator("option:not([disabled])");
-    expect(await serviceOptions.count()).toBeGreaterThan(0);
-    const serviceValues = await serviceOptions.evaluateAll((options) =>
-        options.map((option) => (option as HTMLOptionElement).value).filter(Boolean),
-    );
-
-    await serviceSelect.selectOption(serviceValues[0]);
     await form.locator('input[name="firstName"]').fill("QA");
-    await form.locator('input[name="lastName"]').fill("Customer");
     await form.locator('input[name="phone"]').fill(phone);
-    await form.locator('input[name="email"]').fill("qa-consultation@safetech.test");
-    await form.locator('input[name="address"]').fill("Tbilisi");
     await form.locator('textarea[name="message"]').fill(details);
     await form.locator('input[name="privacy"]').check();
 }
@@ -269,7 +257,7 @@ test.describe("release candidate public matrix", () => {
                     await triggers.nth(index).click();
                     const dialog = page.locator("#consultation-modal");
                     await expect(dialog).toBeVisible();
-                    await expect(dialog.locator('select[name="serviceSlug"]')).toBeEnabled();
+                    await expect(dialog.locator('input[name="phone"]')).toBeEnabled();
                     await closeConsultation(page);
                 }
             }
@@ -468,6 +456,21 @@ test.describe("release candidate public matrix", () => {
         expect(secondAttempt.status()).toBe(422);
     });
 
+    test("contact hero opens the inline short form and renders localized validation", async ({ page }) => {
+        await page.route("**/api/contact-leads", (route) => route.fulfill({
+            status: 422,
+            json: { errors: { first_name: ["მიუთითეთ სახელი."] } },
+        }));
+        await page.goto("/contact");
+        await page.locator('a[href="#contact-form"]').first().click();
+        await expect(page).toHaveURL(/#contact-form$/);
+        const form = page.locator("#contact-form form");
+        await expect(form.locator('input[name="phone"]')).toBeVisible();
+        await expect(form.locator('input[name="email"]')).toHaveCount(0);
+        await form.getByRole("button", { name: "კონსულტაციის მიღება" }).click();
+        await expect(form.getByRole("alert")).toHaveText("მიუთითეთ სახელი.");
+    });
+
     test("consultation shows a safe message for a simulated gateway failure", async ({ page }) => {
         await page.route("**/api/contact-leads", async (route) => {
             await route.fulfill({
@@ -483,7 +486,7 @@ test.describe("release candidate public matrix", () => {
         await fillConsultationForm(form, "+995555000222", "Simulated gateway failure test.");
         await form.locator('button[type="submit"]').click();
 
-        const status = form.locator('[role="status"]');
+        const status = form.getByRole("alert");
         await expect(status).not.toBeEmpty();
         await expect(status).not.toContainText(/json|unexpected token|failed to fetch|aborterror/i);
     });

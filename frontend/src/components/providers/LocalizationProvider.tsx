@@ -2,11 +2,9 @@
 
 import {
     createContext,
-    useCallback,
     useContext,
     useEffect,
     useMemo,
-    useState,
     type ReactNode,
 } from "react";
 import { usePathname } from "next/navigation";
@@ -24,7 +22,6 @@ import {
 
 type LocalizationContextValue = {
     locale: Locale;
-    selectLocale: (locale: Locale) => void;
     translations: TranslationMap;
     t: (key: string, fallback: TranslationFallback) => string;
 };
@@ -41,27 +38,14 @@ export default function LocalizationProvider({
     translations: TranslationMap;
 }) {
     const pathname = usePathname();
-    const pathLocale = pathname ? getLocaleFromPath(pathname) : locale;
-    const [selection, setSelection] = useState<{
-        locale: Locale;
-        pathname: string | null;
-    } | null>(null);
-    const activeLocale =
-        selection?.pathname === pathname ? selection.locale : pathLocale;
-    const selectLocale = useCallback(
-        (nextLocale: Locale) => {
-            setSelection({ locale: nextLocale, pathname });
-        },
-        [pathname],
-    );
+    const activeLocale = pathname ? getLocaleFromPath(pathname) : locale;
     const value = useMemo(
         () => ({
             locale: activeLocale,
-            selectLocale,
             translations,
             t: createTranslator(translations, activeLocale),
         }),
-        [activeLocale, selectLocale, translations],
+        [activeLocale, translations],
     );
 
     useEffect(() => {

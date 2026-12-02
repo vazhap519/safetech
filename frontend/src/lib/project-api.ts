@@ -10,6 +10,7 @@ const serverApiBase = getServerApiBase();
 const publicApiOrigin = getPublicApiOrigin();
 
 type ApiProject = ProjectDetail & {
+    imageFit?: "contain" | "cover";
     category?: string;
     categoryName?: string;
     technology?: string;
@@ -215,6 +216,7 @@ export async function getLocalizedFeaturedProjects(
             project.title ||
             project.slug,
         image: asset(project.image),
+        imageFit: project.imageFit,
         imageAlt: project.imageAlt || project.name || project.title || project.slug,
         videoUrl: videoUrl(project),
         specs: project.specs ?? [],

@@ -10,6 +10,29 @@ class ProjectResourceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_network_spec_correction_preserves_other_languages(): void
+    {
+        $project = Project::query()->create([
+            'slug' => 'kerdzo-sakhlis-susti-denebis-infrastruqtura',
+            'name' => 'Network project',
+            'title' => 'Network project',
+            'description' => 'Network project details.',
+            'seo_description' => 'Network project details.',
+            'specs' => [[
+                'label' => 'Сетевая технология',
+                'value' => 'Ethernet',
+                'translations' => ['ru' => ['label' => 'Сетевая технология']],
+            ]],
+        ]);
+
+        $migration = require database_path('migrations/2026_12_02_000001_correct_project_network_spec_label.php');
+        $migration->up();
+        $migration->up();
+
+        $this->assertSame('ქსელის ტექნოლოგია', $project->fresh()->specs[0]['label']);
+        $this->assertSame('Сетевая технология', $project->fresh()->specs[0]['translations']['ru']['label']);
+    }
+
     public function test_detail_cards_with_missing_icons_return_safe_defaults(): void
     {
         Project::query()->create([

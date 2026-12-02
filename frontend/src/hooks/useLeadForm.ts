@@ -127,39 +127,11 @@ export function useLeadForm(source: string) {
         const leadMessage = String(
             cleanedPayload.message ?? cleanedPayload.details ?? "",
         ).trim();
-        const firstName = String(cleanedPayload.firstName ?? "");
-        const lastName = String(cleanedPayload.lastName ?? "");
         const email = String(cleanedPayload.email ?? "");
         const phone = String(cleanedPayload.phone ?? "");
-        const address = String(cleanedPayload.address ?? "");
         const serviceSlug = String(
             cleanedPayload.serviceSlug ?? cleanedPayload.service_slug ?? "",
         ).trim();
-        const privacyAccepted = cleanedPayload.privacy === "1";
-        const missingRequiredContact =
-            source === "consultation-popup" &&
-            (!firstName ||
-                !lastName ||
-                !phone ||
-                !email ||
-                !address ||
-                !serviceSlug ||
-                !leadMessage ||
-                !privacyAccepted);
-
-        if (missingRequiredContact) {
-            setStatus("error");
-            setMessage(
-                t("consultation.form.validation", {
-                    ka: "შეავსეთ ყველა სავალდებულო ველი და დაეთანხმეთ მონაცემების დამუშავებას.",
-                    en: "Complete every required field and accept data processing.",
-                    ru: "Заполните все обязательные поля и подтвердите согласие на обработку данных.",
-                }),
-            );
-            submitting.current = false;
-            return;
-        }
-
         const requestBody = {
             ...cleanedPayload,
             ...(email ? { email } : {}),

@@ -52,7 +52,7 @@ export default function Servicecomponent({ service }: { service: ServiceCard }) 
                     href={`/services/${service.slug}`}
                     prefetch={false}
                 >
-                    {readMoreLabel} <span aria-hidden="true">-&gt;</span>
+                    {readMoreLabel} <Icon aria-hidden="true" name="arrow_forward" />
                 </LocalizedLink>
             ) : null}
         </div>

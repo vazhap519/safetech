@@ -6,7 +6,7 @@ export default function Form() {
         <section
             id="contact-form"
             className="
-                relative
+                relative scroll-mt-24
                 py-10 sm:py-12 lg:py-16
             "
         >
