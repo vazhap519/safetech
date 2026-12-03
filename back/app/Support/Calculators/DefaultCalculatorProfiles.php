@@ -150,9 +150,9 @@ final class DefaultCalculatorProfiles
                 ]),
             ],
             packages: [
-                self::package('standard', ['სტანდარტი', 'Standard', 'Стандарт'], ['მონტაჟი და საბაზისო გამართვა', 'Installation and basic setup', 'Монтаж и базовая настройка'], recommended: true),
-                self::package('business', ['ბიზნესი', 'Business', 'Бизнес'], ['გაფართოებული გამართვა და დისტანციური წვდომა', 'Advanced setup and remote access', 'Расширенная настройка и удаленный доступ'], oneTimePrice: 250),
-                self::package('managed', ['მართვადი', 'Managed', 'Управляемый'], ['პრიორიტეტული მხარდაჭერა და პერიოდული შემოწმება', 'Priority support and scheduled checks', 'Приоритетная поддержка и плановые проверки'], oneTimePrice: 350, monthlyPrice: 120),
+                self::package('starter', ['დამწყები', 'Starter', 'Стартовый'], ['საბაზისო მონტაჟი და ლოკალური ჩაწერის გამართვა', 'Basic installation and local recording setup', 'Базовый монтаж и настройка локальной записи']),
+                self::package('standard', ['საშუალო', 'Standard', 'Стандартный'], ['სრული მონტაჟი, მობილური წვდომა და სისტემის ტესტირება', 'Full installation, mobile access and system testing', 'Полный монтаж, мобильный доступ и тестирование системы'], oneTimePrice: 150, recommended: true),
+                self::package('premium', ['უმაღლესი', 'Premium', 'Премиум'], ['პრიორიტეტული მონტაჟი, გაფართოებული არქივი და პერიოდული შემოწმება', 'Priority installation, extended archive and scheduled checks', 'Приоритетный монтаж, расширенный архив и плановые проверки'], oneTimePrice: 350, monthlyPrice: 120),
             ],
         );
     }
@@ -382,9 +382,9 @@ final class DefaultCalculatorProfiles
     private static function standardPackages(): array
     {
         return [
-            self::package('standard', ['სტანდარტი', 'Standard', 'Стандарт'], ['საბაზისო მომსახურება', 'Core service', 'Базовое обслуживание'], recommended: true),
-            self::package('priority', ['პრიორიტეტული', 'Priority', 'Приоритетный'], ['სწრაფი რეაგირება და გაფართოებული გამართვა', 'Faster response and extended setup', 'Быстрое реагирование и расширенная настройка'], oneTimePrice: 120),
-            self::package('managed', ['აბონენტური', 'Managed', 'Абонентский'], ['პერიოდული მოვლა და მხარდაჭერა', 'Scheduled maintenance and support', 'Плановое обслуживание и поддержка'], oneTimePrice: 180, monthlyPrice: 150),
+            self::package('starter', ['დამწყები', 'Starter', 'Стартовый'], ['საბაზისო მომსახურება და სტანდარტული გამართვა', 'Core service and standard configuration', 'Базовая услуга и стандартная настройка']),
+            self::package('standard', ['საშუალო', 'Standard', 'Стандартный'], ['გაფართოებული გამართვა, ტესტირება და პრიორიტეტული რეაგირება', 'Extended setup, testing and priority response', 'Расширенная настройка, тестирование и приоритетное реагирование'], oneTimePrice: 120, recommended: true),
+            self::package('premium', ['უმაღლესი', 'Premium', 'Премиум'], ['სრული SLA მხარდაჭერა, პერიოდული მონიტორინგი და პროფილაქტიკა', 'Full SLA support, scheduled monitoring and preventive care', 'Полная SLA-поддержка, плановый мониторинг и профилактика'], oneTimePrice: 240, monthlyPrice: 150),
         ];
     }
 
