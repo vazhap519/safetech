@@ -311,6 +311,7 @@ async function main() {
         baseUrl,
         publicSiteUrl,
         googlebotUserAgent,
+        expectCategorySitemapsUnavailable: process.env.SEO_EXPECT_CATEGORY_SITEMAPS_UNAVAILABLE === "true",
     });
 
     console.log("Google SEO and Georgia targeting smoke checks passed.");

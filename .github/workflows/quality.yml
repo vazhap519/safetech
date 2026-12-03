@@ -200,7 +200,7 @@ jobs:
             exit 1
           fi
 
-          SEO_BASE_URL=http://127.0.0.1:3000 npm run seo:smoke
+          SEO_BASE_URL=http://127.0.0.1:3000 SEO_EXPECT_CATEGORY_SITEMAPS_UNAVAILABLE=true npm run seo:smoke
 
   deployment-script:
     name: Deployment script
