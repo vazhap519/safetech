@@ -20,14 +20,14 @@ final class PublicContentService
     public function bootstrap(): array
     {
         return Cache::remember(PublicContentCache::key('bootstrap'), now()->addHour(), function (): array {
-            $settings = SiteSetting::query()->public()->get()->mapWithKeys(
+            $settings = SiteSetting::query()->with('media')->public()->get()->mapWithKeys(
                 fn (SiteSetting $setting) => [$setting->key => $this->sanitizeSetting($setting)],
             )->all();
 
             $settings['translations'] = $this->buildTranslations($settings['translations'] ?? null);
 
             return [
-                'team' => TeamMember::query()->active()->get()->map(fn (TeamMember $member) => [
+                'team' => TeamMember::query()->with('media')->active()->get()->map(fn (TeamMember $member) => [
                     'id' => $member->id,
                     'firstName' => $member->first_name,
                     'lastName' => $member->last_name,
@@ -37,13 +37,13 @@ final class PublicContentService
                     'certificates' => $member->certificate_images,
                     'socials' => TeamMemberSocialLinks::normalize($member->socials),
                 ])->values()->all(),
-                'partners' => Partner::query()->active()->get()->map->only([
+                'partners' => Partner::query()->with('media')->active()->get()->map->only([
                     'name',
                     'logo',
                     'url',
                     'category',
                 ])->values()->all(),
-                'testimonials' => Testimonial::query()->active()->get()
+                'testimonials' => Testimonial::query()->with('media')->active()->get()
                     ->map(fn (Testimonial $testimonial): array => [
                         'id' => $testimonial->id,
                         'quote' => $testimonial->quote,

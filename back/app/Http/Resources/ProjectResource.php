@@ -107,7 +107,7 @@ class ProjectResource extends JsonResource
             ->filter(fn ($item): bool => is_array($item))
             ->values()
             ->map(fn (array $item, int $index): array => [
-                ...$item,
+                ...array_diff_key($item, ['translations' => true]),
                 'value' => $this->localizedItemValue(
                     $item,
                     'value',

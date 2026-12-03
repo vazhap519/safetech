@@ -218,6 +218,7 @@ export async function runSitewideSeoAudit({
     baseUrl,
     publicSiteUrl,
     googlebotUserAgent,
+    expectCategorySitemapsUnavailable = false,
 }) {
     const index = await request(
         baseUrl,
@@ -236,6 +237,15 @@ export async function runSitewideSeoAudit({
         const path = toLocalPath(url, publicSiteUrl);
         assert(path, `sitewide audit: foreign sitemap URL ${url}`);
         const result = await request(baseUrl, path, googlebotUserAgent, "application/xml");
+        if (expectCategorySitemapsUnavailable && (
+            path === "/sitemap-service-categories.xml" || path === "/sitemap-project-categories.xml"
+        )) {
+            assert(result.response.status === 503, `${path}: sitemap must return HTTP 503 when the CMS is unavailable`);
+            assert(/(?:^|,)\s*no-store\s*(?:,|$)/i.test(result.response.headers.get("cache-control") ?? ""),
+                `${path}: unavailable sitemap must set Cache-Control: no-store`);
+            assert(extractXmlLocs(result.body).length === 0, `${path}: unavailable sitemap must not advertise URLs`);
+            return "";
+        }
         assert(result.response.status === 200, `${path}: sitemap must return HTTP 200`);
         return result.body;
     });

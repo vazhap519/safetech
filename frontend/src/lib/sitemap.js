@@ -243,10 +243,14 @@ export async function fetchPaginatedPages(path, params = {}) {
   let lastPage = 1;
   const items = [];
   const pages = [];
+  let incomplete = false;
 
   do {
     const json = await safeFetchJson(buildSitemapApiUrl(path, { ...params, page: String(page) }));
-    if (!json) break;
+    if (!json) {
+      incomplete = true;
+      break;
+    }
 
     const pageItems = json?.data?.services || json?.data || [];
     const meta = json?.data?.meta || json?.meta || {};
@@ -263,7 +267,7 @@ export async function fetchPaginatedPages(path, params = {}) {
     page += 1;
   } while (page <= lastPage);
 
-  return { items, pages, lastPage };
+  return { items, pages, lastPage, incomplete };
 }
 
 export async function fetchAllPaginated(path, params = {}) {
@@ -281,16 +285,19 @@ export async function categorySitemapResponse({
 }) {
   const [response, content] = await Promise.all([
     safeFetchJson(buildSitemapApiUrl(endpoint)),
-    contentEndpoint ? fetchAllPaginated(contentEndpoint, contentParams) : Promise.resolve([]),
+    contentEndpoint ? fetchPaginatedPages(contentEndpoint, contentParams) : Promise.resolve({ items: [], incomplete: false }),
   ]);
 
-  if (!response) {
-    return xmlResponse(urlset([]));
+  if (!response || content.incomplete) {
+    return new Response(urlset([]), {
+      status: 503,
+      headers: { ...sitemapHeaders, "Cache-Control": "no-store", "Retry-After": "60" },
+    });
   }
 
   const eligibleCategorySlugs = contentEndpoint
     ? new Set(
-      content
+      content.items
         .filter((item) => contentFilter?.(item) ?? true)
         .map((item) => categorySlug?.(item))
         .filter(hasValidSitemapSlug),

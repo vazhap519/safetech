@@ -12,6 +12,7 @@ export async function GET() {
     pathPrefix: "/projects/category",
     priority: "0.6",
     contentEndpoint: "/projects",
+    contentParams: { view: "sitemap" },
     contentFilter: isIndexableProject,
     categorySlug: (project) => project?.category,
   });
