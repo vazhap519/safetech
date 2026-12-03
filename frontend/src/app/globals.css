@@ -62,8 +62,9 @@ body {
 }
 
 @media (max-width: 639px) {
+    html:has(.marketing-consent-banner) .safetech-assistant-launcher,
     html[data-consent-banner="open"] .safetech-assistant-launcher {
-        bottom: 13.5rem;
+        bottom: 14rem;
     }
 }
 
