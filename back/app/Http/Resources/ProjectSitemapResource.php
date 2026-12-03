@@ -27,6 +27,7 @@ class ProjectSitemapResource extends JsonResource
             'title' => $title,
             'description' => $description,
             'image' => $this->cover_url ?: $this->image,
+            'category' => $this->category_slug,
             'videoUrl' => $this->video_url,
             'video_url' => $this->video_url,
             'seo' => [

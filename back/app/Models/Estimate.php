@@ -90,6 +90,10 @@ class Estimate extends Model
 
     public function creditedAmount(): float
     {
+        if (array_key_exists('issued_credit_notes_sum_amount', $this->attributes)) {
+            return round((float) ($this->attributes['issued_credit_notes_sum_amount'] ?? 0), 2);
+        }
+
         if ($this->relationLoaded('creditNotes')) {
             return round((float) $this->creditNotes->where('status', 'issued')->sum('amount'), 2);
         }

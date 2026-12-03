@@ -11,9 +11,9 @@ final class QueueHealthOverview extends BaseWidget
 {
     protected ?string $heading = 'Queue / შეტყობინებების მდგომარეობა';
 
-    protected ?string $description = 'ავტომატურად ახლდება ყოველ 15 წამში.';
+    protected ?string $description = 'ავტომატურად ახლდება ყოველ 30 წამში.';
 
-    protected ?string $pollingInterval = '15s';
+    protected ?string $pollingInterval = '30s';
 
     /** @return array<int, Stat> */
     protected function getStats(): array

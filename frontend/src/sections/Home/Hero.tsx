@@ -2,6 +2,7 @@ import ConsultationTrigger from "@/components/consultation/ConsultationTrigger";
 import ActionLink from "@/components/ui/ActionLink";
 import Image from "@/components/ui/Image";
 import Typography from "@/components/ui/Typography";
+import { toPhoneHref } from "@/lib/contact-links";
 import { getPageImages } from "@/lib/page-images";
 import { getSiteSettings } from "@/lib/site-settings";
 import { translateText } from "@/lib/translations";
@@ -68,9 +69,7 @@ export default async function Hero() {
         locale,
         null,
     );
-    const phoneHref = contact.phone
-        ? `tel:${contact.phone.replace(/[^\d+]/g, "")}`
-        : "";
+    const phoneHref = contact.phone ? toPhoneHref(contact.phone) : "";
 
     if (
         !eyebrow &&

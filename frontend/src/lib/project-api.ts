@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { getPublicApiOrigin, getServerApiBase } from "@/lib/backend-api";
 import { getCurrentLocale } from "@/lib/locale-server";
 import { normalizeLocale } from "@/lib/locales";
@@ -223,35 +224,37 @@ export async function getLocalizedFeaturedProjects(
     }));
 }
 
-export async function getLocalizedProject(
-    slug: string,
-    localeOverride?: string,
-): Promise<ProjectDetail | undefined> {
-    const locale = await resolveProjectLocale(localeOverride);
-    const project = await fetchProjectData<ApiProject>(
-        apiPath(`/projects/${encodeURIComponent(slug)}`, { locale }),
-    );
+export const getLocalizedProject = cache(
+    async (
+        slug: string,
+        localeOverride?: string,
+    ): Promise<ProjectDetail | undefined> => {
+        const locale = await resolveProjectLocale(localeOverride);
+        const project = await fetchProjectData<ApiProject>(
+            apiPath(`/projects/${encodeURIComponent(slug)}`, { locale }),
+        );
 
-    if (!project) return undefined;
+        if (!project) return undefined;
 
-    return {
-        ...project,
-        image: asset(project.image),
-        videoUrl: videoUrl(project),
-        gallery: (project.gallery ?? []).map((item) => ({
-            ...item,
-            src: asset(item.src),
-        })),
-        meta: project.meta ?? [],
-        scope: project.scope ?? [],
-        specs: project.specs ?? [],
-        challenges: project.challenges ?? [],
-        solutions: project.solutions ?? [],
-        process: project.process ?? [],
-        results: project.results ?? [],
-        related: (project.related ?? []).map((item) => ({
-            ...item,
-            image: asset(item.image),
-        })),
-    };
-}
+        return {
+            ...project,
+            image: asset(project.image),
+            videoUrl: videoUrl(project),
+            gallery: (project.gallery ?? []).map((item) => ({
+                ...item,
+                src: asset(item.src),
+            })),
+            meta: project.meta ?? [],
+            scope: project.scope ?? [],
+            specs: project.specs ?? [],
+            challenges: project.challenges ?? [],
+            solutions: project.solutions ?? [],
+            process: project.process ?? [],
+            results: project.results ?? [],
+            related: (project.related ?? []).map((item) => ({
+                ...item,
+                image: asset(item.image),
+            })),
+        };
+    },
+);

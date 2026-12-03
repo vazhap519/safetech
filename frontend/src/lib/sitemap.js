@@ -22,7 +22,11 @@ function normalizeApiBase(value) {
   if (!trimmed) return null;
 
   try {
-    return new URL(trimmed).toString().replace(/\/$/, "");
+    const parsed = new URL(trimmed);
+    const pathname = parsed.pathname.replace(/\/+$/, "");
+    parsed.pathname = pathname === "" ? "/api" : pathname;
+
+    return parsed.toString().replace(/\/$/, "");
   } catch {
     return null;
   }
@@ -38,6 +42,13 @@ function getSitemapApiBase() {
     normalizeApiBase(process.env.NEXT_PUBLIC_API_URL) ||
     DEFAULT_API_BASE
   );
+}
+
+function getPublicSitemapApiOrigin() {
+  const publicBase =
+    normalizeApiBase(process.env.NEXT_PUBLIC_API_URL) || getSitemapApiBase();
+
+  return new URL(publicBase).origin;
 }
 
 export function buildSitemapApiUrl(path, params = {}) {
@@ -102,11 +113,11 @@ function backendAssetUrl(pathOrUrl) {
 
   const value = String(pathOrUrl);
   if (value.startsWith("/storage") || value.startsWith("/uploads")) {
-    return `${new URL(getSitemapApiBase()).origin}${value}`;
+    return `${getPublicSitemapApiOrigin()}${value}`;
   }
   if (value.startsWith("/")) return absoluteUrl(value);
 
-  return `${new URL(getSitemapApiBase()).origin}/storage/${value.replace(/^\/+/, "")}`;
+  return `${getPublicSitemapApiOrigin()}/storage/${value.replace(/^\/+/, "")}`;
 }
 
 export async function safeFetchJson(url) {

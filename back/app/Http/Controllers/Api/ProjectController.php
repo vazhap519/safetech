@@ -31,7 +31,7 @@ final class ProjectController extends Controller
                         fn ($categoryQuery) => $categoryQuery->where('slug', $category),
                     ),
                 )
-                ->with('media')
+                ->with(['media', 'projectCategory:id,slug'])
                 ->get([
                     'id',
                     'slug',
@@ -41,6 +41,8 @@ final class ProjectController extends Controller
                     'excerpt',
                     'content',
                     'image',
+                    'category_id',
+                    'category',
                     'video_url',
                     'seo',
                     'translations',

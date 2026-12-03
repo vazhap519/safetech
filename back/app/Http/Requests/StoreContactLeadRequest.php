@@ -121,7 +121,7 @@ final class StoreContactLeadRequest extends FormRequest
             'privacy' => ['accepted'],
             'website' => ['nullable', 'max:0'],
             'photos' => ['nullable', 'array', 'max:5'],
-            'photos.*' => ['file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+            'photos.*' => ['file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
         ];
     }
 

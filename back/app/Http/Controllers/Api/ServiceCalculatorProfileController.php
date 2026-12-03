@@ -20,6 +20,7 @@ final class ServiceCalculatorProfileController extends Controller
 
         $services = Service::query()
             ->published()
+            ->with('media')
             ->where(function ($query): void {
                 $query->whereNull('category_for_service_id')
                     ->orWhereHas('category', fn ($category) => $category->where('is_published', true));

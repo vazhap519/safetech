@@ -2,6 +2,7 @@
 
 import SocialIcon from "@/components/ui/SocialIcon";
 import { useLocalization } from "@/components/providers/LocalizationProvider";
+import { toPhoneHref } from "@/lib/contact-links";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
 
 const DEFAULT_MESSAGE =
@@ -20,9 +21,7 @@ export default function FloatingWhatsApp({
 }: FloatingWhatsAppProps) {
     const { t } = useLocalization();
     const href = buildWhatsAppUrl(whatsappPhone, message);
-    const callHref = callPhone
-        ? `tel:${callPhone.replace(/[^\d+]/g, "")}`
-        : "";
+    const callHref = callPhone ? toPhoneHref(callPhone) : "";
 
     if (!href && !callHref) return null;
 

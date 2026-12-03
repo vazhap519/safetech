@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { maybeBackendAsset } from "@/lib/backend";
 import { getServerApiBase } from "@/lib/backend-api";
 import { getCurrentLocale } from "@/lib/locale-server";
@@ -136,40 +137,42 @@ function normalizeLanding(landing: LocalServiceLanding): LocalServiceLanding {
     };
 }
 
-export async function getLocalServiceLanding(
-    serviceSlug: string,
-    locationSlug: string,
-): Promise<LocalServiceLanding | undefined> {
-    const locale = await getCurrentLocale();
-    const landing = await fetchData<LocalServiceLanding>(
-        apiPath(
-            `/local-service-landings/${encodeURIComponent(serviceSlug)}/${encodeURIComponent(locationSlug)}`,
-            { locale },
-        ),
-        true,
-    );
+export const getLocalServiceLanding = cache(
+    async (
+        serviceSlug: string,
+        locationSlug: string,
+    ): Promise<LocalServiceLanding | undefined> => {
+        const locale = await getCurrentLocale();
+        const landing = await fetchData<LocalServiceLanding>(
+            apiPath(
+                `/local-service-landings/${encodeURIComponent(serviceSlug)}/${encodeURIComponent(locationSlug)}`,
+                { locale },
+            ),
+            true,
+        );
 
-    return landing && landing.translationAvailable !== false
-        ? normalizeLanding(landing)
-        : undefined;
-}
+        return landing && landing.translationAvailable !== false
+            ? normalizeLanding(landing)
+            : undefined;
+    },
+);
 
-export async function getLocalServiceLandings(
-    serviceSlug?: string,
-): Promise<LocalServiceLandingSummary[]> {
-    const locale = await getCurrentLocale();
-    const landings = await fetchData<LocalServiceLandingSummary[]>(
-        apiPath("/local-service-landings", {
-            locale,
-            service: serviceSlug,
-            view: "summary",
-        }),
-    );
+export const getLocalServiceLandings = cache(
+    async (serviceSlug?: string): Promise<LocalServiceLandingSummary[]> => {
+        const locale = await getCurrentLocale();
+        const landings = await fetchData<LocalServiceLandingSummary[]>(
+            apiPath("/local-service-landings", {
+                locale,
+                service: serviceSlug,
+                view: "summary",
+            }),
+        );
 
-    return (landings ?? [])
-        .filter((landing) => landing.translationAvailable !== false)
-        .map((landing) => ({
-            ...landing,
-            projects: landing.projects ?? [],
-        }));
-}
+        return (landings ?? [])
+            .filter((landing) => landing.translationAvailable !== false)
+            .map((landing) => ({
+                ...landing,
+                projects: landing.projects ?? [],
+            }));
+    },
+);

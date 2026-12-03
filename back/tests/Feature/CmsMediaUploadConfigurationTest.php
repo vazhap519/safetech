@@ -30,10 +30,17 @@ class CmsMediaUploadConfigurationTest extends TestCase
         $rules = config('livewire.temporary_file_upload.rules', []);
 
         $this->assertContains('max:'.CmsMedia::MAX_FILE_SIZE_KB, $rules);
-        $this->assertContains(
-            'mimetypes:'.implode(',', CmsMedia::IMAGE_MIME_TYPES),
-            $rules,
-        );
+
+        $mimeRule = collect($rules)->first(fn (mixed $rule): bool => is_string($rule) && str_starts_with($rule, 'mimetypes:'));
+        $this->assertIsString($mimeRule);
+        $allowedMimes = explode(',', substr($mimeRule, strlen('mimetypes:')));
+
+        foreach (CmsMedia::IMAGE_MIME_TYPES as $mimeType) {
+            $this->assertContains($mimeType, $allowedMimes);
+        }
+
+        $this->assertContains('text/csv', $allowedMimes);
+        $this->assertContains('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', $allowedMimes);
     }
 
     public function test_all_active_cms_media_collections_use_the_public_disk(): void

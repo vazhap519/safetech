@@ -21,12 +21,14 @@ export async function POST(request: Request) {
             return Response.json({ message: "Request too large" }, { status: 413 });
         }
 
+        const forwardedFor = request.headers.get("x-forwarded-for");
         const upstream = await fetch(buildServerApiUrl("/camera-plans/vision"), {
             method: "POST",
             headers: {
                 "Content-Type": contentType,
                 Accept: "application/json",
                 "X-Request-ID": request.headers.get("x-request-id") || crypto.randomUUID(),
+                ...(forwardedFor ? { "X-Forwarded-For": forwardedFor } : {}),
             },
             body: new Blob([data]),
             cache: "no-store",

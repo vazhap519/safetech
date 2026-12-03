@@ -15,6 +15,7 @@ final class PublicContentCache
 
     public static function flush(): void
     {
-        Cache::forever(self::VERSION_KEY, ((int) Cache::get(self::VERSION_KEY, 1)) + 1);
+        Cache::add(self::VERSION_KEY, 1);
+        Cache::increment(self::VERSION_KEY);
     }
 }

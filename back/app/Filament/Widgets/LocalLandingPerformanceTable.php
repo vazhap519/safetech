@@ -7,6 +7,8 @@ use App\Support\Analytics\LocalLandingAnalytics;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
+use Illuminate\Contracts\Pagination\CursorPaginator;
+use Illuminate\Contracts\Pagination\Paginator;
 
 class LocalLandingPerformanceTable extends TableWidget
 {
@@ -81,7 +83,17 @@ class LocalLandingPerformanceTable extends TableWidget
     /** @return array<string, int|float> */
     private function analytics(LocalServiceLanding $landing): array
     {
-        return $this->analyticsCache[$landing->id] ??= app(LocalLandingAnalytics::class)
+        if (! array_key_exists((int) $landing->id, $this->analyticsCache)) {
+            $records = $this->getTableRecords();
+            if ($records instanceof Paginator || $records instanceof CursorPaginator) {
+                $records = $records->items();
+            }
+
+            $batch = app(LocalLandingAnalytics::class)->summarizeMany($records);
+            $this->analyticsCache += $batch;
+        }
+
+        return $this->analyticsCache[(int) $landing->id] ??= app(LocalLandingAnalytics::class)
             ->summary($landing);
     }
 }

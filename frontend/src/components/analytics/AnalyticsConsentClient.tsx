@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 import { useLocalization } from "@/components/providers/LocalizationProvider";
 import LocalizedLink from "@/components/ui/LocalizedLink";
@@ -46,6 +46,18 @@ export default function AnalyticsConsentClient({
     const gaId = validId(googleAnalyticsId, /^G-[A-Z0-9]+$/i);
     const pixelId = validId(metaPixelId, /^\d{5,30}$/);
     const hasIntegration = Boolean(gtmId || gaId || pixelId);
+
+    useEffect(() => {
+        if (consent === "unknown") {
+            document.documentElement.dataset.consentBanner = "open";
+        } else {
+            delete document.documentElement.dataset.consentBanner;
+        }
+
+        return () => {
+            delete document.documentElement.dataset.consentBanner;
+        };
+    }, [consent]);
 
     return (
         <>

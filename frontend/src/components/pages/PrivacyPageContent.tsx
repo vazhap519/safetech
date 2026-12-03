@@ -1,3 +1,4 @@
+import { toEmailHref, toPhoneHref } from "@/lib/contact-links";
 import { getSiteSettings } from "@/lib/site-settings";
 import { translateText, type TranslationFallback } from "@/lib/translations";
 
@@ -173,14 +174,14 @@ export default async function PrivacyPageContent() {
                         {contact.phones.map((phone) => (
                             <a
                                 className="w-fit"
-                                href={`tel:${phone.replace(/[^\d+]/g, "")}`}
+                                href={toPhoneHref(phone)}
                                 key={phone}
                             >
                                 {phone}
                             </a>
                         ))}
                         {contact.email ? (
-                            <a className="w-fit" href={`mailto:${contact.email}`}>
+                            <a className="w-fit" href={toEmailHref(contact.email)}>
                                 {contact.email}
                             </a>
                         ) : null}
