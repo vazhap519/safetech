@@ -100,11 +100,15 @@ export default async function ServiceHero({
                             </ul>
                         ) : null}
                         <div className="flex flex-wrap gap-unit-md">
-                            <ConsultationTrigger className="glow-button w-full rounded-xl bg-primary-container px-unit-lg py-unit-md text-center font-headline-md text-on-primary-container sm:w-auto sm:px-unit-xl">
+                            <ConsultationTrigger
+                                className="glow-button w-full rounded-xl bg-primary-container px-unit-lg py-unit-md text-center font-headline-md text-on-primary-container sm:w-auto sm:px-unit-xl"
+                                prefill={{ serviceSlug: service.slug }}
+                            >
                                 {consultationLabel}
                             </ConsultationTrigger>
                             <ConsultationTrigger
                                 className="w-full rounded-xl border border-outline-variant bg-white/5 px-unit-lg py-unit-md text-center font-headline-md text-white transition-colors hover:bg-white/10 sm:w-auto sm:px-unit-xl"
+                                prefill={{ serviceSlug: service.slug }}
                             >
                                 {pricingLabel}
                             </ConsultationTrigger>

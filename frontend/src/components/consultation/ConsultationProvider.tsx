@@ -62,11 +62,7 @@ async function getAiAssistantEnabled(): Promise<boolean> {
     }
 }
 
-export default async function ConsultationProvider({
-    children,
-}: {
-    children: ReactNode;
-}) {
+export async function ConsultationOverlays() {
     const { locale, translations } = await getSiteSettings();
     const [serviceOptions, assistantEnabled] = await Promise.all([
         getServiceOptions(locale),
@@ -99,7 +95,6 @@ export default async function ConsultationProvider({
 
     return (
         <>
-            {children}
             <ConsultationModal
                 closeLabel={closeLabel}
                 description={description}
@@ -108,6 +103,19 @@ export default async function ConsultationProvider({
                 title={title}
             />
             {assistantEnabled ? <SafeTechAssistant /> : null}
+        </>
+    );
+}
+
+export default async function ConsultationProvider({
+    children,
+}: {
+    children: ReactNode;
+}) {
+    return (
+        <>
+            {children}
+            <ConsultationOverlays />
         </>
     );
 }

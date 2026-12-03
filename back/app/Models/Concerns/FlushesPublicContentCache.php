@@ -4,6 +4,7 @@ namespace App\Models\Concerns;
 
 use App\Support\FrontendRevalidator;
 use App\Support\PublicContentCache;
+use Illuminate\Support\Facades\DB;
 
 trait FlushesPublicContentCache
 {
@@ -15,10 +16,12 @@ trait FlushesPublicContentCache
 
     public static function refreshPublicContent(): void
     {
-        PublicContentCache::flush();
+        DB::afterCommit(function (): void {
+            PublicContentCache::flush();
 
-        if (! app()->runningInConsole()) {
-            FrontendRevalidator::revalidate('cms');
-        }
+            if (! app()->runningInConsole()) {
+                FrontendRevalidator::revalidate('cms');
+            }
+        });
     }
 }

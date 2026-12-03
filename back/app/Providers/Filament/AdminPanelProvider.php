@@ -16,6 +16,7 @@ use Filament\Support\Colors\Color;
 use Filament\Support\Enums\Width;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
@@ -44,7 +45,7 @@ class AdminPanelProvider extends PanelProvider
 
                 TextInput::configureUsing(function (TextInput $input): TextInput {
                     if ($input->getName() === 'slug') {
-                        $input->readOnly();
+                        $input->readOnly(fn (?Model $record): bool => $record !== null);
                     }
 
                     return $input;

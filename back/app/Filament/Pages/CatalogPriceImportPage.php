@@ -44,7 +44,7 @@ class CatalogPriceImportPage extends Page
 
     public function previewImport(CatalogPriceImporter $importer): void
     {
-        $this->validate(['upload' => ['required', 'file', 'max:10240']]);
+        $this->validate(['upload' => ['required', 'file', 'mimes:csv,txt,xlsx', 'max:10240']]);
         try {
             $preview = $importer->preview(
                 $this->upload->getRealPath(),

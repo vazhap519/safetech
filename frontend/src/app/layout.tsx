@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { cookies } from "next/headers";
@@ -7,7 +8,7 @@ import "./globals.css";
 import FloatingWhatsAppSlot from "@/components/Contact/FloatingWhatsAppSlot";
 import Footer from "@/components/Footer/Footer";
 import Navbar from "@/components/Navbar/Navbar";
-import ConsultationProvider from "@/components/consultation/ConsultationProvider";
+import { ConsultationOverlays } from "@/components/consultation/ConsultationProvider";
 import LocalizationProvider from "@/components/providers/LocalizationProvider";
 import RouteScrollManager from "@/components/providers/RouteScrollManager";
 import ContactInteractionTracker from "@/components/analytics/ContactInteractionTracker";
@@ -294,7 +295,7 @@ export default async function RootLayout({
                     text-on-background
                     font-body-md
                     antialiased
-                    overflow-x-hidden
+                    overflow-x-clip
                     min-h-screen
                 "
             >
@@ -332,37 +333,38 @@ export default async function RootLayout({
                         initialConsent={initialConsent}
                         metaPixelId={metaPixelId}
                     />
-                    <ConsultationProvider>
-                        <div
-                            className={`relative flex min-h-screen flex-col ${
-                                contact.phone ||
-                                (contact.whatsappEnabled && contact.whatsapp)
-                                    ? "pb-20 sm:pb-0"
-                                    : ""
-                            }`}
+                    <div
+                        className={`relative flex min-h-screen flex-col ${
+                            contact.phone ||
+                            (contact.whatsappEnabled && contact.whatsapp)
+                                ? "pb-20 sm:pb-0"
+                                : ""
+                        }`}
+                    >
+                        <a
+                            href="#main-content"
+                            className="sr-only z-[100] rounded-lg bg-primary-container px-4 py-3 text-on-primary-container focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
                         >
-                            <a
-                                href="#main-content"
-                                className="sr-only z-[100] rounded-lg bg-primary-container px-4 py-3 text-on-primary-container focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
-                            >
-                                {skipLabel}
-                            </a>
-                            <Navbar />
+                            {skipLabel}
+                        </a>
+                        <Navbar />
 
-                            <main id="main-content" className="flex-1" tabIndex={-1}>
-                                {children}
-                            </main>
+                        <main id="main-content" className="flex-1" tabIndex={-1}>
+                            {children}
+                        </main>
 
-                            <Footer marketingEnabled={marketingEnabled} />
-                        </div>
-                        <FloatingWhatsAppSlot
-                            callPhone={contact.phone}
-                            whatsappPhone={
-                                contact.whatsappEnabled ? contact.whatsapp : ""
-                            }
-                            message={contact.whatsappMessage}
-                        />
-                    </ConsultationProvider>
+                        <Footer marketingEnabled={marketingEnabled} />
+                    </div>
+                    <FloatingWhatsAppSlot
+                        callPhone={contact.phone}
+                        whatsappPhone={
+                            contact.whatsappEnabled ? contact.whatsapp : ""
+                        }
+                        message={contact.whatsappMessage}
+                    />
+                    <Suspense fallback={null}>
+                        <ConsultationOverlays />
+                    </Suspense>
                 </LocalizationProvider>
             </body>
         </html>

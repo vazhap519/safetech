@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 class ServicePackage extends Model
 {
@@ -19,6 +20,26 @@ class ServicePackage extends Model
     public const PRICE_QUOTE = 'quote';
 
     protected $guarded = ['id'];
+
+    protected static function booted(): void
+    {
+        static::creating(function (ServicePackage $package): void {
+            if (filled($package->slug)) {
+                return;
+            }
+
+            $base = Str::slug((string) ($package->title ?: 'package')) ?: 'package';
+            $candidate = $base;
+            $suffix = 2;
+
+            while (self::query()->where('slug', $candidate)->exists()) {
+                $candidate = "{$base}-{$suffix}";
+                $suffix++;
+            }
+
+            $package->slug = $candidate;
+        });
+    }
 
     protected function casts(): array
     {
@@ -72,9 +93,16 @@ class ServicePackage extends Model
         $total = 0.0;
 
         foreach ($this->items as $item) {
-            $price = $item->catalogItem->effectiveSalePrice();
+            $catalogItem = $item->catalogItem;
+            if (! $catalogItem) {
+                $missing[] = 'წაშლილი კომპონენტი';
+
+                continue;
+            }
+
+            $price = $catalogItem->effectiveSalePrice();
             if ($price <= 0) {
-                $missing[] = $item->catalogItem->name;
+                $missing[] = $catalogItem->name;
 
                 continue;
             }
@@ -100,5 +128,7 @@ class ServicePackage extends Model
             'price_complete' => $summary['complete'],
             'price_calculated_at' => now(),
         ])->saveQuietly();
+
+        self::refreshPublicContent();
     }
 }

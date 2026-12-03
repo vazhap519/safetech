@@ -228,7 +228,7 @@ export default function SafeTechAssistant() {
     }
 
     return (
-        <div className="fixed bottom-24 right-4 z-[90] sm:right-6">
+        <div className="safetech-assistant-launcher fixed bottom-24 right-4 z-[90] sm:right-6">
             {open ? (
                 <section
                     aria-label={labels.title}

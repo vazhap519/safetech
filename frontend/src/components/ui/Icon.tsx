@@ -303,6 +303,12 @@ const iconNodes = {
             <path d="m10 8 6 4-6 4V8Z" />
         </>
     ),
+    "rotate-ccw": (
+        <>
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+        </>
+    ),
     "scan": (
         <>
             <path d="M8 4H5a1 1 0 0 0-1 1v3M16 4h3a1 1 0 0 1 1 1v3M8 20H5a1 1 0 0 1-1-1v-3M16 20h3a1 1 0 0 0 1-1v-3M7 12h10" />
@@ -441,6 +447,7 @@ const legacyIconAliases: Record<string, CanonicalIconName> = {
     play_arrow: "play-circle",
     play_circle: "play-circle",
     point_of_sale: "calculator",
+    restart_alt: "rotate-ccw",
     router: "network",
     schedule: "clock",
     settings_ethernet: "network",

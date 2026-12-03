@@ -8,7 +8,14 @@ return [
         'rules' => [
             'required',
             'file',
-            'mimetypes:'.implode(',', CmsMedia::IMAGE_MIME_TYPES),
+            'mimetypes:'.implode(',', [
+                ...CmsMedia::IMAGE_MIME_TYPES,
+                'text/csv',
+                'text/plain',
+                'application/csv',
+                'application/vnd.ms-excel',
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ]),
             'max:'.CmsMedia::MAX_FILE_SIZE_KB,
         ],
         'directory' => 'livewire-tmp',

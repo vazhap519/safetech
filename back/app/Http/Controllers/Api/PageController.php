@@ -13,12 +13,12 @@ final class PageController extends Controller
 {
     public function index(): AnonymousResourceCollection
     {
-        return PageResource::collection(Page::query()->publiclyVisible()->get());
+        return PageResource::collection(Page::query()->publiclyVisible()->with('media')->get());
     }
 
     public function show(Request $request, string $slug): PageResource|JsonResponse
     {
-        $page = Page::query()->publiclyVisible()->where('slug', $slug)->first();
+        $page = Page::query()->publiclyVisible()->with('media')->where('slug', $slug)->first();
 
         if (! $page) {
             return response()->json(['message' => 'Page not found.'], 404);

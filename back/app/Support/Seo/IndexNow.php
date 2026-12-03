@@ -2,11 +2,14 @@
 
 namespace App\Support\Seo;
 
+use App\Jobs\SubmitIndexNowUrls;
 use App\Models\LocalServiceLanding;
 use App\Models\Project;
 use App\Models\Service;
 use App\Models\SiteSetting;
+use App\Support\PublicContentCache;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -33,30 +36,39 @@ final class IndexNow
             return;
         }
 
+        if (self::key() === '') {
+            return;
+        }
+
+        $urls = self::normalizeUrls($paths);
+        if ($urls === []) {
+            return;
+        }
+
+        SubmitIndexNowUrls::dispatch($urls)->afterCommit();
+    }
+
+    /** @param array<int, string> $urls */
+    public static function sendNow(array $urls): void
+    {
+        if (! app()->environment('production')) {
+            return;
+        }
+
         $key = self::key();
-        if ($key === '') {
+        if ($key === '' || $urls === []) {
             return;
         }
 
         $host = parse_url((string) config('app.frontend_url', 'https://safetech.ge'), PHP_URL_HOST) ?: 'safetech.ge';
         $base = 'https://'.$host;
-        $urls = collect($paths)
-            ->filter()
-            ->map(fn (string $path): string => $base.'/'.ltrim($path, '/'))
-            ->unique()
-            ->values()
-            ->all();
-
-        if ($urls === []) {
-            return;
-        }
 
         try {
             $response = Http::timeout(8)->retry(2, 250)->post(self::ENDPOINT, [
                 'host' => $host,
                 'key' => $key,
                 'keyLocation' => $base.'/'.$key,
-                'urlList' => $urls,
+                'urlList' => array_values($urls),
             ]);
 
             if (! $response->successful() && $response->status() !== 202) {
@@ -73,10 +85,30 @@ final class IndexNow
         }
     }
 
+    /**
+     * @param  array<int, string>  $paths
+     * @return array<int, string>
+     */
+    private static function normalizeUrls(array $paths): array
+    {
+        $host = parse_url((string) config('app.frontend_url', 'https://safetech.ge'), PHP_URL_HOST) ?: 'safetech.ge';
+        $base = 'https://'.$host;
+
+        return collect($paths)
+            ->filter()
+            ->map(fn (string $path): string => $base.'/'.ltrim($path, '/'))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
     private static function key(): string
     {
-        $value = SiteSetting::query()->where('key', 'integrations')->value('value');
-        $key = is_array($value) ? trim((string) ($value['indexnow_key'] ?? '')) : '';
+        $key = Cache::remember(PublicContentCache::key('indexnow-key'), 600, function (): string {
+            $value = SiteSetting::query()->where('key', 'integrations')->value('value');
+
+            return is_array($value) ? trim((string) ($value['indexnow_key'] ?? '')) : '';
+        });
 
         return preg_match('/^[a-f0-9]{32,128}$/i', $key) === 1 ? $key : '';
     }

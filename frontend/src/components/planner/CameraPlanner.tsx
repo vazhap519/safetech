@@ -736,6 +736,7 @@ export default function CameraPlanner() {
                             value={layout.widthMeters} onChange={(e) => setLayout((v) => ({
                                 ...v, widthMeters: Number(e.target.value) }))} />
                         <input className={field} type="number" min="1" max="500" step=".5"
+                            aria-label={t.width}
                             value={layout.widthMeters} onChange={(e) => setLayout((v) => ({
                                 ...v, widthMeters: clamp(Number(e.target.value), 1, 500) }))} />
                     </label>
@@ -842,12 +843,16 @@ export default function CameraPlanner() {
                         <h2 className="mb-4 text-xl font-bold">{t.submit}</h2>
                         <form className="space-y-4" onSubmit={(e) => { void submit(e); }}>
                             <input className={field} required maxLength={140} minLength={2}
+                                aria-label={t.project}
                                 placeholder={t.project} value={title} onChange={(e) => setTitle(e.target.value)} />
                             <input className={field} required maxLength={100} minLength={2}
+                                aria-label={t.name}
                                 placeholder={t.name} value={name} onChange={(e) => setName(e.target.value)} />
                             <input className={field} required type="tel" maxLength={24} minLength={7}
+                                aria-label={t.phone}
                                 placeholder={t.phone} value={phone} onChange={(e) => setPhone(e.target.value)} />
                             <input className={field} type="email" maxLength={160}
+                                aria-label={t.email}
                                 placeholder={t.email} value={email} onChange={(e) => setEmail(e.target.value)} />
                             <label className="flex gap-3 text-sm leading-relaxed">
                                 <input type="checkbox" required checked={privacy}

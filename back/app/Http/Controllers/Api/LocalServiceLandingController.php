@@ -89,7 +89,7 @@ final class LocalServiceLandingController extends Controller
         }
 
         $landings = $query
-            ->with(['service', 'publicProjects'])
+            ->with(['service.media', 'publicProjects.media'])
             ->get()
             ->filter(fn (LocalServiceLanding $landing): bool => $this->hasLocaleTranslation(
                 $landing,
@@ -109,7 +109,7 @@ final class LocalServiceLandingController extends Controller
         $landing = LocalServiceLanding::query()
             ->canonical()
             ->publiclyVisible()
-            ->with(['service', 'publicProjects'])
+            ->with(['service.media', 'publicProjects.media'])
             ->where('location_slug', $location)
             ->whereHas(
                 'service',

@@ -334,7 +334,12 @@ class EstimateResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->withSum('payments', 'amount'))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->withSum('payments', 'amount')
+                ->withSum(
+                    ['creditNotes as issued_credit_notes_sum_amount' => fn (Builder $creditNotes): Builder => $creditNotes->where('status', 'issued')],
+                    'amount',
+                ))
             ->columns([
                 TextColumn::make('estimate_number')
                     ->label('კოდი')

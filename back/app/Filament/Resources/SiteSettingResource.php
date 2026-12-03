@@ -26,6 +26,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 
 class SiteSettingResource extends Resource
 {
@@ -361,11 +362,33 @@ class SiteSettingResource extends Resource
                         ->label('IndexNow key')
                         ->helperText('Used for faster URL notifications to Bing and Yandex.'),
                     Textarea::make('value.footer_counter_code')
-                        ->label('Footer counter / trusted script code')
-                        ->rows(8)
+                        ->label('Footer counter (TOP.GE)')
+                        ->rows(5)
                         ->columnSpanFull()
-                        ->placeholder('<!-- TOP.GE counter code -->')
-                        ->helperText('Trusted HTML/JavaScript rendered in the public footer next to the copyright. Clear this field and save to remove it.'),
+                        ->placeholder('118960')
+                        ->rule(static function (): \Closure {
+                            return static function (string $attribute, mixed $value, \Closure $fail): void {
+                                if (! is_string($value) || trim($value) === '') {
+                                    return;
+                                }
+
+                                $trimmed = trim($value);
+                                if (preg_match('/^\d{3,10}$/', $trimmed) === 1) {
+                                    return;
+                                }
+
+                                if (
+                                    preg_match('/data-site-id=["\'](\d{3,10})["\']/i', $trimmed) === 1
+                                    && str_contains($trimmed, 'counter.top.ge/counter.js')
+                                    && ! preg_match('/on[a-z]+\s*=|javascript:/i', $trimmed)
+                                ) {
+                                    return;
+                                }
+
+                                $fail('დაშვებულია მხოლოდ TOP.GE-ს რიცხვითი site ID (მაგ: 118960) ან ოფიციალური TOP.GE კოდი.');
+                            };
+                        })
+                        ->helperText('შეიყვანეთ TOP.GE-ს site ID (მაგ: 118960) ან ოფიციალური TOP.GE კოდი. წასაშლელად დატოვეთ ცარიელი.'),
                 ])
                 ->columns(2)
                 ->visible(fn (Get $get): bool => $get('key') === 'integrations'),
@@ -413,8 +436,22 @@ class SiteSettingResource extends Resource
             ])
             ->recordActions([EditAction::make()])
             ->toolbarActions([
-                BulkActionGroup::make([DeleteBulkAction::make()]),
+                BulkActionGroup::make([
+                    DeleteBulkAction::make()->authorizeIndividualRecords(),
+                ]),
             ]);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        if (
+            $record instanceof SiteSetting
+            && in_array($record->key, ['contact', 'socials', 'branding', 'seo', 'integrations', 'ai', 'translations'], true)
+        ) {
+            return false;
+        }
+
+        return parent::canDelete($record);
     }
 
     public static function getPages(): array

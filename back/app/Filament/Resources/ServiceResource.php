@@ -28,6 +28,7 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 class ServiceResource extends Resource
 {
@@ -249,7 +250,23 @@ class ServiceResource extends Resource
             ])
             ->defaultSort('sort_order')
             ->recordActions([EditAction::make()])
-            ->toolbarActions([BulkActionGroup::make([DeleteBulkAction::make()])]);
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    DeleteBulkAction::make()->authorizeIndividualRecords(),
+                ]),
+            ]);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        if (
+            $record instanceof Service
+            && in_array($record->slug, CanonicalServiceCalculator::slugs(), true)
+        ) {
+            return false;
+        }
+
+        return parent::canDelete($record);
     }
 
     public static function getPages(): array

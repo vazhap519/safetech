@@ -105,7 +105,7 @@ class ContactLeadResource extends Resource
             // Keep the sales inbox fresh without requiring a WebSocket daemon.
             // This remains reliable on the current single-server deployment and
             // can be replaced by Echo/Reverb when that infrastructure is enabled.
-            ->poll('5s')
+            ->poll('30s')
             ->columns([
                 TextColumn::make('created_at')
                     ->label('თარიღი')

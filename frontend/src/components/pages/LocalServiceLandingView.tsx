@@ -176,11 +176,15 @@ export default function LocalServiceLandingView({
                         ) : null}
 
                         <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-                            <ConsultationTrigger className="glow-button rounded-xl bg-primary-container px-6 py-4 text-center font-semibold text-on-primary-container">
+                            <ConsultationTrigger
+                                className="glow-button rounded-xl bg-primary-container px-6 py-4 text-center font-semibold text-on-primary-container"
+                                prefill={{ serviceSlug: landing.service.slug }}
+                            >
                                 {copy.consultation}
                             </ConsultationTrigger>
                             <ConsultationTrigger
                                 className="rounded-xl border border-outline-variant bg-white/5 px-6 py-4 text-center font-semibold text-white transition hover:bg-white/10"
+                                prefill={{ serviceSlug: landing.service.slug }}
                             >
                                 {copy.quote}
                             </ConsultationTrigger>
@@ -350,11 +354,15 @@ export default function LocalServiceLandingView({
                         {landing.ctaText || copy.defaultCtaText}
                     </p>
                     <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
-                        <ConsultationTrigger className="rounded-xl bg-primary-container px-7 py-4 font-semibold text-on-primary-container">
+                        <ConsultationTrigger
+                            className="rounded-xl bg-primary-container px-7 py-4 font-semibold text-on-primary-container"
+                            prefill={{ serviceSlug: landing.service.slug }}
+                        >
                             {copy.consultation}
                         </ConsultationTrigger>
                         <ConsultationTrigger
                             className="rounded-xl border border-outline-variant bg-surface/40 px-7 py-4 font-semibold text-on-surface"
+                            prefill={{ serviceSlug: landing.service.slug }}
                         >
                             {copy.quote}
                         </ConsultationTrigger>

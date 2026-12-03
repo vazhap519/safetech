@@ -14,6 +14,7 @@ class EstimatePdfTest extends TestCase
     public function test_admin_can_download_a_private_unicode_pdf(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
+        config()->set('cms.admin.email', $admin->email);
         $estimate = Estimate::query()->create([
             'client_name' => 'ქართული კომპანია',
             'project_type' => 'cctv',
