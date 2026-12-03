@@ -64,6 +64,14 @@ class Service extends Model implements HasMedia
         static::saving(function (Service $service): void {
             $service->fillMissingCardTranslations();
         });
+
+        static::deleting(function (Service $service): void {
+            // Delete packages (and cascade their package_items) before removing
+            // the service so restrictOnDelete FKs on service_packages and
+            // quote_catalog_items do not block service cleanup; lead snapshots
+            // are preserved via contact_leads.service_package_id nullOnDelete.
+            $service->packages()->delete();
+        });
     }
 
     public function category(): BelongsTo
