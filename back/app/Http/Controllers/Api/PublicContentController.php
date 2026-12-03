@@ -72,6 +72,6 @@ final class PublicContentController extends Controller
         $settings['translations'] = $translationBundle;
         $content['settings'] = $settings;
 
-        return response()->json(['data' => $content]);
+        return response()->json(['data' => $content], 200, [], JSON_UNESCAPED_UNICODE);
     }
 }
