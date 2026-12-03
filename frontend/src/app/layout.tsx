@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { cookies } from "next/headers";
@@ -362,9 +361,7 @@ export default async function RootLayout({
                         }
                         message={contact.whatsappMessage}
                     />
-                    <Suspense fallback={null}>
-                        <ConsultationOverlays />
-                    </Suspense>
+                    <ConsultationOverlays />
                 </LocalizationProvider>
             </body>
         </html>
