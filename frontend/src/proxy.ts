@@ -4,9 +4,6 @@ import {
     SERVICE_CANONICAL_ALIASES,
 } from "@/lib/canonical-services";
 
-const LOCALE_COOKIE_NAME = "safetech_locale";
-
-
 import {
     DEFAULT_LOCALE,
     getLanguageTag,
@@ -29,15 +26,6 @@ function withLocaleHeaders(response: NextResponse, locale: Locale) {
     response.headers.set("Content-Language", getLanguageTag(locale));
 
     return response;
-}
-
-function withLocaleCookie(response: NextResponse, locale: Locale) {
-    response.cookies.set(LOCALE_COOKIE_NAME, locale, {
-        path: "/",
-        sameSite: "lax",
-    });
-
-    return withLocaleHeaders(response, locale);
 }
 
 export function proxy(request: NextRequest) {
@@ -75,7 +63,7 @@ export function proxy(request: NextRequest) {
             : `${localePrefix}/services`;
         url.searchParams.delete("service");
 
-        return withLocaleCookie(NextResponse.redirect(url, 308), locale);
+        return withLocaleHeaders(NextResponse.redirect(url, 308), locale);
     }
 
     // A legacy query must not produce a second indexable catalog URL, even if
@@ -83,7 +71,7 @@ export function proxy(request: NextRequest) {
     if (isServicesIndex && request.nextUrl.searchParams.has("service")) {
         const url = request.nextUrl.clone();
         url.searchParams.delete("service");
-        return withLocaleCookie(NextResponse.redirect(url, 308), locale);
+        return withLocaleHeaders(NextResponse.redirect(url, 308), locale);
     }
 
     if (firstSegment === DEFAULT_LOCALE || canonicalServiceSlug) {
@@ -110,7 +98,7 @@ export function proxy(request: NextRequest) {
 
         url.pathname = "/" + redirectedSegments.join("/");
 
-        return withLocaleCookie(NextResponse.redirect(url, 308), locale);
+        return withLocaleHeaders(NextResponse.redirect(url, 308), locale);
     }
 
     const requestHeaders = new Headers(request.headers);
@@ -122,7 +110,7 @@ export function proxy(request: NextRequest) {
         },
     });
 
-    return withLocaleCookie(response, locale);
+    return withLocaleHeaders(response, locale);
 }
 
 export const config = {
