@@ -5,7 +5,7 @@ import Image from "@/components/ui/Image";
 import LocalizedLink from "@/components/ui/LocalizedLink";
 import ServiceViewTracker from "@/features/service-detail/components/ServiceViewTracker";
 import type { LocalServiceLanding } from "@/lib/local-service-landings";
-import type { Locale } from "@/lib/locales";
+import { TARGET_COUNTRY_CODE, TARGET_COUNTRY_NAME, type Locale } from "@/lib/locales";
 import { absoluteLocalizedUrl, absoluteSiteUrl } from "@/lib/seo";
 
 const labels = {
@@ -81,6 +81,11 @@ export default function LocalServiceLandingView({
             areaServed: {
                 "@type": "City",
                 name: landing.locationName,
+                containedInPlace: {
+                    "@type": "Country",
+                    name: TARGET_COUNTRY_NAME,
+                    identifier: TARGET_COUNTRY_CODE,
+                },
             },
             provider: {
                 "@id": organizationId,

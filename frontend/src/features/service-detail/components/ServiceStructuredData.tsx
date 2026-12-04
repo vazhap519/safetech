@@ -53,6 +53,7 @@ export default async function ServiceStructuredData({
         .map((landing) => ({
             "@type": "City",
             name: landing.locationName.trim(),
+            containedInPlace: countryArea,
             url: absoluteLocalizedUrl(
                 `/services/${service.slug}/${landing.locationSlug}`,
                 locale,
