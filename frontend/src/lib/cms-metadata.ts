@@ -84,3 +84,38 @@ export async function createCmsPageMetadata(
         robotsFollow: settings.seo.robotsFollow,
     });
 }
+
+export async function createBrandedPageMetadata({
+    title,
+    description,
+    path,
+    locale,
+    keywords,
+    type = "website",
+    noindex = false,
+}: {
+    title: string;
+    description: string;
+    path: string;
+    locale?: Locale;
+    keywords?: string[];
+    type?: "website" | "article";
+    noindex?: boolean;
+}) {
+    const resolvedLocale = locale ?? (await getCurrentLocale());
+    const settings = await getSiteSettings();
+
+    return createMetadata({
+        title,
+        description,
+        path,
+        locale: resolvedLocale,
+        keywords: keywords?.length ? keywords : settings.seo.defaultKeywords,
+        image: settings.branding.defaultImage || undefined,
+        siteName: settings.branding.siteName,
+        type,
+        noindex,
+        robotsIndex: settings.seo.robotsIndex,
+        robotsFollow: settings.seo.robotsFollow,
+    });
+}

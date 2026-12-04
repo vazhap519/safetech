@@ -2,8 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import CameraPlanner from "@/components/planner/CameraPlanner";
+import JsonLd from "@/components/seo/JsonLd";
+import { createBrandedPageMetadata } from "@/lib/cms-metadata";
 import { getCurrentLocale } from "@/lib/locale-server";
-import { createMetadata, localizeHref } from "@/lib/seo";
+import { getLanguageTag } from "@/lib/locales";
+import { absoluteLocalizedUrl, absoluteSiteUrl, localizeHref } from "@/lib/seo";
+import { buildBreadcrumbSchema } from "@/lib/structured-data";
 
 const wording = {
     ka: ["კამერების განლაგების პლანერი — გეგმა და ბრმა ზონები", "ატვირთეთ ობიექტის გეგმა ან ფოტო, დაამატეთ კამერები, მონიშნეთ კედლები და შეაფასეთ სავარაუდო ბრმა ზონები."],
@@ -34,18 +38,46 @@ const plannerGuidance = {
 
 export async function generateMetadata(): Promise<Metadata> {
     const locale = await getCurrentLocale();
-    return createMetadata({
-        title: wording[locale][0], description: wording[locale][1],
-        path: "/camera-planner", locale,
+    return createBrandedPageMetadata({
+        title: wording[locale][0],
+        description: wording[locale][1],
+        path: "/camera-planner",
+        locale,
     });
 }
 
 export default async function CameraPlannerPage() {
     const locale = await getCurrentLocale();
     const guidance = plannerGuidance[locale];
+    const [pageTitle, pageDescription] = wording[locale];
+    const pageUrl = absoluteLocalizedUrl("/camera-planner", locale);
+    const schemas = [
+        {
+            "@context": "https://schema.org",
+            ...buildBreadcrumbSchema([
+                { name: "SafeTech", url: absoluteLocalizedUrl("/", locale) },
+                { name: pageTitle, url: pageUrl },
+            ]),
+        },
+        {
+            "@context": "https://schema.org",
+            "@type": "WebApplication",
+            name: pageTitle,
+            description: pageDescription,
+            url: pageUrl,
+            inLanguage: getLanguageTag(locale),
+            applicationCategory: "DesignApplication",
+            operatingSystem: "Web",
+            isAccessibleForFree: true,
+            provider: {
+                "@id": `${absoluteSiteUrl("/")}#organization`,
+            },
+        },
+    ];
 
     return (
         <>
+            <JsonLd data={schemas} />
             <CameraPlanner />
             <section
                 aria-labelledby="planner-guidance-heading"
