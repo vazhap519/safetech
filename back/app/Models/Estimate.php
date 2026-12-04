@@ -50,6 +50,11 @@ class Estimate extends Model
         return $this->belongsTo(Service::class);
     }
 
+    public function contactLead(): BelongsTo
+    {
+        return $this->belongsTo(ContactLead::class);
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');

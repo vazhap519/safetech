@@ -14,6 +14,11 @@ class ContactLead extends Model
 
     protected $attributes = ['status' => 'new'];
 
+    public function estimates(): HasMany
+    {
+        return $this->hasMany(Estimate::class);
+    }
+
     protected $fillable = [
         'name',
         'first_name',

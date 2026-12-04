@@ -2,9 +2,11 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Resources\ContactLeadResource;
 use App\Filament\Resources\EstimateResource;
 use App\Filament\Support\NavigationGroup;
 use App\Models\CameraPlan;
+use App\Models\ContactLead;
 use App\Models\Estimate;
 use App\Models\Service;
 use App\Support\Calculators\BarrierConfigurator;
@@ -15,6 +17,7 @@ use App\Support\Calculators\CctvEngineeringCalculator;
 use App\Support\Estimators\ServiceQuoteCalculator;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Livewire\Attributes\Locked;
 
 class QuoteEnginePage extends Page
 {
@@ -31,6 +34,9 @@ class QuoteEnginePage extends Page
     protected string $view = 'filament.pages.quote-engine';
 
     public ?int $serviceId = null;
+
+    #[Locked]
+    public ?int $contactLeadId = null;
 
     public string $clientName = '';
 
@@ -69,6 +75,18 @@ class QuoteEnginePage extends Page
 
     public function mount(): void
     {
+        $leadId = request()->integer('contact_lead');
+        if ($leadId > 0) {
+            $lead = ContactLead::query()->findOrFail($leadId);
+            abort_unless(ContactLeadResource::canEdit($lead) && EstimateResource::canCreate(), 403);
+            $this->contactLeadId = $lead->getKey();
+            $this->clientName = (string) $lead->name;
+            $this->phone = (string) $lead->phone;
+            $this->email = (string) $lead->email;
+            $this->company = (string) $lead->company;
+            $this->location = (string) $lead->address;
+        }
+
         $cameraPlanId = request()->integer('camera_plan');
         if ($cameraPlanId > 0) {
             $plan = CameraPlan::query()->find($cameraPlanId);
@@ -110,7 +128,8 @@ class QuoteEnginePage extends Page
             }
         }
 
-        $first = $this->services()->first();
+        $services = $this->services();
+        $first = $services->firstWhere('slug', $lead->service_slug ?? null) ?? $services->first();
 
         if ($first) {
             $this->serviceId = (int) $first->getKey();
@@ -295,6 +314,11 @@ class QuoteEnginePage extends Page
 
     public function saveQuote(): mixed
     {
+        if ($this->contactLeadId !== null) {
+            $lead = ContactLead::query()->findOrFail($this->contactLeadId);
+            abort_unless(ContactLeadResource::canEdit($lead) && EstimateResource::canCreate(), 403);
+        }
+
         $service = $this->service();
 
         if (! $service) {
@@ -315,6 +339,7 @@ class QuoteEnginePage extends Page
         $manualItems = $this->normalizedManualItems();
 
         $estimate = Estimate::query()->create([
+            'contact_lead_id' => $this->contactLeadId,
             'client_name' => trim($this->clientName) ?: null,
             'company' => trim($this->company) ?: null,
             'email' => trim($this->email) ?: null,
