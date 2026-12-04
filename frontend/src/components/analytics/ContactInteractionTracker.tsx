@@ -28,7 +28,9 @@ function contactMethod(
             url.hostname === "wa.me" ||
             url.hostname === "api.whatsapp.com" ||
             url.hostname === "web.whatsapp.com";
-        const hasRecipient = /\d/.test(url.pathname);
+        const hasRecipient = url.hostname === "wa.me"
+            ? /\d/.test(url.pathname)
+            : /\d/.test(url.searchParams.get("phone") ?? "");
         const isMessenger =
             url.hostname === "m.me" ||
             url.hostname === "messenger.com" ||
