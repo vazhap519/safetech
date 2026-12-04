@@ -6,15 +6,18 @@ import { createMetadata } from "@/lib/seo";
 const metadataCopy = {
   ka: {
     title: "მზა კომპლექტაციები და სისტემები",
-    description: "კამერების, დომოფონის, დაშვების კონტროლისა და შლაგბაუმის კომპლექტაციები.",
+    description:
+      "კამერების, ქსელის, კაბელირების, დომოფონის, შლაგბაუმისა და IT მხარდაჭერის დამწყები, საშუალო და უმაღლესი კომპლექტაციები.",
   },
   en: {
     title: "Ready-made system packages",
-    description: "CCTV, intercom, access control and barrier packages.",
+    description:
+      "Starter, Standard and Premium packages for CCTV, networking, cabling, intercom, barriers and IT support.",
   },
   ru: {
     title: "Готовые комплекты систем",
-    description: "Комплекты видеонаблюдения, домофона, контроля доступа и шлагбаума.",
+    description:
+      "Стартовые, стандартные и премиум комплекты видеонаблюдения, сетей, СКС, домофонов, шлагбаумов и IT-поддержки.",
   },
 } as const;
 
