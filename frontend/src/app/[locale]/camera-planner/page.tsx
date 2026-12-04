@@ -1,4 +1,4 @@
-import { createMetadata } from "@/lib/seo";
+import { createBrandedPageMetadata } from "@/lib/cms-metadata";
 import { normalizeLocale } from "@/lib/locales";
 
 export { default } from "@/app/camera-planner/page";
@@ -13,7 +13,7 @@ export async function generateMetadata({ params }: {
         en: ["CCTV camera placement planner", "Upload a plan, add cameras and estimate coverage."],
         ru: ["Планировщик размещения камер", "Загрузите план, добавьте камеры и оцените покрытие."],
     };
-    return createMetadata({
+    return createBrandedPageMetadata({
         title: descriptions[language][0],
         description: descriptions[language][1],
         path: "/camera-planner",

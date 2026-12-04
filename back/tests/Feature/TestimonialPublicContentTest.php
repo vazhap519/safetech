@@ -141,4 +141,45 @@ class TestimonialPublicContentTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.settings.branding.logo', null);
     }
+
+    public function test_it_prunes_retired_legacy_service_translation_entries_from_public_content(): void
+    {
+        SiteSetting::query()->updateOrCreate(
+            ['key' => 'translations'],
+            [
+                'value' => [
+                    'entries' => [
+                        [
+                            'key' => 'service.alarm-system-installation.title',
+                            'ka' => 'სიგნალიზაციის მონტაჟი',
+                            'en' => 'Alarm System Installation',
+                            'ru' => 'Монтаж сигнализации',
+                        ],
+                        [
+                            'key' => 'service.security-camera-installation.title',
+                            'ka' => 'კამერების მონტაჟი',
+                            'en' => 'CCTV Installation',
+                            'ru' => 'Монтаж камер',
+                        ],
+                        [
+                            'key' => 'service.detail.benefits.title',
+                            'ka' => 'უპირატესობები',
+                            'en' => 'Benefits',
+                            'ru' => 'Преимущества',
+                        ],
+                    ],
+                ],
+                'is_public' => true,
+            ],
+        );
+
+        $response = $this->getJson('/api/content?translation_locale=ka')->assertOk();
+
+        $keys = collect($response->json('data.settings.translations.entries'))
+            ->pluck('key');
+
+        $this->assertFalse($keys->contains('service.alarm-system-installation.title'));
+        $this->assertTrue($keys->contains('service.security-camera-installation.title'));
+        $this->assertTrue($keys->contains('service.detail.benefits.title'));
+    }
 }

@@ -2,10 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import ServiceCalculatorSlot from "@/components/calculator/ServiceCalculatorSlot";
+import JsonLd from "@/components/seo/JsonLd";
+import { createBrandedPageMetadata } from "@/lib/cms-metadata";
 import { getCurrentLocale } from "@/lib/locale-server";
-import type { Locale } from "@/lib/locales";
+import { getLanguageTag, type Locale } from "@/lib/locales";
 import { firstSearchParam } from "@/lib/pagination";
-import { createMetadata, localizeHref } from "@/lib/seo";
+import { absoluteLocalizedUrl, absoluteSiteUrl, localizeHref } from "@/lib/seo";
+import { buildBreadcrumbSchema } from "@/lib/structured-data";
 
 const copy = {
     ka: {
@@ -52,8 +55,8 @@ export async function generateMetadata(): Promise<Metadata> {
     return calculatorsMetadata(locale);
 }
 
-export function calculatorsMetadata(locale: Locale): Metadata {
-    return createMetadata({
+export async function calculatorsMetadata(locale: Locale): Promise<Metadata> {
+    return createBrandedPageMetadata({
         title: copy[locale].title,
         description: copy[locale].description,
         path: "/calculators",
@@ -65,9 +68,34 @@ export default async function CalculatorsPage({ searchParams }: CalculatorsPageP
     const locale = await getCurrentLocale();
     const selectedService = firstSearchParam((await searchParams)?.service);
     const text = copy[locale];
+    const pageUrl = absoluteLocalizedUrl("/calculators", locale);
+    const schemas = [
+        {
+            "@context": "https://schema.org",
+            ...buildBreadcrumbSchema([
+                { name: "SafeTech", url: absoluteLocalizedUrl("/", locale) },
+                { name: text.heading, url: pageUrl },
+            ]),
+        },
+        {
+            "@context": "https://schema.org",
+            "@type": "WebApplication",
+            name: text.title,
+            description: text.description,
+            url: pageUrl,
+            inLanguage: getLanguageTag(locale),
+            applicationCategory: "BusinessApplication",
+            operatingSystem: "Web",
+            isAccessibleForFree: true,
+            provider: {
+                "@id": `${absoluteSiteUrl("/")}#organization`,
+            },
+        },
+    ];
 
     return (
         <div className="mx-auto max-w-container-max px-5 pb-12 pt-28 md:px-8 md:pb-16 md:pt-32 xl:px-14">
+            <JsonLd data={schemas} />
             <header className="max-w-4xl">
                 <p className="text-sm font-semibold uppercase tracking-[0.18em] text-primary">
                     {text.title}

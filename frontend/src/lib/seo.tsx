@@ -111,6 +111,16 @@ export function withSiteTitle(title: string, siteName = SITE_NAME): string {
         baseTitle = separatorMatch[1].trim();
     }
 
+    while (true) {
+        const prefixMatch = baseTitle.match(/^(.+?)(?:\s*[|—–]\s*|\s+-\s+)(.+)$/);
+        if (!prefixMatch) break;
+
+        const prefix = prefixMatch[1].trim().toLocaleLowerCase();
+        if (!lowerBrands.includes(prefix)) break;
+
+        baseTitle = prefixMatch[2].trim();
+    }
+
     if (!baseTitle || lowerBrands.includes(baseTitle.toLocaleLowerCase())) {
         return cleanSiteName;
     }

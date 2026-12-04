@@ -13,6 +13,7 @@ use App\Support\MultilingualContent;
 use App\Support\PublicContentCache;
 use App\Support\SiteSettingValueNormalizer;
 use App\Support\TeamMemberSocialLinks;
+use Database\Seeders\GoogleBusinessServiceDefinitions;
 use Illuminate\Support\Facades\Cache;
 
 final class PublicContentService
@@ -103,31 +104,54 @@ final class PublicContentService
     {
         $map = MultilingualContent::mapFrom($configuredTranslations);
 
-        Service::query()
+        $services = Service::query()
             ->publiclyVisible()
             ->with('faqs')
-            ->get()
-            ->each(function (Service $service) use (&$map): void {
-                $prefix = "service.{$service->slug}";
+            ->get();
 
-                MultilingualContent::mergeModelFields($map, $prefix, $service, [
-                    'name' => 'name',
-                    'eyebrow' => 'eyebrow',
-                    'title' => 'title',
-                    'description' => 'description',
-                    'seoTitle' => fn (Service $model) => data_get($model->seo, 'title', $model->title),
-                    'seoDescription' => 'seo_description',
-                    'card.title' => fn (Service $model) => $model->name ?: $model->title,
-                    'card.description' => 'description',
+        $visibleServiceSlugs = $services->pluck('slug')->filter()->flip()->all();
+        $retiredSlugs = array_fill_keys(
+            array_diff(
+                array_keys(GoogleBusinessServiceDefinitions::CANONICAL_ALIASES),
+                array_keys($visibleServiceSlugs),
+            ),
+            true,
+        );
+
+        foreach (array_keys($map) as $key) {
+            if (! str_starts_with($key, 'service.')) {
+                continue;
+            }
+
+            $parts = explode('.', $key, 3);
+            $segment = $parts[1] ?? '';
+
+            if ($segment !== '' && isset($retiredSlugs[$segment])) {
+                unset($map[$key]);
+            }
+        }
+
+        $services->each(function (Service $service) use (&$map): void {
+            $prefix = "service.{$service->slug}";
+
+            MultilingualContent::mergeModelFields($map, $prefix, $service, [
+                'name' => 'name',
+                'eyebrow' => 'eyebrow',
+                'title' => 'title',
+                'description' => 'description',
+                'seoTitle' => fn (Service $model) => data_get($model->seo, 'title', $model->title),
+                'seoDescription' => 'seo_description',
+                'card.title' => fn (Service $model) => $model->name ?: $model->title,
+                'card.description' => 'description',
+            ]);
+
+            $service->faqs->values()->each(function (Faq $faq, int $index) use (&$map, $prefix): void {
+                MultilingualContent::mergeModelFields($map, "{$prefix}.faq.{$index}", $faq, [
+                    'question' => 'question',
+                    'answer' => 'answer',
                 ]);
-
-                $service->faqs->values()->each(function (Faq $faq, int $index) use (&$map, $prefix): void {
-                    MultilingualContent::mergeModelFields($map, "{$prefix}.faq.{$index}", $faq, [
-                        'question' => 'question',
-                        'answer' => 'answer',
-                    ]);
-                });
             });
+        });
 
         Project::query()
             ->publiclyVisible()

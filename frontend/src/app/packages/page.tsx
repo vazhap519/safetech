@@ -2,12 +2,15 @@ import type { Metadata } from "next";
 
 import PackageCatalogClient from "@/components/packages/PackageCatalogClient";
 import PackageRequestWizard from "@/components/packages/PackageRequestWizard";
+import JsonLd from "@/components/seo/JsonLd";
 import { getBackendContactServices } from "@/lib/backend";
+import { createBrandedPageMetadata } from "@/lib/cms-metadata";
 import { getCurrentLocale } from "@/lib/locale-server";
-import type { Locale } from "@/lib/locales";
+import { getLanguageTag, type Locale } from "@/lib/locales";
 import { firstSearchParam } from "@/lib/pagination";
-import { createMetadata } from "@/lib/seo";
+import { absoluteLocalizedUrl } from "@/lib/seo";
 import { getServicePackages } from "@/lib/service-packages";
+import { buildBreadcrumbSchema } from "@/lib/structured-data";
 
 const copy = {
   ka: {
@@ -40,8 +43,8 @@ type PackagesPageProps = {
   searchParams?: Promise<{ service?: string | string[]; tier?: string | string[] }>;
 };
 
-function packagesMetadata(locale: Locale): Metadata {
-  return createMetadata({
+export async function packagesMetadata(locale: Locale): Promise<Metadata> {
+  return createBrandedPageMetadata({
     title: copy[locale].title,
     description: copy[locale].description,
     path: "/packages",
@@ -63,9 +66,38 @@ export default async function PackagesPage({ searchParams }: PackagesPageProps) 
     getServicePackages(),
     getBackendContactServices(),
   ]);
+  const pageUrl = absoluteLocalizedUrl("/packages", locale);
+  const schemas = [
+    {
+      "@context": "https://schema.org",
+      ...buildBreadcrumbSchema([
+        { name: "SafeTech", url: absoluteLocalizedUrl("/", locale) },
+        { name: text.heading, url: pageUrl },
+      ]),
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      name: text.title,
+      description: text.description,
+      url: pageUrl,
+      inLanguage: getLanguageTag(locale),
+      mainEntity: {
+        "@type": "ItemList",
+        numberOfItems: packages.length,
+        itemListElement: packages.map((item, index) => ({
+          "@type": "ListItem",
+          position: index + 1,
+          name: item.title,
+          description: item.description,
+        })),
+      },
+    },
+  ];
 
   return (
     <div className="mx-auto max-w-container-max overflow-x-clip px-4 pb-14 pt-28 sm:px-5 sm:pb-16 sm:pt-32 md:px-8 md:pt-36 xl:px-14">
+      <JsonLd data={schemas} />
       <header className="mx-auto max-w-4xl text-center">
         <h1 className="break-words text-3xl font-bold leading-tight text-on-surface sm:text-4xl md:text-6xl">
           {text.heading}
