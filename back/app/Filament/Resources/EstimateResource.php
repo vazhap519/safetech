@@ -72,6 +72,11 @@ class EstimateResource extends Resource
                         ->preload(),
                     TextInput::make('project_title')
                         ->label('პროექტის სათაური'),
+                    Select::make('contact_lead_id')
+                        ->label('დაკავშირებული მოთხოვნა')
+                        ->relationship('contactLead', 'name')
+                        ->searchable(['name', 'phone', 'email'])
+                        ->exists('contact_leads', 'id'),
                     TextInput::make('location')
                         ->label('ობიექტი / მისამართი'),
                     TextInput::make('client_name')

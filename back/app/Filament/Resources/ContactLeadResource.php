@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\ContactLeadResource\Pages;
 use App\Filament\Support\NavigationGroup;
 use App\Models\ContactLead;
+use App\Models\Estimate;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -60,6 +61,17 @@ class ContactLeadResource extends Resource
             TextInput::make('project_size')->label('პროექტის ზომა')->disabled(),
             TextInput::make('property_type')->label('ობიექტის ტიპი')->disabled(),
             TextInput::make('source')->label('წყარო')->disabled(),
+            Placeholder::make('linked_estimates')
+                ->label('დაკავშირებული შეთავაზებები და ინვოისები')
+                ->visible(fn (): bool => EstimateResource::canViewAny())
+                ->content(fn (?ContactLead $record): array => $record?->estimates()
+                    ->latest()
+                    ->get()
+                    ->filter(fn (Estimate $estimate): bool => EstimateResource::canView($estimate))
+                    ->map(fn (Estimate $estimate): string => $estimate->estimate_number
+                        .' · '.$estimate->payment_status)
+                    ->all() ?? [])
+                ->listWithLineBreaks(),
             Textarea::make('details')
                 ->label('დინამიური ველები')
                 ->formatStateUsing(function ($state): string {
@@ -121,6 +133,12 @@ class ContactLeadResource extends Resource
                 TextColumn::make('address')->label('მისამართი')->searchable()->toggleable(),
                 TextColumn::make('email')->label('ელფოსტა')->searchable()->toggleable(),
                 TextColumn::make('service')->label('სერვისი'),
+                TextColumn::make('landing_page')
+                    ->label('საწყისი გვერდი')
+                    ->state(fn (ContactLead $record): ?string => collect($record->details ?? [])
+                        ->firstWhere('key', 'attribution_landing_page')['value'] ?? null)
+                    ->placeholder('—')
+                    ->toggleable(),
                 TextColumn::make('servicePackage.title')->label('კომპლექტაცია')->placeholder('—')->toggleable(),
                 TextColumn::make('priority')
                     ->label('პრიორიტეტი')

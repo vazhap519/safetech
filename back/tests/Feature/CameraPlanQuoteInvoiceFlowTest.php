@@ -7,6 +7,7 @@ use App\Filament\Resources\EstimateResource\Pages\EditEstimate;
 use App\Jobs\SendEstimateInvoiceEmail;
 use App\Mail\EstimateInvoiceMail;
 use App\Models\CameraPlan;
+use App\Models\ContactLead;
 use App\Models\Estimate;
 use App\Models\EstimateEmailDelivery;
 use App\Models\EstimatePayment;
@@ -58,7 +59,14 @@ class CameraPlanQuoteInvoiceFlowTest extends TestCase
             ],
         ]);
 
-        Livewire::withQueryParams(['camera_plan' => $plan->getKey()])
+        $lead = ContactLead::query()->create([
+            'name' => 'Test Client',
+            'phone' => '+995555000000',
+            'service_slug' => $service->slug,
+            'source' => 'consultation',
+        ]);
+
+        Livewire::withQueryParams(['camera_plan' => $plan->getKey(), 'contact_lead' => $lead->getKey()])
             ->test(QuoteEnginePage::class)
             ->assertSet('serviceId', $service->getKey())
             ->assertSet('clientName', 'Test Client')
@@ -70,6 +78,7 @@ class CameraPlanQuoteInvoiceFlowTest extends TestCase
 
         $estimate = Estimate::query()->latest('id')->firstOrFail();
         $this->assertSame($service->getKey(), $estimate->service_id);
+        $this->assertTrue($lead->is($estimate->contactLead));
         $this->assertSame('Test Client', $estimate->client_name);
         $this->assertGreaterThan(0, (float) data_get($estimate->configuration, 'values.required_storage_tb'));
         $this->assertNotEmpty(data_get($estimate->calculation, 'line_items'));
@@ -88,6 +97,7 @@ class CameraPlanQuoteInvoiceFlowTest extends TestCase
             ->assertHasNoFormErrors();
 
         $estimate->refresh();
+        $this->assertTrue($lead->is($estimate->contactLead));
         $this->assertGreaterThan(0, (float) $estimate->vat_amount);
         $this->assertSame('Test Bank', $estimate->bank_name);
 
