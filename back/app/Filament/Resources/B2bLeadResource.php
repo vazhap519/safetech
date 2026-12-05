@@ -85,7 +85,7 @@ class B2bLeadResource extends Resource
                     Select::make('status')
                         ->label('სტატუსი')
                         ->options(B2bLead::statusLabels())
-                        ->default(B2bLead::STATUS_ACTIVE)
+                        ->default(B2bLead::STATUS_DRAFT)
                         ->required(),
                     DateTimePicker::make('last_sent_at')
                         ->label('ბოლო წერილის დრო')
@@ -99,6 +99,13 @@ class B2bLeadResource extends Resource
                         ->columnSpanFull(),
                 ])
                 ->columns(3),
+            Section::make('წერილის მონახაზი')
+                ->description('გადაამოწმეთ წყარო და ტექსტი. გასაგზავნ რიგში დასამატებლად სტატუსი შეცვალეთ აქტიურზე.')
+                ->schema([
+                    TextInput::make('source_url')->label('წყაროს ბმული')->url()->maxLength(2048),
+                    TextInput::make('draft_subject')->label('წერილის სათაური')->maxLength(255)->requiredWith('draft_body'),
+                    Textarea::make('draft_body')->label('წერილის ტექსტი')->rows(8)->maxLength(12000)->requiredWith('draft_subject'),
+                ]),
         ]);
     }
 

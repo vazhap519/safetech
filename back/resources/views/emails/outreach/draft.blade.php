@@ -1,0 +1,1 @@
+{!! $lead->draft_body !!}

@@ -20,6 +20,28 @@ class B2bOutreachTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_personalized_draft_only_sends_after_activation(): void
+    {
+        Mail::fake();
+        $lead = B2bLead::query()->create([
+            'company_name' => 'Review example',
+            'email' => 'review@example.ge',
+            'draft_subject' => 'Reviewed subject',
+            'draft_body' => 'Reviewed message body.',
+        ]);
+
+        $this->assertSame(B2bLead::STATUS_DRAFT, $lead->status);
+        $this->artisan('outreach:send', ['--no-sleep' => true])->assertSuccessful();
+        Mail::assertNothingSent();
+
+        $lead->update(['status' => B2bLead::STATUS_ACTIVE]);
+        $this->artisan('outreach:send', ['--dry-run' => true])->assertSuccessful();
+        Mail::assertNothingSent();
+        $this->artisan('outreach:send', ['--no-sleep' => true])->assertSuccessful();
+        Mail::assertSent(B2bOutreachMail::class, fn (B2bOutreachMail $mail): bool => $mail->envelope()->subject === 'Reviewed subject' && $mail->content()->text === 'emails.outreach.draft');
+        $this->assertSame(B2bLead::STATUS_COMPLETED, $lead->refresh()->status);
+    }
+
     public function test_outreach_send_follows_exact_step_intervals_and_completes_after_step_three(): void
     {
         Mail::fake();
@@ -31,6 +53,7 @@ class B2bOutreachTest extends TestCase
             'company_name' => 'შპს "ალფა ლოჯისტიკსი"',
             'email' => 'Sales@Alpha.ge',
             'category' => 'საწყობი',
+            'status' => B2bLead::STATUS_ACTIVE,
         ]);
 
         // Step 0 -> 1 (initial email)
@@ -220,7 +243,7 @@ class B2bOutreachTest extends TestCase
             'email' => 'warehouse@example.ge',
             'category' => 'საწყობი',
             'step' => 0,
-            'status' => B2bLead::STATUS_ACTIVE,
+            'status' => B2bLead::STATUS_DRAFT,
         ]);
         $this->assertDatabaseHas('b2b_leads', [
             'company_name' => 'კაფე გალერი',
