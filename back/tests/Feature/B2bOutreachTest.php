@@ -38,8 +38,7 @@ class B2bOutreachTest extends TestCase
         $this->artisan('outreach:send', ['--dry-run' => true])->assertSuccessful();
         Mail::assertNothingSent();
         $this->artisan('outreach:send', ['--no-sleep' => true])->assertSuccessful();
-        Mail::assertSent(B2bOutreachMail::class, fn (B2bOutreachMail $mail): bool =>
-            $mail->envelope()->subject === 'Reviewed subject' && $mail->content()->text === 'emails.outreach.draft');
+        Mail::assertSent(B2bOutreachMail::class, fn (B2bOutreachMail $mail): bool => $mail->envelope()->subject === 'Reviewed subject' && $mail->content()->text === 'emails.outreach.draft');
         $this->assertSame(B2bLead::STATUS_COMPLETED, $lead->refresh()->status);
     }
 
