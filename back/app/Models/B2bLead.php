@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class B2bLead extends Model
 {
+    public const STATUS_DRAFT = 'draft';
+
     public const STATUS_ACTIVE = 'active';
 
     public const STATUS_REPLIED = 'replied';
@@ -22,6 +24,9 @@ class B2bLead extends Model
         'company_name',
         'email',
         'category',
+        'source_url',
+        'draft_subject',
+        'draft_body',
         'step',
         'status',
         'last_sent_at',
@@ -45,7 +50,7 @@ class B2bLead extends Model
             $lead->step = max(0, min(self::MAX_STEP, (int) ($lead->step ?? 0)));
             $lead->status = in_array($lead->status, array_keys(self::statusLabels()), true)
                 ? $lead->status
-                : self::STATUS_ACTIVE;
+                : self::STATUS_DRAFT;
         });
     }
 
@@ -53,6 +58,7 @@ class B2bLead extends Model
     public static function statusLabels(): array
     {
         return [
+            self::STATUS_DRAFT => 'მონახაზი',
             self::STATUS_ACTIVE => 'აქტიური (Active)',
             self::STATUS_REPLIED => 'უპასუხა (Replied)',
             self::STATUS_COMPLETED => 'დასრულებული (Completed)',
@@ -141,9 +147,16 @@ class B2bLead extends Model
 
         $this->update([
             'step' => $nextStep,
-            'status' => $nextStep >= self::MAX_STEP ? self::STATUS_COMPLETED : self::STATUS_ACTIVE,
+            'status' => $nextStep >= self::MAX_STEP || $this->hasDraftMessage()
+                ? self::STATUS_COMPLETED
+                : self::STATUS_ACTIVE,
             'last_sent_at' => $sentAt ?? now(),
             'last_error' => null,
         ]);
+    }
+
+    public function hasDraftMessage(): bool
+    {
+        return filled($this->draft_subject) && filled($this->draft_body);
     }
 }

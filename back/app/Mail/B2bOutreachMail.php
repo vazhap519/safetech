@@ -35,14 +35,16 @@ class B2bOutreachMail extends Mailable
         return new Envelope(
             from: new Address($fromAddress, $fromName),
             replyTo: [new Address($replyTo, $fromName)],
-            subject: $this->subjectForStep(),
+            subject: $this->lead->hasDraftMessage()
+                ? $this->cleanLine($this->lead->draft_subject)
+                : $this->subjectForStep(),
         );
     }
 
     public function content(): Content
     {
         return new Content(
-            text: "emails.outreach.step-{$this->step}",
+            text: $this->lead->hasDraftMessage() ? 'emails.outreach.draft' : "emails.outreach.step-{$this->step}",
         );
     }
 

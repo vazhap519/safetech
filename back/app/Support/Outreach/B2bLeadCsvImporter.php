@@ -72,8 +72,15 @@ final class B2bLeadCsvImporter
                 $email = mb_strtolower(trim((string) ($row[$columnMap['email']] ?? '')));
                 $categoryIndex = $columnMap['category'] ?? null;
                 $category = $categoryIndex !== null ? trim((string) ($row[$categoryIndex] ?? '')) : '';
+                $source = trim((string) ($row[$columnMap['source_url'] ?? -1] ?? ''));
+                $subject = trim((string) ($row[$columnMap['draft_subject'] ?? -1] ?? ''));
+                $body = trim((string) ($row[$columnMap['draft_body'] ?? -1] ?? ''));
 
-                if ($companyName === '' || $email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+                if ($companyName === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false
+                    || ($subject === '') !== ($body === '')
+                    || mb_strlen($subject) > 255 || mb_strlen($body) > 12000
+                    || ($source !== '' && (mb_strlen($source) > 2048 || ! preg_match('~^https?://~i', $source)
+                        || filter_var($source, FILTER_VALIDATE_URL) === false))) {
                     $invalid++;
 
                     continue;
@@ -89,8 +96,11 @@ final class B2bLeadCsvImporter
                     'company_name' => mb_substr($companyName, 0, 255),
                     'email' => mb_substr($email, 0, 255),
                     'category' => $category !== '' ? mb_substr($category, 0, 255) : null,
+                    'source_url' => $source !== '' ? $source : null,
+                    'draft_subject' => $subject !== '' ? $subject : null,
+                    'draft_body' => $body !== '' ? $body : null,
                     'step' => 0,
-                    'status' => B2bLead::STATUS_ACTIVE,
+                    'status' => B2bLead::STATUS_DRAFT,
                 ]);
 
                 $existingEmails[$email] = true;
@@ -109,7 +119,7 @@ final class B2bLeadCsvImporter
 
     /**
      * @param  array<int, string|null>  $headerRow
-     * @return array{company_name: int, email: int, category: ?int}|null
+     * @return array<string, int|null>|null
      */
     private function resolveHeaderMap(array $headerRow): ?array
     {
@@ -130,6 +140,9 @@ final class B2bLeadCsvImporter
             'company_name' => $companyIndex,
             'email' => $emailIndex,
             'category' => $categoryIndex,
+            'source_url' => $this->findColumn($normalized, ['source_url']),
+            'draft_subject' => $this->findColumn($normalized, ['draft_subject']),
+            'draft_body' => $this->findColumn($normalized, ['draft_body']),
         ];
     }
 
