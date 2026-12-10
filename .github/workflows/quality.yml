@@ -180,9 +180,13 @@ jobs:
 
       - name: Google SEO smoke test with unavailable CMS
         run: |
-          npm run start -- -p 3000 > /tmp/safetech-next.log 2>&1 &
+          setsid ./node_modules/.bin/next start -H 127.0.0.1 -p 3000 > /tmp/safetech-next.log 2>&1 &
           server_pid=$!
-          trap 'kill "${server_pid}" 2>/dev/null || true' EXIT
+          cleanup() {
+            kill -TERM -- -"${server_pid}" 2>/dev/null || true
+            wait "${server_pid}" 2>/dev/null || true
+          }
+          trap cleanup EXIT
 
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:3000/ >/dev/null; then

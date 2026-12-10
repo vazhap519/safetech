@@ -49,13 +49,17 @@ jobs:
 
       - name: Runtime smoke test with production CMS
         run: |
-          npm run start -- -p 3000 > /tmp/safetech-next-production.log 2>&1 &
+          setsid ./node_modules/.bin/next start -H 127.0.0.1 -p 3001 > /tmp/safetech-next-production.log 2>&1 &
           server_pid=$!
-          trap 'kill "${server_pid}" 2>/dev/null || true' EXIT
+          cleanup() {
+            kill -TERM -- -"${server_pid}" 2>/dev/null || true
+            wait "${server_pid}" 2>/dev/null || true
+          }
+          trap cleanup EXIT
 
           status="000"
           for attempt in $(seq 1 30); do
-            status="$(curl --silent --output /tmp/safetech-home-production.html --write-out '%{http_code}' --max-time 10 http://127.0.0.1:3000/ || true)"
+            status="$(curl --silent --output /tmp/safetech-home-production.html --write-out '%{http_code}' --max-time 10 http://127.0.0.1:3001/ || true)"
             if [ "${status}" = "200" ]; then
               break
             fi
@@ -76,15 +80,18 @@ jobs:
             exit 1
           fi
 
-          kill "${server_pid}" 2>/dev/null || true
-          wait "${server_pid}" 2>/dev/null || true
+          cleanup
           trap - EXIT
 
       - name: Google SEO smoke test with unavailable CMS
         run: |
-          BACKEND_API_URL=http://127.0.0.1:9/api npm run start -- -p 3000 > /tmp/safetech-next.log 2>&1 &
+          BACKEND_API_URL=http://127.0.0.1:9/api setsid ./node_modules/.bin/next start -H 127.0.0.1 -p 3000 > /tmp/safetech-next.log 2>&1 &
           server_pid=$!
-          trap 'kill "${server_pid}" 2>/dev/null || true' EXIT
+          cleanup() {
+            kill -TERM -- -"${server_pid}" 2>/dev/null || true
+            wait "${server_pid}" 2>/dev/null || true
+          }
+          trap cleanup EXIT
 
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:3000/ >/dev/null; then
@@ -102,4 +109,4 @@ jobs:
             exit 1
           fi
 
-          SEO_BASE_URL=http://127.0.0.1:3000 npm run seo:smoke
+          SEO_BASE_URL=http://127.0.0.1:3000 SEO_EXPECT_CATEGORY_SITEMAPS_UNAVAILABLE=true npm run seo:smoke
