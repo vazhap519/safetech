@@ -125,7 +125,43 @@ export function withSiteTitle(title: string, siteName = SITE_NAME): string {
         return cleanSiteName;
     }
 
+    const escapedSiteName = cleanSiteName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const containsFullSiteName = new RegExp(
+        `(?:^|[\\s|—–:,\\-])${escapedSiteName}(?:$|[\\s|—–:,\\-])`,
+        "i",
+    ).test(baseTitle);
+
+    if (containsFullSiteName) {
+        return baseTitle;
+    }
+
     return `${baseTitle} | ${cleanSiteName}`;
+}
+
+export function clampMetaDescription(
+    value: string | null | undefined,
+    maxLength = 160,
+): string {
+    const cleaned = cleanText(value);
+    if (cleaned.length <= maxLength) {
+        return cleaned;
+    }
+
+    const slice = cleaned.slice(0, maxLength - 1);
+    const lastSentence = Math.max(
+        slice.lastIndexOf(". "),
+        slice.lastIndexOf("! "),
+        slice.lastIndexOf("? "),
+    );
+
+    if (lastSentence >= 90) {
+        return slice.slice(0, lastSentence + 1).trim();
+    }
+
+    const lastSpace = slice.lastIndexOf(" ");
+    const trimmed = lastSpace >= 80 ? slice.slice(0, lastSpace) : slice;
+
+    return `${trimmed.replace(/[,;:\-—–]+$/, "").trim()}…`;
 }
 
 export function createMetadata({

@@ -6,14 +6,14 @@ import { absoluteSiteUrl } from "@/lib/seo";
 const title = "SafeTech-ის ტექნიკური გზამკვლევები";
 const description = "პრაქტიკული რჩევები კამერების მონტაჟის ხარჯზე, IP და ანალოგურ კამერებზე და ოფისის Wi-Fi ქსელის დაგეგმვაზე.";
 
-export function generateMetadata() {
+export async function generateMetadata() {
     return blogMetadata(title, description, "/blog");
 }
 
 export default function BlogPage() {
     const schema = { "@context": "https://schema.org", "@type": "CollectionPage", name: title, description, url: absoluteSiteUrl("/blog"), inLanguage: "ka-GE" };
     return (
-        <section className="mx-auto max-w-container-max space-y-8 px-5 py-12 md:px-8">
+        <section className="mx-auto max-w-container-max space-y-8 px-5 pb-12 pt-28 md:px-8 md:pt-32">
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, "\\u003c") }} />
             <h1 className="text-3xl font-bold md:text-5xl">{title}</h1>
             <p className="max-w-3xl text-on-surface-variant">{description}</p>

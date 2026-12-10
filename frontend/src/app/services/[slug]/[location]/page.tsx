@@ -8,7 +8,7 @@ import {
     getLocalServiceLanding,
     getLocalServiceLandings,
 } from "@/lib/local-service-landings";
-import { createMetadata, withSiteTitle } from "@/lib/seo";
+import { clampMetaDescription, createMetadata, withSiteTitle } from "@/lib/seo";
 import { getSiteSettings } from "@/lib/site-settings";
 
 type LocalServicePageProps = {
@@ -38,8 +38,9 @@ export async function generateMetadata({
 
     return createMetadata({
         title: landing.seo?.title || landing.title,
-        description:
+        description: clampMetaDescription(
             landing.seo?.description || landing.excerpt || landing.content,
+        ),
         path: `/services/${landing.service.slug}/${landing.locationSlug}`,
         locale,
         keywords: landing.seo?.keywords?.length
