@@ -69,6 +69,7 @@ class QuoteCatalogItemResource extends Resource
                     'lock' => 'საკეტი',
                     'accessory' => 'აქსესუარი',
                     'server' => 'სერვერი',
+                    'kit' => 'მზა კომპლექტი',
                     'labor' => 'სამუშაო',
                     'other' => 'სხვა',
                 ])->default('other')->required(),

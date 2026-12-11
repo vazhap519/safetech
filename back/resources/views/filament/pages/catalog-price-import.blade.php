@@ -9,6 +9,7 @@
                 @error('upload') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
                 <div class="flex flex-wrap gap-3">
                     <x-filament::button wire:click="previewImport" wire:loading.attr="disabled" icon="heroicon-o-magnifying-glass">Preview და შემოწმება</x-filament::button>
+                    <x-filament::button wire:click="exportCatalogXlsx" color="info" icon="heroicon-o-table-cells">მიმდინარე კატალოგის ექსპორტი (.xlsx)</x-filament::button>
                     <x-filament::button wire:click="downloadTemplate" color="gray" icon="heroicon-o-arrow-down-tray">CSV შაბლონი</x-filament::button>
                     @if ($previewRows && $invalidRows === 0)
                         <x-filament::button wire:click="import" color="success" wire:loading.attr="disabled" icon="heroicon-o-check">{{ $validRows }} სტრიქონის იმპორტი</x-filament::button>

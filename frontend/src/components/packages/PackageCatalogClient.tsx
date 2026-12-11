@@ -113,6 +113,17 @@ const copy = {
     },
 } as const;
 
+function formatPackageAmount(amount: number): string {
+    const rounded = Math.round(amount * 100) / 100;
+    const isWhole = Math.abs(rounded - Math.trunc(rounded)) < 0.001;
+    const [integerPart, decimalPart] = (
+        isWhole ? String(Math.trunc(rounded)) : rounded.toFixed(2)
+    ).split(".");
+    const grouped = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+    return decimalPart ? `${grouped}.${decimalPart}` : grouped;
+}
+
 export function inferPackageTier(pkg: ServicePackage): PackageTier {
     const slug = pkg.slug.toLowerCase();
     const title = pkg.title.toLowerCase();
@@ -237,7 +248,6 @@ export default function PackageCatalogClient({
     );
 
     const isFiltered = selectedService !== "all" || selectedTier !== "all";
-    const numberLocale = locale === "ka" ? "ka-GE" : locale;
 
     return (
         <section className="mt-10 sm:mt-12" aria-label={text.serviceFilterLabel}>
@@ -372,7 +382,7 @@ export default function PackageCatalogClient({
                             item.price.status === "quote" ||
                             item.price.amount === null
                                 ? text.quote
-                                : `${item.price.status === "from" ? `${text.from} ` : ""}${new Intl.NumberFormat(numberLocale).format(item.price.amount)} ${item.price.currency}`;
+                                : `${item.price.status === "from" ? `${text.from} ` : ""}${formatPackageAmount(item.price.amount)} ${item.price.currency}`;
 
                         return (
                             <article

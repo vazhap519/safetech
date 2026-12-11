@@ -4,13 +4,17 @@ namespace App\Filament\Pages;
 
 use App\Filament\Support\NavigationGroup;
 use App\Models\CatalogPriceImport;
+use App\Models\QuoteCatalogItem;
 use App\Support\Catalog\CatalogPriceImporter;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Http\Response;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
+use OpenSpout\Common\Entity\Row;
+use OpenSpout\Writer\XLSX\Writer as XlsxWriter;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class CatalogPriceImportPage extends Page
 {
@@ -108,5 +112,75 @@ class CatalogPriceImportPage extends Page
             'Content-Type' => 'text/csv; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="quote-catalog-import-template.csv"',
         ]);
+    }
+
+    public function exportCatalogXlsx(): BinaryFileResponse|Response
+    {
+        $headers = [
+            'component_key', 'service_slug', 'supplier', 'brand', 'model', 'sku',
+            'purchase_price', 'currency', 'exchange_rate', 'markup_percentage',
+            'sale_price', 'stock_quantity', 'offer_only', 'select_best',
+            'minimum_order_quantity', 'lead_time_days', 'valid_until',
+        ];
+
+        $items = QuoteCatalogItem::query()
+            ->with(['service', 'supplierRelation'])
+            ->where('is_active', true)
+            ->orderBy('service_id')
+            ->orderBy('component_key')
+            ->get();
+
+        $rows = $items->map(fn (QuoteCatalogItem $item): array => [
+            $item->component_key,
+            $item->service?->slug ?? '',
+            $item->supplierRelation?->name ?? $item->supplier ?? '',
+            $item->brand ?? '',
+            $item->model ?? '',
+            $item->sku ?? '',
+            $item->purchase_price !== null ? (string) $item->purchase_price : '',
+            $item->currency ?: 'GEL',
+            (string) ($item->exchange_rate ?: '1'),
+            (string) ($item->markup_percentage ?? '0'),
+            $item->sale_price !== null ? (string) $item->sale_price : '',
+            $item->stock_quantity !== null ? (string) $item->stock_quantity : '',
+            '0',
+            '0',
+            '1',
+            '',
+            '',
+        ])->all();
+
+        if (! class_exists(XlsxWriter::class) || ! class_exists(\ZipArchive::class)) {
+            $stream = fopen('php://temp', 'r+b');
+            fwrite($stream, "\xEF\xBB\xBF");
+            fputcsv($stream, $headers);
+            foreach ($rows as $row) {
+                fputcsv($stream, $row);
+            }
+            rewind($stream);
+            $csv = (string) stream_get_contents($stream);
+            fclose($stream);
+
+            return response($csv, 200, [
+                'Content-Type' => 'text/csv; charset=UTF-8',
+                'Content-Disposition' => 'attachment; filename="safetech-catalog-prices.csv"',
+            ]);
+        }
+
+        $tempPath = tempnam(sys_get_temp_dir(), 'safetech-catalog-export-');
+        $xlsxPath = $tempPath.'.xlsx';
+        @unlink($tempPath);
+
+        $writer = new XlsxWriter;
+        $writer->openToFile($xlsxPath);
+        $writer->addRow(Row::fromValues($headers));
+        foreach ($rows as $row) {
+            $writer->addRow(Row::fromValues($row));
+        }
+        $writer->close();
+
+        return response()->download($xlsxPath, 'safetech-catalog-prices.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend(true);
     }
 }

@@ -37,5 +37,9 @@ final class QuoteCatalogSeeder extends Seeder
         // syncCatalog() only creates component rows declared by that service's
         // configurator; it intentionally does not invent products or prices.
         Service::query()->published()->count();
+
+        // Populate verified real NeoTech (shop.neotech.ge) prices and models for
+        // unpriced hardware items & factory ready kits without overwriting admin edits.
+        $this->call(NeotechCatalogPriceSeeder::class);
     }
 }

@@ -7,6 +7,7 @@ use App\Models\Service;
 use App\Models\ServicePackage;
 use Database\Seeders\CameraPackageSeeder;
 use Database\Seeders\IntercomConfiguratorSeeder;
+use Database\Seeders\NeotechKitPackageSeeder;
 use Database\Seeders\QuoteCatalogSeeder;
 use Database\Seeders\ServiceCatalogSeeder;
 use Database\Seeders\ServicePackageSeeder;
@@ -32,10 +33,12 @@ class ServicePackageSeederTest extends TestCase
     {
         $this->seedCatalogAndPackages();
 
+        $neotechDefs = app(NeotechKitPackageSeeder::class)->definitions();
         $cameraDefs = app(CameraPackageSeeder::class)->definitions();
         $tierDefs = app(ServiceTierPackageSeeder::class)->definitions();
-        $allDefs = array_merge($cameraDefs, $tierDefs);
+        $allDefs = array_merge($neotechDefs, $cameraDefs, $tierDefs);
 
+        $this->assertCount(8, $neotechDefs);
         $this->assertCount(11, $cameraDefs);
         $this->assertCount(18, $tierDefs);
         $this->assertSame(count($allDefs), ServicePackage::query()->count());
