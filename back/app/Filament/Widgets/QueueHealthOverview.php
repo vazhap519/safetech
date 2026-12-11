@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Resources\FailedJobResource;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Facades\DB;
@@ -51,9 +52,10 @@ final class QueueHealthOverview extends BaseWidget
                     ->color($delayed ? 'warning' : 'success'),
                 Stat::make('Failed Jobs', $failed)
                     ->description($failed > 0
-                        ? 'არის ჩავარდნილი job — საჭიროა მიზეზის შემოწმება.'
+                        ? 'არის ჩავარდნილი job — დააწკაპუნეთ სანახავად და სამართავად.'
                         : 'ჩავარდნილი job არ არის.')
-                    ->color($failed > 0 ? 'danger' : 'success'),
+                    ->color($failed > 0 ? 'danger' : 'success')
+                    ->url(FailedJobResource::getUrl()),
                 Stat::make('ყველაზე ძველი Pending', $this->formatAge($oldestSeconds))
                     ->description($oldestSeconds === null
                         ? 'მომლოდინე job არ არის.'
