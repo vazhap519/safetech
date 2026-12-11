@@ -19,7 +19,7 @@ async function getGuide(params: Props["params"]) {
 
 export async function generateMetadata({ params }: Props) {
     const guide = await getGuide(params);
-    return blogMetadata(guide.title, guide.description, `/blog/${guide.slug}`);
+    return blogMetadata(guide.title, guide.description, `/blog/${guide.slug}`, "article");
 }
 
 export default async function GuidePage({ params }: Props) {
@@ -30,7 +30,7 @@ export default async function GuidePage({ params }: Props) {
         inLanguage: "ka-GE", author: { "@type": "Organization", name: SITE_NAME },
     };
     return (
-        <article className="mx-auto max-w-3xl space-y-8 px-5 py-12">
+        <article className="mx-auto max-w-3xl space-y-8 px-5 pb-12 pt-28 md:pt-32">
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, "\\u003c") }} />
             <Link className="text-primary underline" href="/blog">ყველა გზამკვლევი</Link>
             <h1 className="text-3xl font-bold md:text-5xl">{guide.title}</h1>
