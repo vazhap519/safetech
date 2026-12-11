@@ -491,6 +491,7 @@ final class ServiceQuoteCalculator
                 QuoteCatalogItem::query()
                     ->where('service_id', $service->getKey())
                     ->whereNotIn('component_key', $activeKeys)
+                    ->where('category', '!=', 'kit')
                     ->where('is_active', true)
                     ->update(['is_active' => false]);
             }

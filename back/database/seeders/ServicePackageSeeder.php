@@ -15,6 +15,7 @@ final class ServicePackageSeeder extends Seeder
     public function run(): void
     {
         $this->call([
+            NeotechKitPackageSeeder::class,
             CameraPackageSeeder::class,
             ServiceTierPackageSeeder::class,
         ]);
