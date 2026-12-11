@@ -19,11 +19,11 @@ class LocalServiceLandingResource extends JsonResource
         $excerpt = $this->translated('excerpt', $this->excerpt, $locale);
         $content = $this->translated('content', $this->content, $locale);
         $seoTitle = $this->translated('seoTitle', $this->seo_title ?: $title, $locale);
-        $seoDescription = $this->translated(
+        $seoDescription = $this->clampMetaDescription($this->translated(
             'seoDescription',
             $this->seo_description ?: ($excerpt ?: $content),
             $locale,
-        );
+        ));
         $ogTitle = $this->translated('ogTitle', $seoTitle ?: $title, $locale);
         $ogDescription = $this->translated('ogDescription', $seoDescription ?: ($excerpt ?: $content), $locale);
         $localizedKeywords = data_get($this->translations, "keywords.{$locale}");
@@ -141,5 +141,40 @@ class LocalServiceLandingResource extends JsonResource
             })
             ->values()
             ->all();
+    }
+
+    private function clampMetaDescription(?string $value, int $maxLength = 160): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $cleaned = trim((string) preg_replace('/\s+/u', ' ', strip_tags($value)));
+        if ($cleaned === '' || mb_strlen($cleaned, 'UTF-8') <= $maxLength) {
+            return $cleaned;
+        }
+
+        $slice = mb_substr($cleaned, 0, $maxLength - 1, 'UTF-8');
+        $sentenceOffsets = array_filter(
+            [
+                mb_strrpos($slice, '. ', 0, 'UTF-8'),
+                mb_strrpos($slice, '! ', 0, 'UTF-8'),
+                mb_strrpos($slice, '? ', 0, 'UTF-8'),
+            ],
+            static fn (int|false $offset): bool => $offset !== false,
+        );
+        $lastSentence = $sentenceOffsets !== [] ? max($sentenceOffsets) : -1;
+
+        if ($lastSentence >= 90) {
+            return trim(mb_substr($slice, 0, $lastSentence + 1, 'UTF-8'));
+        }
+
+        $lastSpace = mb_strrpos($slice, ' ', 0, 'UTF-8');
+        $trimmed = ($lastSpace !== false && $lastSpace >= 80)
+            ? mb_substr($slice, 0, $lastSpace, 'UTF-8')
+            : $slice;
+        $trimmed = trim((string) preg_replace('/[,;:\-—–]+$/u', '', $trimmed));
+
+        return $trimmed.'…';
     }
 }

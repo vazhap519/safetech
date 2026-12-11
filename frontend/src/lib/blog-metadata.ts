@@ -1,7 +1,19 @@
-import { absoluteSiteUrl, createMetadata } from "@/lib/seo";
+import { createBrandedPageMetadata } from "@/lib/cms-metadata";
+import { absoluteSiteUrl } from "@/lib/seo";
 
-export function blogMetadata(title: string, description: string, path: string) {
-    const metadata = createMetadata({ title, description, path });
+export async function blogMetadata(
+    title: string,
+    description: string,
+    path: string,
+    type: "website" | "article" = "website",
+) {
+    const metadata = await createBrandedPageMetadata({
+        title,
+        description,
+        path,
+        locale: "ka",
+        type,
+    });
     const url = absoluteSiteUrl(path);
     return {
         ...metadata,
