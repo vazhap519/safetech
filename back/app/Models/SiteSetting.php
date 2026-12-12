@@ -34,7 +34,7 @@ class SiteSetting extends Model implements HasMedia
                 );
             }
 
-            if ($setting->key === 'ai') {
+            if (in_array($setting->key, ['ai', 'b2b_outreach'], true)) {
                 $setting->is_public = false;
             }
         });

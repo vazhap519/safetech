@@ -2,6 +2,7 @@ import type { TeamMember } from "@/lib/team";
 import SocialIcon, {
     type SocialNetwork,
 } from "@/components/ui/SocialIcon";
+import { normalizeWhatsAppPhone } from "@/lib/whatsapp";
 
 const labels: Record<SocialNetwork, string> = {
     linkedin: "LinkedIn",
@@ -30,14 +31,14 @@ function normalizeHref(network: SocialNetwork, href: string) {
     }
     if (network === "whatsapp") {
         if (value.startsWith("http")) return value;
-        const digits = value.replace(/[^\d]/g, "");
+        const digits = normalizeWhatsAppPhone(value);
         return digits ? `https://wa.me/${digits}` : "";
     }
     if (network === "viber") {
         if (value.startsWith("http") || value.startsWith("viber:")) {
             return value;
         }
-        const digits = value.replace(/[^\d]/g, "");
+        const digits = normalizeWhatsAppPhone(value);
         return digits ? `viber://chat?number=%2B${digits}` : "";
     }
 
