@@ -218,6 +218,7 @@ export function useLeadForm(source: string) {
             setMessage(result?.message || t("forms.success.submit", null));
 
             trackEvent("generate_lead", {
+                form_id: formId,
                 form_source: source,
                 service_slug: serviceSlug || undefined,
             });
