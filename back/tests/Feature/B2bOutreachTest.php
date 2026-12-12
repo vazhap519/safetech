@@ -2,12 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\B2bOutreachSettingsPage;
 use App\Filament\Resources\B2bLeadResource;
 use App\Filament\Resources\B2bLeadResource\Pages\ListB2bLeads;
 use App\Mail\B2bOutreachMail;
 use App\Models\B2bLead;
+use App\Models\SiteSetting;
 use App\Models\User;
 use App\Support\Outreach\B2bLeadCsvImporter;
+use App\Support\Outreach\B2bOutreachDiagnostics;
+use App\Support\Outreach\B2bOutreachTemplateStore;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -292,5 +296,228 @@ class B2bOutreachTest extends TestCase
 
         $this->assertSame('30 10 * * 2,3,4', $event->expression);
         $this->assertSame('Asia/Tbilisi', $event->timezone);
+    }
+
+    public function test_b2b_outreach_template_store_keeps_settings_private_and_excluded_from_public_api(): void
+    {
+        SiteSetting::query()->create([
+            'key' => B2bOutreachTemplateStore::SETTING_KEY,
+            'value' => [
+                'steps' => [
+                    'step_0' => [
+                        'subject' => 'საიდუმლო შეთავაზება — {{company_name}}',
+                        'body' => 'კონფიდენციალური B2B წერილი {{company_name}} ({{category}})',
+                    ],
+                ],
+            ],
+            'is_public' => true,
+        ]);
+
+        $setting = SiteSetting::query()->where('key', B2bOutreachTemplateStore::SETTING_KEY)->firstOrFail();
+        $this->assertFalse($setting->is_public);
+
+        $contentResponse = $this->getJson('/api/content');
+        $contentResponse->assertOk();
+        $this->assertArrayNotHasKey(B2bOutreachTemplateStore::SETTING_KEY, (array) $contentResponse->json('settings'));
+        $this->assertStringNotContainsString('კონფიდენციალური B2B წერილი', $contentResponse->getContent());
+
+        $settingsResponse = $this->getJson('/api/settings');
+        $settingsResponse->assertOk();
+        $this->assertStringNotContainsString('კონფიდენციალური B2B წერილი', $settingsResponse->getContent());
+    }
+
+    public function test_b2b_outreach_mail_uses_custom_template_with_interpolation_reset_and_per_lead_draft_precedence(): void
+    {
+        $store = app(B2bOutreachTemplateStore::class);
+        $defaults = B2bOutreachTemplateStore::defaults();
+
+        $defaults[0] = [
+            'subject' => 'შეთავაზება & "ტესტი" — {{company_name}}',
+            'body' => "გამარჯობა {{company_name}},\nსფერო: {{category}}\nტექსტი 'ბრჭყალებით' & სიმბოლოებით.",
+        ];
+        $store->saveAll($defaults);
+
+        $lead = B2bLead::query()->create([
+            'company_name' => 'შპს ალფა',
+            'email' => 'alpha@example.ge',
+            'category' => 'ლოგისტიკა',
+            'step' => 0,
+            'status' => B2bLead::STATUS_ACTIVE,
+        ]);
+
+        $customMail = new B2bOutreachMail($lead, 0);
+        $this->assertSame('შეთავაზება & "ტესტი" — შპს ალფა', $customMail->envelope()->subject);
+        $this->assertSame('emails.outreach.custom', $customMail->content()->text);
+        $renderedCustom = $customMail->render();
+        $this->assertStringContainsString('გამარჯობა შპს ალფა,', $renderedCustom);
+        $this->assertStringContainsString('სფერო: ლოგისტიკა', $renderedCustom);
+        $this->assertStringContainsString("ტექსტი 'ბრჭყალებით' & სიმბოლოებით.", $renderedCustom);
+
+        $stepOneMail = new B2bOutreachMail($lead, 1);
+        $this->assertSame('emails.outreach.step-1', $stepOneMail->content()->text);
+
+        $lead->forceFill([
+            'draft_subject' => 'ინდივიდუალური Draft სათაური',
+            'draft_body' => 'ინდივიდუალური Draft ტექსტი უფრო პრიორიტეტულია.',
+        ])->save();
+
+        $draftMail = new B2bOutreachMail($lead->refresh(), 0);
+        $this->assertSame('ინდივიდუალური Draft სათაური', $draftMail->envelope()->subject);
+        $this->assertSame('emails.outreach.draft', $draftMail->content()->text);
+
+        $store->resetAll();
+        $this->assertNull($store->customForStep(0));
+
+        $lead->forceFill(['draft_subject' => null, 'draft_body' => null])->save();
+        $restoredMail = new B2bOutreachMail($lead->refresh(), 0);
+        $this->assertSame('emails.outreach.step-0', $restoredMail->content()->text);
+    }
+
+    public function test_b2b_outreach_diagnostics_inspects_smtp_and_dns_records_safely(): void
+    {
+        $skippedReport = app(B2bOutreachDiagnostics::class)->inspect();
+        $this->assertTrue($skippedReport['dns']['skipped']);
+
+        $cloudflareOnly = new B2bOutreachDiagnostics(function (string $host, int $type): array {
+            if ($type === DNS_MX) {
+                return [
+                    ['pri' => 32, 'target' => 'route1.mx.cloudflare.net.'],
+                    ['pri' => 18, 'target' => 'route3.mx.cloudflare.net.'],
+                ];
+            }
+
+            if ($host === 'safetech.ge' && $type === DNS_TXT) {
+                return [
+                    ['txt' => 'v=spf1 include:_spf.mx.cloudflare.net ~all'],
+                ];
+            }
+
+            return [];
+        });
+
+        config([
+            'outreach.enabled' => true,
+            'outreach.mailer' => null,
+            'mail.default' => 'failover',
+            'mail.mailers.smtp.host' => 'smtp.zoho.com',
+            'mail.mailers.smtp.port' => 587,
+            'mail.mailers.smtp.username' => 'info@safetech.ge',
+            'mail.mailers.smtp.password' => 'secret-pass',
+        ]);
+
+        $cfReport = $cloudflareOnly->inspect();
+        $this->assertFalse($cfReport['dns']['skipped']);
+        $this->assertTrue($cfReport['dns']['cloudflare_receive_only_mx']);
+        $this->assertTrue($cfReport['dns']['spf_present']);
+        $this->assertFalse($cfReport['dns']['spf_has_sender']);
+        $this->assertFalse($cfReport['dns']['dmarc_ok']);
+        $this->assertSame('warning', $cfReport['smtp']['status']);
+        $this->assertTrue($cfReport['smtp']['is_failover']);
+
+        $healthyDiagnostics = new B2bOutreachDiagnostics(function (string $host, int $type): array {
+            if ($type === DNS_MX) {
+                return [['pri' => 10, 'target' => 'mx.zoho.com.']];
+            }
+            if ($host === 'safetech.ge' && $type === DNS_TXT) {
+                return [['txt' => 'v=spf1 include:_spf.mx.cloudflare.net include:zoho.com ~all']];
+            }
+            if ($host === '_dmarc.safetech.ge' && $type === DNS_TXT) {
+                return [['txt' => 'v=DMARC1; p=quarantine; rua=mailto:info@safetech.ge']];
+            }
+
+            return [];
+        });
+
+        config([
+            'outreach.mailer' => 'smtp',
+        ]);
+
+        $healthyReport = $healthyDiagnostics->inspect();
+        $this->assertSame('ok', $healthyReport['smtp']['status']);
+        $this->assertFalse($healthyReport['dns']['cloudflare_receive_only_mx']);
+        $this->assertTrue($healthyReport['dns']['spf_has_sender']);
+        $this->assertTrue($healthyReport['dns']['dmarc_ok']);
+    }
+
+    public function test_b2b_outreach_settings_page_auth_save_reset_preview_and_send_test_email(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true, 'email' => 'admin@safetech.ge']);
+        config()->set('cms.admin.email', $admin->email);
+
+        $nonAdmin = User::factory()->create(['is_admin' => false, 'email' => 'viewer@safetech.ge']);
+        $this->actingAs($nonAdmin)
+            ->get(B2bOutreachSettingsPage::getUrl())
+            ->assertForbidden();
+
+        $this->actingAs($admin)
+            ->get(B2bOutreachSettingsPage::getUrl())
+            ->assertOk();
+
+        Mail::fake();
+        config(['outreach.mailer' => 'array']);
+
+        Livewire::test(B2bOutreachSettingsPage::class)
+            ->assertSee('უსაფრთხოების და IT ინფრასტრუქტურა')
+            ->assertSee('DMARC')
+            ->set('templates.0.subject', 'მორგებული სათაური — {{company_name}}')
+            ->set('templates.0.body', "გამარჯობა {{company_name}},\nსფერო: {{category}}")
+            ->set('previewCompany', 'შპს ბეტა')
+            ->set('previewCategory', 'მაღაზია')
+            ->assertSee('მორგებული სათაური — შპს ბეტა')
+            ->assertSee('სფერო: მაღაზია')
+            ->call('saveTemplates')
+            ->assertHasNoErrors()
+            ->set('testRecipient', 'qa-test@safetech.ge')
+            ->call('sendTestEmail')
+            ->assertHasNoErrors();
+
+        $this->assertNotNull(app(B2bOutreachTemplateStore::class)->customForStep(0));
+
+        Mail::assertSent(B2bOutreachMail::class, function (B2bOutreachMail $mail): bool {
+            return $mail->hasTo('qa-test@safetech.ge')
+                && $mail->envelope()->subject === 'მორგებული სათაური — შპს ბეტა';
+        });
+
+        Livewire::test(B2bOutreachSettingsPage::class)
+            ->call('resetTemplates');
+
+        $this->assertNull(app(B2bOutreachTemplateStore::class)->customForStep(0));
+    }
+
+    public function test_b2b_lead_resource_one_click_activate_and_bulk_activate_draft_leads(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true, 'email' => 'admin@safetech.ge']);
+        config()->set('cms.admin.email', $admin->email);
+        $this->actingAs($admin);
+
+        $draftOne = B2bLead::query()->create([
+            'company_name' => 'მონახაზი 1',
+            'email' => 'draft1@example.ge',
+            'step' => 0,
+            'status' => B2bLead::STATUS_DRAFT,
+        ]);
+
+        $draftTwo = B2bLead::query()->create([
+            'company_name' => 'მონახაზი 2',
+            'email' => 'draft2@example.ge',
+            'step' => 0,
+            'status' => B2bLead::STATUS_DRAFT,
+        ]);
+
+        $replied = B2bLead::query()->create([
+            'company_name' => 'უკვე უპასუხა',
+            'email' => 'replied@example.ge',
+            'step' => 1,
+            'status' => B2bLead::STATUS_REPLIED,
+        ]);
+
+        Livewire::test(ListB2bLeads::class)
+            ->assertSee(B2bOutreachSettingsPage::getUrl())
+            ->callTableAction('activate', $draftOne)
+            ->callTableBulkAction('activateSelected', [$draftTwo, $replied]);
+
+        $this->assertSame(B2bLead::STATUS_ACTIVE, $draftOne->refresh()->status);
+        $this->assertSame(B2bLead::STATUS_ACTIVE, $draftTwo->refresh()->status);
+        $this->assertSame(B2bLead::STATUS_REPLIED, $replied->refresh()->status);
     }
 }

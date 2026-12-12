@@ -73,7 +73,7 @@ test("packages catalog shows component price breakdown, priced filter, and Whats
     const whatsappOrderLink = cards.first().locator('a[href^="https://wa.me/"]');
     if ((await whatsappOrderLink.count()) > 0) {
         const href = await whatsappOrderLink.getAttribute("href");
-        expect(href).toMatch(/^https:\/\/wa\.me\/\d+\?text=/);
+        expect(href).toMatch(/^https:\/\/wa\.me\/(?!5\d{8}\?)\d{10,15}\?text=/);
     }
 
     expect(pageErrors).toEqual([]);

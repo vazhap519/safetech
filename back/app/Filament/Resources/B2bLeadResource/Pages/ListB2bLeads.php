@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\B2bLeadResource\Pages;
 
+use App\Filament\Pages\B2bOutreachSettingsPage;
 use App\Filament\Resources\B2bLeadResource;
 use App\Support\Outreach\B2bLeadCsvImporter;
 use Filament\Actions\Action;
@@ -81,6 +82,11 @@ class ListB2bLeads extends ListRecords
                         Storage::disk('local')->delete($relativePath);
                     }
                 }),
+            Action::make('outreachSettings')
+                ->label('შაბლონები, SMTP და DNS')
+                ->icon('heroicon-o-envelope-open')
+                ->color('gray')
+                ->url(fn (): string => B2bOutreachSettingsPage::getUrl()),
             CreateAction::make()->label('ლიდის დამატება'),
         ];
     }

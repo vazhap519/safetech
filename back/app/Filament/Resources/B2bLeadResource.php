@@ -174,6 +174,20 @@ class B2bLeadResource extends Resource
             ])
             ->defaultSort('created_at', 'desc')
             ->recordActions([
+                Action::make('activate')
+                    ->label('გააქტიურება')
+                    ->icon('heroicon-o-play')
+                    ->color('primary')
+                    ->visible(fn (B2bLead $record): bool => $record->status === B2bLead::STATUS_DRAFT)
+                    ->action(function (B2bLead $record): void {
+                        $record->forceFill(['status' => B2bLead::STATUS_ACTIVE])->save();
+
+                        Notification::make()
+                            ->title("{$record->company_name} — გააქტიურებულია")
+                            ->body('კონტაქტი ჩაერთო ავტომატური დაგზავნის განრიგში.')
+                            ->success()
+                            ->send();
+                    }),
                 Action::make('markReplied')
                     ->label('უპასუხა')
                     ->icon('heroicon-o-check-circle')
@@ -195,6 +209,24 @@ class B2bLeadResource extends Resource
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
+                    BulkAction::make('activateSelected')
+                        ->label('არჩეულების გააქტიურება (Active)')
+                        ->icon('heroicon-o-play')
+                        ->color('primary')
+                        ->action(function (Collection $records): void {
+                            $count = 0;
+                            $records->each(function (B2bLead $lead) use (&$count): void {
+                                if ($lead->status === B2bLead::STATUS_DRAFT) {
+                                    $lead->forceFill(['status' => B2bLead::STATUS_ACTIVE])->save();
+                                    $count++;
+                                }
+                            });
+
+                            Notification::make()
+                                ->title("გააქტიურდა {$count} მონახაზი კონტაქტი")
+                                ->success()
+                                ->send();
+                        }),
                     BulkAction::make('markReplied')
                         ->label('მონიშვნა როგორც უპასუხა (Replied)')
                         ->icon('heroicon-o-check-circle')

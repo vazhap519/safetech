@@ -7,6 +7,7 @@ import {
     maybeBackendAsset,
     resolveBackendAsset,
 } from "@/lib/backend";
+import { normalizeWhatsAppPhone } from "@/lib/whatsapp";
 import { getCurrentLocale } from "@/lib/locale-server";
 import type { Locale } from "@/lib/locales";
 import {
@@ -197,14 +198,14 @@ function normalizeSocialHref(network: SocialNetwork, href: string) {
     }
     if (network === "whatsapp") {
         if (trimmed.startsWith("http")) return trimmed;
-        const digits = trimmed.replace(/[^\d]/g, "");
+        const digits = normalizeWhatsAppPhone(trimmed);
         return digits ? `https://wa.me/${digits}` : "";
     }
     if (network === "viber") {
         if (trimmed.startsWith("http") || trimmed.startsWith("viber:")) {
             return trimmed;
         }
-        const digits = trimmed.replace(/[^\d]/g, "");
+        const digits = normalizeWhatsAppPhone(trimmed);
         return digits ? `viber://chat?number=%2B${digits}` : "";
     }
     if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
