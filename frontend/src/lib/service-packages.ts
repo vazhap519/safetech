@@ -13,6 +13,7 @@ export type ServicePackage = {
         status: "fixed" | "from" | "quote";
         amount: number | null;
         currency: string;
+        complete?: boolean;
     };
     inclusions: Record<
         "installation" | "cabling" | "transport" | "tax",

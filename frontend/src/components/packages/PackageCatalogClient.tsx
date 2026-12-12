@@ -3,8 +3,10 @@
 import { useMemo, useState } from "react";
 
 import ConsultationTrigger from "@/components/consultation/ConsultationTrigger";
+import SocialIcon from "@/components/ui/SocialIcon";
 import type { Locale } from "@/lib/locales";
 import type { ServicePackage } from "@/lib/service-packages";
+import { buildWhatsAppUrl } from "@/lib/whatsapp";
 
 export type PackageTier = "starter" | "standard" | "premium";
 
@@ -35,6 +37,7 @@ const copy = {
     ka: {
         allServices: "ყველა სერვისი",
         allTiers: "ყველა დონე",
+        pricedOnly: "ფასით",
         tiers: {
             starter: "დამწყები",
             standard: "საშუალო",
@@ -47,10 +50,22 @@ const copy = {
         empty: "არჩეული ფილტრით კომპლექტაცია ვერ მოიძებნა.",
         from: "დან",
         quote: "ფასი მოთხოვნით",
+        onRequestShort: "მოთხოვნით",
+        equipmentSubtotalLabel: "აპარატურა (წინასწარი ჯამი)",
+        equipmentPlusLaborNote: "+ მონტაჟი და დამატებითი პოზიციები შეთავაზებით",
+        readyKitBadge: "მზა კომპლექტი · ფასი დადასტურებულია",
+        breakdownSubtotal: "დათვლილი კომპონენტების ჯამი",
         request: "შეთავაზების მოთხოვნა",
+        whatsappOrder: "WhatsApp-ით შეკვეთა",
+        whatsappGreeting: "გამარჯობა, მსურს შემდეგი კომპლექტაციის შეკვეთა/დაზუსტება:",
+        whatsappServiceLabel: "სერვისი",
+        whatsappPriceLabel: "ფასი",
+        whatsappItemsLabel: "შემადგენლობა",
         included: "შედის",
         excluded: "არ შედის",
-        items: "კომპლექტაციაში შედის",
+        items: "კომპლექტაციის შემადგენლობა და ფასები",
+        warrantyLabel: "გარანტია",
+        availabilityLabel: "ხელმისაწვდომობა",
         labels: {
             installation: "მონტაჟი",
             cabling: "კაბელი",
@@ -61,6 +76,7 @@ const copy = {
     en: {
         allServices: "All services",
         allTiers: "All tiers",
+        pricedOnly: "With price",
         tiers: {
             starter: "Starter",
             standard: "Standard",
@@ -74,10 +90,22 @@ const copy = {
         empty: "No packages match the selected filters.",
         from: "From",
         quote: "Price on request",
+        onRequestShort: "on request",
+        equipmentSubtotalLabel: "Equipment subtotal",
+        equipmentPlusLaborNote: "+ installation & remaining items by quote",
+        readyKitBadge: "Ready kit · Verified price",
+        breakdownSubtotal: "Priced components subtotal",
         request: "Request a quote",
+        whatsappOrder: "Order on WhatsApp",
+        whatsappGreeting: "Hello, I would like to order / confirm the following package:",
+        whatsappServiceLabel: "Service",
+        whatsappPriceLabel: "Price",
+        whatsappItemsLabel: "Contents",
         included: "Included",
         excluded: "Not included",
-        items: "Package contents",
+        items: "Package contents & price breakdown",
+        warrantyLabel: "Warranty",
+        availabilityLabel: "Availability",
         labels: {
             installation: "Installation",
             cabling: "Cable",
@@ -88,6 +116,7 @@ const copy = {
     ru: {
         allServices: "Все услуги",
         allTiers: "Все уровни",
+        pricedOnly: "С ценой",
         tiers: {
             starter: "Стартовый",
             standard: "Стандартный",
@@ -100,10 +129,22 @@ const copy = {
         empty: "По выбранным фильтрам комплекты не найдены.",
         from: "От",
         quote: "Цена по запросу",
+        onRequestShort: "по запросу",
+        equipmentSubtotalLabel: "Оборудование (предварительно)",
+        equipmentPlusLaborNote: "+ монтаж и доп. позиции по смете",
+        readyKitBadge: "Готовый комплект · Цена подтверждена",
+        breakdownSubtotal: "Сумма рассчитанных позиций",
         request: "Запросить предложение",
+        whatsappOrder: "Заказать в WhatsApp",
+        whatsappGreeting: "Здравствуйте, хочу заказать / уточнить следующий комплект:",
+        whatsappServiceLabel: "Услуга",
+        whatsappPriceLabel: "Цена",
+        whatsappItemsLabel: "Состав",
         included: "Включено",
         excluded: "Не включено",
-        items: "Состав комплекта",
+        items: "Состав комплекта и детализация цен",
+        warrantyLabel: "Гарантия",
+        availabilityLabel: "Наличие",
         labels: {
             installation: "Монтаж",
             cabling: "Кабель",
@@ -122,6 +163,59 @@ function formatPackageAmount(amount: number): string {
     const grouped = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
     return decimalPart ? `${grouped}.${decimalPart}` : grouped;
+}
+
+function summarizePackagePricing(pkg: ServicePackage) {
+    const hasFullPrice =
+        pkg.price.status !== "quote" && pkg.price.amount !== null;
+
+    let pricedItemsSubtotal = 0;
+    let pricedItemsCount = 0;
+    let unpricedItemsCount = 0;
+
+    for (const part of pkg.items) {
+        if (typeof part.lineTotal === "number" && part.lineTotal > 0) {
+            pricedItemsSubtotal += part.lineTotal;
+            pricedItemsCount += 1;
+        } else {
+            unpricedItemsCount += 1;
+        }
+    }
+
+    return {
+        hasFullPrice,
+        pricedItemsSubtotal: Math.round(pricedItemsSubtotal * 100) / 100,
+        pricedItemsCount,
+        unpricedItemsCount,
+    };
+}
+
+function buildPackageWhatsAppMessage(
+    pkg: ServicePackage,
+    locale: Locale,
+    priceSummary: string,
+): string {
+    const text = copy[locale];
+    const topItems = pkg.items
+        .slice(0, 4)
+        .map((part) => {
+            const label = [part.brand, part.model].filter(Boolean).join(" ");
+            return `• ${part.name}${label ? ` (${label})` : ""} × ${part.quantity} ${part.unit}`;
+        })
+        .join("\n");
+
+    const lines = [
+        text.whatsappGreeting,
+        pkg.title,
+        `${text.whatsappServiceLabel}: ${pkg.service.name}`,
+        `${text.whatsappPriceLabel}: ${priceSummary}`,
+    ];
+
+    if (topItems) {
+        lines.push(`${text.whatsappItemsLabel}:\n${topItems}`);
+    }
+
+    return lines.join("\n");
 }
 
 export function inferPackageTier(pkg: ServicePackage): PackageTier {
@@ -160,6 +254,7 @@ type PackageCatalogClientProps = {
     locale: Locale;
     initialService?: string;
     initialTier?: string;
+    whatsappPhone?: string;
 };
 
 export default function PackageCatalogClient({
@@ -167,6 +262,7 @@ export default function PackageCatalogClient({
     locale,
     initialService = "",
     initialTier = "",
+    whatsappPhone = "",
 }: PackageCatalogClientProps) {
     const text = copy[locale];
 
@@ -207,12 +303,14 @@ export default function PackageCatalogClient({
     const [selectedTier, setSelectedTier] = useState<"all" | PackageTier>(
         normalizedInitialTier,
     );
+    const [pricedOnly, setPricedOnly] = useState(false);
 
     const enrichedPackages = useMemo(
         () =>
             packages.map((pkg) => ({
                 pkg,
                 tier: inferPackageTier(pkg),
+                pricing: summarizePackagePricing(pkg),
             })),
         [packages],
     );
@@ -239,15 +337,31 @@ export default function PackageCatalogClient({
         return counts;
     }, [serviceScoped]);
 
-    const visiblePackages = useMemo(
+    const pricedCountInScope = useMemo(
         () =>
-            selectedTier === "all"
-                ? serviceScoped
-                : serviceScoped.filter(({ tier }) => tier === selectedTier),
-        [serviceScoped, selectedTier],
+            serviceScoped.filter(({ pricing }) => pricing.hasFullPrice).length,
+        [serviceScoped],
     );
 
-    const isFiltered = selectedService !== "all" || selectedTier !== "all";
+    const visiblePackages = useMemo(() => {
+        const tierFiltered =
+            selectedTier === "all"
+                ? serviceScoped
+                : serviceScoped.filter(({ tier }) => tier === selectedTier);
+
+        return pricedOnly
+            ? tierFiltered.filter(({ pricing }) => pricing.hasFullPrice)
+            : tierFiltered;
+    }, [serviceScoped, selectedTier, pricedOnly]);
+
+    const isFiltered =
+        selectedService !== "all" || selectedTier !== "all" || pricedOnly;
+
+    const resetFilters = () => {
+        setSelectedService("all");
+        setSelectedTier("all");
+        setPricedOnly(false);
+    };
 
     return (
         <section className="mt-10 sm:mt-12" aria-label={text.serviceFilterLabel}>
@@ -306,10 +420,13 @@ export default function PackageCatalogClient({
                     >
                         <button
                             type="button"
-                            aria-pressed={selectedTier === "all"}
-                            onClick={() => setSelectedTier("all")}
+                            aria-pressed={selectedTier === "all" && !pricedOnly}
+                            onClick={() => {
+                                setSelectedTier("all");
+                                setPricedOnly(false);
+                            }}
                             className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition sm:text-sm ${
-                                selectedTier === "all"
+                                selectedTier === "all" && !pricedOnly
                                     ? "border-white/30 bg-white/15 text-white"
                                     : "border-outline-variant/30 bg-surface-container-low text-on-surface-variant hover:text-on-surface"
                             }`}
@@ -340,6 +457,23 @@ export default function PackageCatalogClient({
                                 </button>
                             );
                         })}
+                        {pricedCountInScope > 0 ? (
+                            <button
+                                type="button"
+                                aria-pressed={pricedOnly}
+                                onClick={() => setPricedOnly((prev) => !prev)}
+                                className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition sm:text-sm ${
+                                    pricedOnly
+                                        ? "border-emerald-400/60 bg-emerald-500/20 text-emerald-200"
+                                        : "border-outline-variant/30 bg-surface-container-low text-on-surface-variant hover:border-emerald-400/40 hover:text-emerald-200"
+                                }`}
+                            >
+                                <span>{text.pricedOnly}</span>
+                                <span className="opacity-75">
+                                    ({pricedCountInScope})
+                                </span>
+                            </button>
+                        ) : null}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3 text-xs text-on-surface-variant sm:text-sm">
@@ -347,10 +481,7 @@ export default function PackageCatalogClient({
                         {isFiltered ? (
                             <button
                                 type="button"
-                                onClick={() => {
-                                    setSelectedService("all");
-                                    setSelectedTier("all");
-                                }}
+                                onClick={resetFilters}
                                 className="font-semibold text-primary underline-offset-4 hover:underline"
                             >
                                 {text.reset}
@@ -366,10 +497,7 @@ export default function PackageCatalogClient({
                     <p className="text-on-surface-variant">{text.empty}</p>
                     <button
                         type="button"
-                        onClick={() => {
-                            setSelectedService("all");
-                            setSelectedTier("all");
-                        }}
+                        onClick={resetFilters}
                         className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-primary-container px-5 py-2.5 text-sm font-semibold text-on-primary-container"
                     >
                         {text.reset}
@@ -377,12 +505,26 @@ export default function PackageCatalogClient({
                 </div>
             ) : (
                 <div className="mt-8 grid min-w-0 gap-5 lg:grid-cols-2 lg:gap-6">
-                    {visiblePackages.map(({ pkg: item, tier }) => {
-                        const price =
-                            item.price.status === "quote" ||
-                            item.price.amount === null
-                                ? text.quote
-                                : `${item.price.status === "from" ? `${text.from} ` : ""}${formatPackageAmount(item.price.amount)} ${item.price.currency}`;
+                    {visiblePackages.map(({ pkg: item, tier, pricing }) => {
+                        const currency = item.price.currency || "GEL";
+                        const fullPriceLabel = pricing.hasFullPrice
+                            ? `${item.price.status === "from" ? `${text.from} ` : ""}${formatPackageAmount(item.price.amount!)} ${currency}`
+                            : null;
+                        const equipmentPriceLabel =
+                            !pricing.hasFullPrice &&
+                            pricing.pricedItemsSubtotal > 0
+                                ? `${text.equipmentSubtotalLabel}: ${formatPackageAmount(pricing.pricedItemsSubtotal)} ${currency}`
+                                : null;
+                        const priceSummary =
+                            fullPriceLabel ?? equipmentPriceLabel ?? text.quote;
+                        const whatsappHref = buildWhatsAppUrl(
+                            whatsappPhone,
+                            buildPackageWhatsAppMessage(
+                                item,
+                                locale,
+                                priceSummary,
+                            ),
+                        );
 
                         return (
                             <article
@@ -406,33 +548,116 @@ export default function PackageCatalogClient({
                                 <p className="mt-3 text-sm leading-7 text-on-surface-variant sm:text-base">
                                     {item.description}
                                 </p>
-                                <p className="mt-5 text-2xl font-bold text-on-surface">
-                                    {price}
-                                </p>
 
-                                <h3 className="mt-6 text-sm font-semibold uppercase tracking-wide text-on-surface">
+                                {/* Price header */}
+                                <div className="mt-5">
+                                    {fullPriceLabel ? (
+                                        <div className="flex flex-wrap items-center gap-2.5">
+                                            <p className="text-2xl font-bold text-on-surface sm:text-3xl">
+                                                {fullPriceLabel}
+                                            </p>
+                                            {item.price.complete ? (
+                                                <span className="inline-flex items-center rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
+                                                    {text.readyKitBadge}
+                                                </span>
+                                            ) : null}
+                                        </div>
+                                    ) : equipmentPriceLabel ? (
+                                        <div>
+                                            <p className="text-xl font-bold text-on-surface sm:text-2xl">
+                                                {equipmentPriceLabel}
+                                            </p>
+                                            <p className="mt-1 text-xs text-on-surface-variant sm:text-sm">
+                                                {text.equipmentPlusLaborNote}
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        <p className="text-2xl font-bold text-on-surface">
+                                            {text.quote}
+                                        </p>
+                                    )}
+                                </div>
+
+                                {/* Detailed component price breakdown */}
+                                <h3 className="mt-6 text-xs font-semibold uppercase tracking-wide text-on-surface sm:text-sm">
                                     {text.items}
                                 </h3>
-                                <ul className="mt-3 min-w-0 space-y-2 text-sm text-on-surface-variant">
-                                    {item.items.map((part) => (
-                                        <li
-                                            key={part.key}
-                                            className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-3 border-b border-outline-variant/15 pb-1.5 last:border-b-0 last:pb-0"
-                                        >
-                                            <span className="min-w-0 break-words">
-                                                {part.name}
-                                                {part.brand || part.model
-                                                    ? ` — ${[part.brand, part.model].filter(Boolean).join(" ")}`
-                                                    : ""}
-                                            </span>
-                                            <strong className="shrink-0 text-on-surface">
-                                                {part.quantity} {part.unit}
-                                            </strong>
-                                        </li>
-                                    ))}
+                                <ul className="mt-3 min-w-0 space-y-2.5 text-sm text-on-surface-variant">
+                                    {item.items.map((part) => {
+                                        const brandModel = [
+                                            part.brand,
+                                            part.model,
+                                        ]
+                                            .filter(Boolean)
+                                            .join(" ");
+                                        const hasLinePrice =
+                                            typeof part.lineTotal ===
+                                                "number" && part.lineTotal > 0;
+                                        const showUnitPrice =
+                                            hasLinePrice &&
+                                            typeof part.unitPrice ===
+                                                "number" &&
+                                            part.unitPrice > 0 &&
+                                            part.quantity > 1;
+
+                                        return (
+                                            <li
+                                                key={part.key}
+                                                className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3 border-b border-outline-variant/15 pb-2 last:border-b-0 last:pb-0"
+                                            >
+                                                <div className="min-w-0 break-words">
+                                                    <span className="text-on-surface">
+                                                        {part.name}
+                                                    </span>
+                                                    {brandModel ? (
+                                                        <span className="block text-xs text-on-surface-variant">
+                                                            {brandModel}
+                                                        </span>
+                                                    ) : null}
+                                                    {showUnitPrice ? (
+                                                        <span className="block text-xs text-on-surface-variant/80">
+                                                            {formatPackageAmount(
+                                                                part.unitPrice!,
+                                                            )}{" "}
+                                                            {currency} /{" "}
+                                                            {part.unit}
+                                                        </span>
+                                                    ) : null}
+                                                </div>
+                                                <div className="shrink-0 text-right">
+                                                    <strong className="block text-on-surface">
+                                                        {hasLinePrice
+                                                            ? `${formatPackageAmount(part.lineTotal!)} ${currency}`
+                                                            : `${part.quantity} ${part.unit}`}
+                                                    </strong>
+                                                    <span className="block text-xs text-on-surface-variant">
+                                                        {hasLinePrice
+                                                            ? `${part.quantity} ${part.unit}`
+                                                            : text.onRequestShort}
+                                                    </span>
+                                                </div>
+                                            </li>
+                                        );
+                                    })}
                                 </ul>
 
-                                <dl className="mt-6 grid grid-cols-2 gap-2 text-xs sm:text-sm">
+                                {!pricing.hasFullPrice &&
+                                pricing.pricedItemsSubtotal > 0 &&
+                                pricing.unpricedItemsCount > 0 ? (
+                                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2.5 text-xs sm:text-sm">
+                                        <span className="text-on-surface-variant">
+                                            {text.breakdownSubtotal}
+                                        </span>
+                                        <strong className="font-bold text-on-surface">
+                                            {formatPackageAmount(
+                                                pricing.pricedItemsSubtotal,
+                                            )}{" "}
+                                            {currency}
+                                        </strong>
+                                    </div>
+                                ) : null}
+
+                                <dl className="mt-5 grid grid-cols-2 gap-2 text-xs sm:text-sm">
                                     {(
                                         Object.keys(text.labels) as Array<
                                             keyof typeof text.labels
@@ -460,17 +685,49 @@ export default function PackageCatalogClient({
                                     ))}
                                 </dl>
 
-                                <div className="mt-auto pt-7">
+                                {item.warranty || item.availability ? (
+                                    <div className="mt-4 space-y-1 text-xs leading-5 text-on-surface-variant">
+                                        {item.availability ? (
+                                            <p>{item.availability}</p>
+                                        ) : null}
+                                        {item.warranty ? (
+                                            <p>{item.warranty}</p>
+                                        ) : null}
+                                    </div>
+                                ) : null}
+
+                                <div
+                                    className={`mt-auto grid gap-2.5 pt-6 ${
+                                        whatsappHref
+                                            ? "grid-cols-1 sm:grid-cols-2"
+                                            : "grid-cols-1"
+                                    }`}
+                                >
                                     <ConsultationTrigger
-                                        className="min-h-12 w-full rounded-xl bg-primary-container px-6 py-3 font-semibold text-on-primary-container transition hover:brightness-110"
+                                        className="min-h-12 w-full rounded-xl bg-primary-container px-5 py-3 text-sm font-semibold text-on-primary-container transition hover:brightness-110 sm:text-base"
                                         prefill={{
                                             serviceSlug: item.service.slug,
                                             servicePackageSlug: item.slug,
-                                            message: `${text.request}: ${item.title}`,
+                                            message: `${text.request}: ${item.title} (${priceSummary})`,
                                         }}
                                     >
                                         {text.request}
                                     </ConsultationTrigger>
+                                    {whatsappHref ? (
+                                        <a
+                                            href={whatsappHref}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            aria-label={`${text.whatsappOrder}: ${item.title}`}
+                                            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-5 py-3 text-center text-sm font-semibold text-emerald-200 transition hover:bg-emerald-500/25 sm:text-base"
+                                        >
+                                            <SocialIcon
+                                                network="whatsapp"
+                                                className="h-5 w-5 shrink-0"
+                                            />
+                                            <span>{text.whatsappOrder}</span>
+                                        </a>
+                                    ) : null}
                                 </div>
                             </article>
                         );
