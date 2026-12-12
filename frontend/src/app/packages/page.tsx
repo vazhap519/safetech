@@ -10,6 +10,7 @@ import { getLanguageTag, type Locale } from "@/lib/locales";
 import { firstSearchParam } from "@/lib/pagination";
 import { absoluteLocalizedUrl } from "@/lib/seo";
 import { getServicePackages } from "@/lib/service-packages";
+import { getSiteSettings } from "@/lib/site-settings";
 import { buildBreadcrumbSchema } from "@/lib/structured-data";
 
 const copy = {
@@ -62,10 +63,14 @@ export default async function PackagesPage({ searchParams }: PackagesPageProps) 
   const resolvedSearchParams = searchParams ? await searchParams : undefined;
   const initialService = firstSearchParam(resolvedSearchParams?.service);
   const initialTier = firstSearchParam(resolvedSearchParams?.tier);
-  const [packages, services] = await Promise.all([
+  const [packages, services, siteSettings] = await Promise.all([
     getServicePackages(),
     getBackendContactServices(),
+    getSiteSettings(),
   ]);
+  const whatsappPhone = siteSettings.contact.whatsappEnabled
+    ? siteSettings.contact.whatsapp
+    : "";
   const pageUrl = absoluteLocalizedUrl("/packages", locale);
   const schemas = [
     {
@@ -111,6 +116,7 @@ export default async function PackagesPage({ searchParams }: PackagesPageProps) 
         locale={locale}
         initialService={initialService}
         initialTier={initialTier}
+        whatsappPhone={whatsappPhone}
       />
       <PackageRequestWizard
         services={services}
