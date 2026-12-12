@@ -6,6 +6,7 @@ use App\Filament\Resources\TestimonialResource\Pages;
 use App\Filament\Support\LocalizedContentFields;
 use App\Filament\Support\NavigationGroup;
 use App\Models\Testimonial;
+use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -14,6 +15,7 @@ use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -84,6 +86,19 @@ class TestimonialResource extends Resource
             ])
             ->defaultSort('sort_order')
             ->recordActions([
+                Action::make('togglePublish')
+                    ->label(fn (Testimonial $record): string => $record->is_active ? 'დამალვა' : 'გამოქვეყნება')
+                    ->icon(fn (Testimonial $record): string => $record->is_active ? 'heroicon-o-eye-slash' : 'heroicon-o-check-circle')
+                    ->color(fn (Testimonial $record): string => $record->is_active ? 'gray' : 'success')
+                    ->action(function (Testimonial $record): void {
+                        $next = ! $record->is_active;
+                        $record->forceFill(['is_active' => $next])->save();
+
+                        Notification::make()
+                            ->title($next ? 'შეფასება გამოქვეყნდა' : 'შეფასება დაიმალა')
+                            ->success()
+                            ->send();
+                    }),
                 EditAction::make(),
                 DeleteAction::make()
                     ->label('წაშლა')

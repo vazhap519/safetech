@@ -38,10 +38,18 @@
         </div>
 
         <x-filament::section>
-            <x-slot name="heading">SMTP და დომენის DNS დიაგნოსტიკა ({{ $dns['domain'] }})</x-slot>
-            <x-slot name="description">ამოწმებს გამავალ SMTP კონფიგურაციას, MX, SPF და _dmarc ჩანაწერებს Inbox Deliverability-სთვის.</x-slot>
+            <x-slot name="heading">SMTP და დომენის DNS დიაგნოსტიკა ({{ $dns['domain'] }}) — {{ $diagnostics['readiness_score'] }}/{{ $diagnostics['readiness_total'] }}</x-slot>
+            <x-slot name="description">ამოწმებს გამავალ SMTP კონფიგურაციას, MX, SPF, DMARC და DKIM ჩანაწერებს Inbox Deliverability-სთვის.</x-slot>
 
             <div class="space-y-4">
+                <div class="flex flex-wrap gap-2">
+                    @foreach ($diagnostics['readiness'] as $item)
+                        <x-filament::badge :color="match ($item['status']) { 'ok' => 'success', 'warning' => 'warning', default => 'danger' }">
+                            {{ $item['ok'] ? '✓' : '!' }} {{ $item['label'] }}
+                        </x-filament::badge>
+                    @endforeach
+                </div>
+
                 <div class="grid gap-4 md:grid-cols-2">
                     <div class="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
                         <div class="flex items-center justify-between gap-2">
@@ -59,11 +67,22 @@
                     </div>
 
                     <div class="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
-                        <div class="flex items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="font-medium">DNS ჩანაწერები (<code class="font-mono">{{ $dns['domain'] }}</code>)</span>
                             <x-filament::button wire:click="refreshDiagnostics" color="gray" size="sm" icon="heroicon-o-arrow-path">
                                 DNS-ის ხელახლა შემოწმება
                             </x-filament::button>
+                        </div>
+
+                        <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                            <label for="dkim-selector-input" class="font-medium text-gray-600 dark:text-gray-300">DKIM სელექტორი:</label>
+                            <input
+                                id="dkim-selector-input"
+                                type="text"
+                                wire:model.live.debounce.400ms="dkimSelector"
+                                placeholder="მაგ. zmail, google, mail"
+                                class="w-48 rounded-md border border-gray-300 bg-white px-2.5 py-1 font-mono text-xs dark:border-gray-700 dark:bg-gray-900"
+                            />
                         </div>
 
                         @if ($dns['skipped'])
@@ -104,32 +123,86 @@
                                     <span class="break-all font-mono text-gray-600 dark:text-gray-300">{{ $dns['dmarc'] ?: $diagnostics['dmarc_recommended'] }}</span>
                                 </div>
 
-                                <p class="text-gray-500">
-                                    DKIM დამოკიდებულია არჩეული პროვაიდერის სელექტორზე (<code class="font-mono">selector._domainkey.{{ $dns['domain'] }}</code>) — დაამატეთ Cloudflare DNS-ში SMTP პროვაიდერის ინსტრუქციით.
-                                </p>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="font-semibold">DKIM:</span>
+                                    @if ($dns['dkim_ok'])
+                                        <x-filament::badge color="success">აქტიურია ({{ $dns['dkim_selector'] }}._domainkey)</x-filament::badge>
+                                    @else
+                                        <x-filament::badge color="warning">არ მოიძებნა ({{ implode(', ', $dns['dkim_checked_selectors'] ?? []) }})</x-filament::badge>
+                                    @endif
+                                    @if ($dns['dkim_record'])
+                                        <span class="max-w-full truncate font-mono text-gray-600 dark:text-gray-300">{{ $dns['dkim_record'] }}</span>
+                                    @endif
+                                </div>
                             </div>
                         @endif
                     </div>
                 </div>
 
+                @php
+                    $guide = $diagnostics['selected_provider_guide'];
+                @endphp
+
                 <div class="rounded-lg border border-dashed border-gray-300 p-4 text-xs dark:border-gray-700">
-                    <div class="font-semibold text-gray-700 dark:text-gray-200">სწრაფი დაყენების შაბლონები (.env + Cloudflare DNS)</div>
-                    <p class="mt-1 text-gray-500">
-                        რეკომენდებული DMARC TXT (<code class="font-mono">_dmarc</code>): <code class="select-all rounded bg-gray-100 px-1.5 py-0.5 dark:bg-gray-800">{{ $diagnostics['dmarc_recommended'] }}</code>
-                    </p>
-                    <div class="mt-3 grid gap-3 lg:grid-cols-3">
-                        @foreach ($diagnostics['providers'] as $provider)
-                            <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-900">
-                                <div class="font-semibold">{{ $provider['name'] }}</div>
-                                <p class="mt-0.5 text-gray-500">{{ $provider['note'] }}</p>
-                                <pre class="mt-2 overflow-x-auto rounded bg-gray-900 p-2 text-[11px] text-gray-100">{{ $provider['env'] }}</pre>
-                                <div class="mt-2">
-                                    <span class="font-semibold">SPF:</span>
-                                    <code class="block break-all rounded bg-gray-100 p-1 text-[11px] dark:bg-gray-800">{{ $provider['spf'] }}</code>
-                                </div>
-                                <div class="mt-1 text-gray-500"><strong>DKIM:</strong> {{ $provider['dkim'] }}</div>
-                            </div>
-                        @endforeach
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <div class="font-semibold text-gray-700 dark:text-gray-200">Cloudflare DNS და .env კონფიგურაცია — {{ $guide['name'] }}</div>
+                            <p class="mt-0.5 text-gray-500">{{ $guide['note'] }}</p>
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            <label for="provider-select" class="font-medium text-gray-600 dark:text-gray-300">პროვაიდერი:</label>
+                            <x-filament::input.wrapper>
+                                <x-filament::input.select id="provider-select" wire:model.live="selectedProvider">
+                                    @foreach ($diagnostics['providers'] as $providerOption)
+                                        <option value="{{ $providerOption['key'] }}">{{ $providerOption['name'] }}</option>
+                                    @endforeach
+                                </x-filament::input.select>
+                            </x-filament::input.wrapper>
+                        </div>
+                    </div>
+
+                    <div class="mt-3 overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead>
+                                <tr class="border-b dark:border-gray-700">
+                                    <th class="p-2">ტიპი</th>
+                                    <th class="p-2">სახელი (Name)</th>
+                                    <th class="p-2">მნიშვნელობა (Content)</th>
+                                    <th class="p-2">Proxy</th>
+                                    <th class="p-2">სტატუსი</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($diagnostics['cloudflare_records'] as $record)
+                                    <tr class="border-b align-top dark:border-gray-800">
+                                        <td class="p-2 font-mono font-semibold">{{ $record['type'] }}</td>
+                                        <td class="p-2 font-mono">{{ $record['name'] }}</td>
+                                        <td class="p-2">
+                                            <code class="select-all break-all rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-gray-800">{{ $record['content'] }}</code>
+                                            <div class="mt-1 text-[11px] text-gray-500">{{ $record['note'] }}</div>
+                                        </td>
+                                        <td class="p-2 whitespace-nowrap">{{ $record['proxy'] }}</td>
+                                        <td class="p-2 whitespace-nowrap">
+                                            <x-filament::badge :color="match ($record['status']) { 'ok' => 'success', 'update' => 'warning', default => 'info' }">
+                                                {{ $record['status'] === 'ok' ? 'OK' : ($record['status'] === 'update' ? 'განახლება' : 'დამატება') }}
+                                            </x-filament::badge>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="mt-4 grid gap-3 md:grid-cols-2">
+                        <div>
+                            <div class="font-semibold text-gray-700 dark:text-gray-200">სერვერის <code class="font-mono">back/.env</code> პარამეტრები ({{ $guide['name'] }})</div>
+                            <pre class="mt-1.5 select-all overflow-x-auto rounded bg-gray-900 p-2.5 text-[11px] text-gray-100">{{ $guide['env'] }}</pre>
+                        </div>
+                        <div>
+                            <div class="font-semibold text-gray-700 dark:text-gray-200">Cloudflare TXT ზონის ბლოკი</div>
+                            <pre class="mt-1.5 select-all overflow-x-auto rounded bg-gray-900 p-2.5 text-[11px] text-gray-100">{{ $diagnostics['cloudflare_bind_zone'] }}</pre>
+                        </div>
                     </div>
                 </div>
             </div>

@@ -39,6 +39,10 @@ class B2bOutreachSettingsPage extends Page
 
     public string $testRecipient = '';
 
+    public string $selectedProvider = 'zoho';
+
+    public string $dkimSelector = '';
+
     private bool $forceDnsRefresh = false;
 
     public static function canAccess(): bool
@@ -155,7 +159,11 @@ class B2bOutreachSettingsPage extends Page
      */
     public function getDiagnosticsProperty(): array
     {
-        $result = app(B2bOutreachDiagnostics::class)->inspect($this->forceDnsRefresh);
+        $result = app(B2bOutreachDiagnostics::class)->inspect(
+            $this->forceDnsRefresh,
+            $this->selectedProvider,
+            $this->dkimSelector,
+        );
         $this->forceDnsRefresh = false;
 
         return $result;

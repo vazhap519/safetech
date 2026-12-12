@@ -120,6 +120,10 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(10)->by($request->ip());
         });
 
+        RateLimiter::for('package-pdf', function (Request $request): Limit {
+            return Limit::perMinute(30)->by($request->ip());
+        });
+
         RateLimiter::for('analytics-events', function (Request $request): array {
             $ip = $request->ip() ?: 'unknown';
             $visitor = mb_substr($request->string('visitor_id')->value(), 0, 100) ?: $ip;

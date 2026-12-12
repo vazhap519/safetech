@@ -520,4 +520,72 @@ class B2bOutreachTest extends TestCase
         $this->assertSame(B2bLead::STATUS_ACTIVE, $draftTwo->refresh()->status);
         $this->assertSame(B2bLead::STATUS_REPLIED, $replied->refresh()->status);
     }
+
+    public function test_b2b_outreach_diagnostics_detects_dkim_and_provider_cloudflare_records(): void
+    {
+        config([
+            'outreach.enabled' => true,
+            'outreach.mailer' => 'smtp',
+            'mail.mailers.smtp.host' => 'smtp.zoho.com',
+            'mail.mailers.smtp.port' => 587,
+            'mail.mailers.smtp.username' => 'info@safetech.ge',
+            'mail.mailers.smtp.password' => 'secret-pass',
+        ]);
+
+        $zohoReady = new B2bOutreachDiagnostics(function (string $host, int $type): array {
+            if ($host === 'safetech.ge' && $type === DNS_MX) {
+                return [['pri' => 10, 'target' => 'mx.zoho.com.']];
+            }
+            if ($host === 'safetech.ge' && $type === DNS_TXT) {
+                return [['txt' => 'v=spf1 include:_spf.mx.cloudflare.net include:zoho.com ~all']];
+            }
+            if ($host === '_dmarc.safetech.ge' && $type === DNS_TXT) {
+                return [['txt' => 'v=DMARC1; p=quarantine; rua=mailto:info@safetech.ge']];
+            }
+            if ($host === 'zmail._domainkey.safetech.ge' && $type === DNS_TXT) {
+                return [['txt' => 'v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A']];
+            }
+
+            return [];
+        });
+
+        $report = $zohoReady->inspect(false, 'zoho');
+        $this->assertTrue($report['dns']['dkim_ok']);
+        $this->assertSame('zmail', $report['dns']['dkim_selector']);
+        $this->assertSame(5, $report['readiness_score']);
+        $this->assertSame(5, $report['readiness_total']);
+        $this->assertSame('zoho', $report['selected_provider']);
+        $this->assertStringContainsString('include:zoho.com', $report['cloudflare_bind_zone']);
+
+        $brevoCname = new B2bOutreachDiagnostics(function (string $host, int $type): array {
+            if ($host === 'custom1._domainkey.safetech.ge' && $type === DNS_CNAME) {
+                return [['target' => 'custom1.brevo.example.']];
+            }
+            if ($host === 'mail._domainkey.safetech.ge' && $type === DNS_CNAME) {
+                return [['target' => 'mail.brevo.com.']];
+            }
+
+            return [];
+        });
+
+        $brevoDefault = $brevoCname->inspect(false, 'brevo');
+        $this->assertTrue($brevoDefault['dns']['dkim_ok']);
+        $this->assertSame('mail', $brevoDefault['dns']['dkim_selector']);
+        $this->assertSame('CNAME -> mail.brevo.com', $brevoDefault['dns']['dkim_record']);
+
+        $sanitizedCustom = $brevoCname->inspect(false, 'brevo', 'custom1._domainkey.safetech.ge');
+        $this->assertTrue($sanitizedCustom['dns']['dkim_ok']);
+        $this->assertSame('custom1', $sanitizedCustom['dns']['dkim_selector']);
+
+        $admin = User::factory()->create(['is_admin' => true, 'email' => 'admin@safetech.ge']);
+        config()->set('cms.admin.email', $admin->email);
+        $this->actingAs($admin);
+
+        Livewire::test(B2bOutreachSettingsPage::class)
+            ->set('selectedProvider', 'google')
+            ->set('dkimSelector', 'google')
+            ->assertSee('smtp.gmail.com')
+            ->assertSee('include:_spf.google.com')
+            ->assertSee('google._domainkey');
+    }
 }

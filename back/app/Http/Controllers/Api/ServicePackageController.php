@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ServicePackageResource;
 use App\Models\ServicePackage;
+use App\Support\Packages\ServicePackagePdfDocument;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
 
 final class ServicePackageController extends Controller
 {
@@ -37,5 +39,34 @@ final class ServicePackageController extends Controller
             ->firstOrFail();
 
         return new ServicePackageResource($package);
+    }
+
+    public function pdf(
+        Request $request,
+        string $slug,
+        ServicePackagePdfDocument $document,
+    ): Response {
+        $package = ServicePackage::query()
+            ->published()
+            ->with(['service', 'items.catalogItem'])
+            ->where('slug', $slug)
+            ->firstOrFail();
+
+        $locale = $request->string('locale')->trim()->toString();
+        $installationRaw = strtolower($request->string('installation', '1')->trim()->toString());
+        $includeInstallation = ! in_array($installationRaw, ['0', 'false', 'no'], true);
+        $downloadRaw = strtolower($request->string('download', '0')->trim()->toString());
+        $download = in_array($downloadRaw, ['1', 'true', 'yes'], true);
+
+        $pdf = $document->render($package, $locale ?: 'ka', $includeInstallation);
+        $disposition = $download ? 'attachment' : 'inline';
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "{$disposition}; filename=\"safetech-{$package->slug}.pdf\"",
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Robots-Tag' => 'noindex, nofollow',
+            'Cache-Control' => 'public, max-age=300',
+        ]);
     }
 }

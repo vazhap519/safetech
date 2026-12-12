@@ -15,6 +15,13 @@ class ServicePackageResource extends JsonResource
         $locale = in_array($locale, MultilingualContent::LOCALES, true) ? $locale : 'ka';
         /** @var ServicePackage $package */
         $package = $this->resource;
+        $amount = $package->price_status === ServicePackage::PRICE_QUOTE
+            ? null
+            : ($package->display_price !== null ? (float) $package->display_price : null);
+        $compareAt = $package->compare_at_price !== null && $amount !== null && (float) $package->compare_at_price > $amount
+            ? (float) $package->compare_at_price
+            : null;
+        $breakdown = $package->pricingBreakdown();
 
         return [
             'id' => $package->getKey(),
@@ -31,9 +38,14 @@ class ServicePackageResource extends JsonResource
             ],
             'price' => [
                 'status' => $package->price_status,
-                'amount' => $package->price_status === ServicePackage::PRICE_QUOTE
-                    ? null
-                    : ($package->display_price !== null ? (float) $package->display_price : null),
+                'amount' => $amount,
+                'compareAtAmount' => $compareAt,
+                'discountPercent' => $package->effectiveDiscountPercent(),
+                'promoBadge' => $package->localized('promo_badge', $locale),
+                'equipmentAmount' => $breakdown['equipmentTotal'] > 0 ? round($breakdown['equipmentTotal'], 2) : null,
+                'laborAmount' => $breakdown['laborTotal'] > 0 ? round($breakdown['laborTotal'], 2) : null,
+                'hasLaborItems' => $breakdown['hasLaborItems'],
+                'equipmentComplete' => $breakdown['equipmentComplete'],
                 'currency' => strtoupper($package->currency ?: 'GEL'),
                 'complete' => (bool) $package->price_complete,
             ],

@@ -69,8 +69,13 @@ class ServicePackageResource extends Resource
                     ServicePackage::PRICE_QUOTE => 'ინდივიდუალური შეთავაზება',
                 ])->required()->default(ServicePackage::PRICE_FROM),
                 TextInput::make('display_price')->label('საჯარო ფასი')->numeric()->minValue(0)->prefix('₾'),
+                TextInput::make('compare_at_price')->label('ძველი ფასი (გადახაზული)')->numeric()->minValue(0)->prefix('₾'),
+                TextInput::make('discount_percent')->label('ფასდაკლება (%)')->numeric()->minValue(0)->maxValue(90)->suffix('%'),
                 TextInput::make('currency')->default('GEL')->required()->maxLength(3),
                 TextInput::make('sort_order')->label('რიგითობა')->numeric()->default(0),
+                TextInput::make('promo_badge')->label('აქციის ბეჯი (KA)')->maxLength(80)->placeholder('მაგ. აქცია / -15%'),
+                TextInput::make('translations.fields.promo_badge.en')->label('Promo badge (EN)')->maxLength(80),
+                TextInput::make('translations.fields.promo_badge.ru')->label('Бейдж акции (RU)')->maxLength(80),
                 Toggle::make('inclusions.installation')->label('მონტაჟი შედის'),
                 Toggle::make('inclusions.cabling')->label('კაბელი შედის'),
                 Toggle::make('inclusions.transport')->label('ტრანსპორტი შედის'),
@@ -121,6 +126,12 @@ class ServicePackageResource extends Resource
             TextColumn::make('title')->label('კომპლექტაცია')->sortable()->searchable(),
             TextColumn::make('price_status')->label('ფასის სტატუსი')->badge(),
             TextColumn::make('display_price')->label('ფასი')->money('GEL')->sortable(),
+            TextColumn::make('discount_percent')
+                ->label('აქცია')
+                ->state(fn (ServicePackage $record): ?string => ($pct = $record->effectiveDiscountPercent()) ? "-{$pct}%" : ($record->promo_badge ?: null))
+                ->badge()
+                ->color('success')
+                ->placeholder('—'),
             IconColumn::make('price_complete')->label('ფასი სრულია')->boolean(),
             TextColumn::make('items_count')->counts('items')->label('კომპონენტები'),
             IconColumn::make('is_published')->label('გამოქვეყნებული')->boolean(),

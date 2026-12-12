@@ -124,4 +124,100 @@ class ServicePackageApiTest extends TestCase
 
         return [$service, $package, $catalog];
     }
+
+    public function test_public_package_api_exposes_promo_fields_and_equipment_labor_breakdown(): void
+    {
+        [$service, $package] = $this->records();
+
+        $labor = QuoteCatalogItem::query()->create([
+            'service_id' => $service->getKey(),
+            'component_key' => 'installation_labor',
+            'name' => 'კამერების მონტაჟი და კონფიგურაცია',
+            'category' => 'labor',
+            'purchase_price' => 120,
+            'markup_percentage' => 150,
+            'sale_price' => 300,
+            'is_active' => true,
+        ]);
+
+        $package->items()->create([
+            'quote_catalog_item_id' => $labor->getKey(),
+            'quantity' => 1,
+            'unit' => 'სერვისი',
+            'sort_order' => 2,
+        ]);
+
+        $package->forceFill([
+            'display_price' => 1105,
+            'compare_at_price' => 1300,
+            'discount_percent' => 15,
+            'promo_badge' => 'აქცია',
+            'translations' => [
+                'fields' => [
+                    'title' => ['en' => 'Four cameras'],
+                    'description' => ['en' => 'Description'],
+                    'promo_badge' => ['en' => 'Promo', 'ru' => 'Акция'],
+                ],
+            ],
+        ])->save();
+
+        $kaResponse = $this->getJson('/api/service-packages?locale=ka')->assertOk();
+        $kaResponse
+            ->assertJsonPath('data.0.price.amount', 1105)
+            ->assertJsonPath('data.0.price.compareAtAmount', 1300)
+            ->assertJsonPath('data.0.price.discountPercent', 15)
+            ->assertJsonPath('data.0.price.promoBadge', 'აქცია')
+            ->assertJsonPath('data.0.price.equipmentAmount', 1000)
+            ->assertJsonPath('data.0.price.laborAmount', 300)
+            ->assertJsonPath('data.0.price.hasLaborItems', true)
+            ->assertJsonPath('data.0.price.equipmentComplete', true);
+
+        $enResponse = $this->getJson('/api/service-packages?locale=en')->assertOk();
+        $enResponse->assertJsonPath('data.0.price.promoBadge', 'Promo');
+    }
+
+    public function test_public_package_pdf_renders_valid_pdf_and_blocks_unpublished_packages(): void
+    {
+        [$service, $package] = $this->records();
+
+        $labor = QuoteCatalogItem::query()->create([
+            'service_id' => $service->getKey(),
+            'component_key' => 'installation_labor',
+            'name' => 'მონტაჟი',
+            'category' => 'labor',
+            'purchase_price' => 100,
+            'markup_percentage' => 100,
+            'sale_price' => 200,
+            'is_active' => true,
+        ]);
+        $package->items()->create([
+            'quote_catalog_item_id' => $labor->getKey(),
+            'quantity' => 1,
+            'unit' => 'სერვისი',
+            'sort_order' => 2,
+        ]);
+        $package->recalculatePrice();
+
+        $inlinePdf = $this->get("/api/service-packages/{$package->slug}/pdf?locale=ka&installation=1");
+        $inlinePdf->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+        $this->assertStringStartsWith('%PDF-', $inlinePdf->getContent());
+        $this->assertStringNotContainsString('Private supplier', $inlinePdf->getContent());
+
+        $equipmentOnlyDownload = $this->get("/api/service-packages/{$package->slug}/pdf?locale=en&installation=0&download=1");
+        $equipmentOnlyDownload->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringContainsString('attachment;', (string) $equipmentOnlyDownload->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('%PDF-', $equipmentOnlyDownload->getContent());
+
+        $unpublished = ServicePackage::query()->create([
+            'service_id' => $service->getKey(),
+            'slug' => 'hidden-draft-package',
+            'title' => 'Hidden Package',
+            'is_published' => false,
+        ]);
+
+        $this->get("/api/service-packages/{$unpublished->slug}/pdf")->assertNotFound();
+    }
 }
