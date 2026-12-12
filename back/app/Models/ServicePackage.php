@@ -46,6 +46,8 @@ class ServicePackage extends Model
         return [
             'translations' => 'array',
             'display_price' => 'decimal:2',
+            'compare_at_price' => 'decimal:2',
+            'discount_percent' => 'integer',
             'calculated_price' => 'decimal:2',
             'price_complete' => 'boolean',
             'price_calculated_at' => 'datetime',
@@ -79,6 +81,80 @@ class ServicePackage extends Model
         $translations = is_array($this->translations) ? $this->translations : [];
 
         return trim((string) data_get($translations, "fields.{$field}.{$locale}", $this->{$field} ?? ''));
+    }
+
+    /**
+     * @return array{
+     *     equipmentTotal: float,
+     *     laborTotal: float,
+     *     hasLaborItems: bool,
+     *     equipmentComplete: bool,
+     *     laborComplete: bool
+     * }
+     */
+    public function pricingBreakdown(): array
+    {
+        $this->loadMissing('items.catalogItem');
+
+        $equipmentTotal = 0.0;
+        $laborTotal = 0.0;
+        $hasLaborItems = false;
+        $hasEquipmentItems = false;
+        $equipmentComplete = true;
+        $laborComplete = true;
+
+        foreach ($this->items as $item) {
+            $catalogItem = $item->catalogItem;
+            $isLabor = $catalogItem && strtolower(trim((string) $catalogItem->category)) === 'labor';
+            $unitPrice = $catalogItem ? $catalogItem->effectiveSalePrice() : 0.0;
+
+            if ($isLabor) {
+                $hasLaborItems = true;
+                if ($unitPrice > 0) {
+                    $laborTotal += $unitPrice * (float) $item->quantity;
+                } else {
+                    $laborComplete = false;
+                }
+            } else {
+                $hasEquipmentItems = true;
+                if ($unitPrice > 0) {
+                    $equipmentTotal += $unitPrice * (float) $item->quantity;
+                } else {
+                    $equipmentComplete = false;
+                }
+            }
+        }
+
+        return [
+            'equipmentTotal' => round($equipmentTotal, 2),
+            'laborTotal' => round($laborTotal, 2),
+            'hasLaborItems' => $hasLaborItems,
+            'equipmentComplete' => $hasEquipmentItems && $equipmentComplete,
+            'laborComplete' => ! $hasLaborItems || $laborComplete,
+        ];
+    }
+
+    public function effectiveDiscountPercent(): ?int
+    {
+        $explicit = $this->discount_percent !== null ? (int) $this->discount_percent : 0;
+        if ($explicit >= 1 && $explicit <= 90) {
+            return $explicit;
+        }
+
+        if ($this->price_status === self::PRICE_QUOTE) {
+            return null;
+        }
+
+        $display = $this->display_price !== null ? (float) $this->display_price : 0.0;
+        $compare = $this->compare_at_price !== null ? (float) $this->compare_at_price : 0.0;
+
+        if ($compare > $display && $display > 0) {
+            $computed = (int) round((1 - ($display / $compare)) * 100);
+
+            return $computed >= 1 && $computed <= 90 ? $computed : null;
+        }
+
+        return null;
     }
 
     /** @return array{total: float|null, complete: bool, missing: array<int, string>} */

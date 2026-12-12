@@ -11,9 +11,11 @@ export default async function Testimonials() {
     ]);
     const testimonials = (content.testimonials ?? [])
         .filter((testimonial) => testimonial.quote && testimonial.author)
-        .slice(0, 3);
+        .slice(0, 6);
 
-    if (!testimonials.length) return null;
+    const googleReviewUrl = integrations.googleReviewUrl?.trim() || "";
+
+    if (!testimonials.length && !googleReviewUrl) return null;
 
     const eyebrow = translateText(
         translations,
@@ -79,59 +81,61 @@ export default async function Testimonials() {
                     </p>
                 </header>
 
-                <div className="mt-10 grid gap-5 md:mt-12 md:grid-cols-2 xl:grid-cols-3">
-                    {testimonials.map((testimonial) => {
-                        const identity = [testimonial.role, testimonial.company]
-                            .filter(Boolean)
-                            .join(" · ");
+                {testimonials.length ? (
+                    <div className="mt-10 grid gap-5 md:mt-12 md:grid-cols-2 xl:grid-cols-3">
+                        {testimonials.map((testimonial) => {
+                            const identity = [testimonial.role, testimonial.company]
+                                .filter(Boolean)
+                                .join(" · ");
 
-                        return (
-                            <figure
-                                className="flex h-full flex-col rounded-2xl border border-outline-variant/20 bg-surface-container p-6 shadow-lg shadow-black/5"
-                                key={testimonial.id}
-                            >
-                                <blockquote className="flex-1 text-[17px] leading-relaxed text-on-surface sm:text-lg">
-                                    “{testimonial.quote}”
-                                </blockquote>
-                                <figcaption className="mt-7 flex items-center gap-3 border-t border-outline-variant/15 pt-5">
-                                    {testimonial.image ? (
-                                        <Image
-                                            alt={testimonial.author}
-                                            className="size-11 shrink-0"
-                                            height={44}
-                                            src={resolveBackendAsset(testimonial.image, "")}
-                                            variant="avatar"
-                                            width={44}
-                                        />
-                                    ) : (
-                                        <span
-                                            aria-hidden="true"
-                                            className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/15 font-semibold text-primary"
-                                        >
-                                            {testimonial.author.slice(0, 1).toUpperCase()}
-                                        </span>
-                                    )}
-                                    <span>
-                                        <cite className="not-italic font-semibold text-on-surface">
-                                            {testimonial.author}
-                                        </cite>
-                                        {identity ? (
-                                            <span className="mt-1 block text-sm text-on-surface-variant">
-                                                {identity}
+                            return (
+                                <figure
+                                    className="flex h-full flex-col rounded-2xl border border-outline-variant/20 bg-surface-container p-6 shadow-lg shadow-black/5"
+                                    key={testimonial.id}
+                                >
+                                    <blockquote className="flex-1 text-[17px] leading-relaxed text-on-surface sm:text-lg">
+                                        “{testimonial.quote}”
+                                    </blockquote>
+                                    <figcaption className="mt-7 flex items-center gap-3 border-t border-outline-variant/15 pt-5">
+                                        {testimonial.image ? (
+                                            <Image
+                                                alt={testimonial.author}
+                                                className="size-11 shrink-0"
+                                                height={44}
+                                                src={resolveBackendAsset(testimonial.image, "")}
+                                                variant="avatar"
+                                                width={44}
+                                            />
+                                        ) : (
+                                            <span
+                                                aria-hidden="true"
+                                                className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/15 font-semibold text-primary"
+                                            >
+                                                {testimonial.author.slice(0, 1).toUpperCase()}
                                             </span>
-                                        ) : null}
-                                    </span>
-                                </figcaption>
-                            </figure>
-                        );
-                    })}
-                </div>
+                                        )}
+                                        <span>
+                                            <cite className="not-italic font-semibold text-on-surface">
+                                                {testimonial.author}
+                                            </cite>
+                                            {identity ? (
+                                                <span className="mt-1 block text-sm text-on-surface-variant">
+                                                    {identity}
+                                                </span>
+                                            ) : null}
+                                        </span>
+                                    </figcaption>
+                                </figure>
+                            );
+                        })}
+                    </div>
+                ) : null}
 
-                {integrations.googleReviewUrl ? (
+                {googleReviewUrl ? (
                     <div className="mt-8 text-center">
                         <a
                             className="inline-flex min-h-11 items-center justify-center rounded-xl border border-outline-variant/40 px-5 py-2.5 font-medium text-on-surface transition hover:border-primary/60 hover:bg-primary/10"
-                            href={integrations.googleReviewUrl}
+                            href={googleReviewUrl}
                             rel="noopener noreferrer"
                             target="_blank"
                         >

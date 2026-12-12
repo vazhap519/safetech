@@ -118,6 +118,17 @@ class ReviewInvitationResource extends Resource
             ])
             ->defaultSort('created_at', 'desc')
             ->recordActions([
+                Action::make('sendWhatsapp')
+                    ->label('WhatsApp-ით გაგზავნა')
+                    ->icon('heroicon-o-chat-bubble-left-right')
+                    ->color('success')
+                    ->visible(fn (ReviewInvitation $record): bool => $record->is_active && $record->submitted_at === null)
+                    ->url(function (ReviewInvitation $record): string {
+                        $greeting = trim("გამარჯობა {$record->recipient_name}, მადლობა SafeTech-თან თანამშრომლობისთვის! თუ შეგიძლიათ, გაგვიზიარეთ თქვენი შეფასება ამ ბმულზე: {$record->public_url}");
+
+                        return 'https://wa.me/?text='.rawurlencode($greeting);
+                    })
+                    ->openUrlInNewTab(),
                 Action::make('openPublicLink')
                     ->label('ბმულის გახსნა')
                     ->url(fn (ReviewInvitation $record): string => $record->public_url)

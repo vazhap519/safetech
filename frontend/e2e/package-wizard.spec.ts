@@ -76,5 +76,22 @@ test("packages catalog shows component price breakdown, priced filter, and Whats
         expect(href).toMatch(/^https:\/\/wa\.me\/(?!5\d{8}\?)\d{10,15}\?text=/);
     }
 
+    const equipmentOnlyBtn = page.getByRole("button", { name: "მხოლოდ აპარატურა" });
+    if ((await equipmentOnlyBtn.count()) > 0) {
+        await equipmentOnlyBtn.click();
+        await expect(equipmentOnlyBtn).toHaveAttribute("aria-pressed", "true");
+        const pdfLink = cards.first().locator('a[href*="/pdf?"]');
+        await expect(pdfLink).toHaveAttribute("href", /installation=0/);
+        await page.getByRole("button", { name: "აპარატურა + მონტაჟი" }).click();
+    }
+
+    const firstPdfHref = await cards.first().locator('a[href*="/pdf?"]').getAttribute("href");
+    expect(firstPdfHref).toMatch(/^\/api\/service-packages\/[a-z0-9-]+\/pdf\?/);
+    if (firstPdfHref) {
+        const pdfResponse = await page.request.get(firstPdfHref);
+        expect(pdfResponse.status()).toBe(200);
+        expect(pdfResponse.headers()["content-type"]).toContain("application/pdf");
+    }
+
     expect(pageErrors).toEqual([]);
 });

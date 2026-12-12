@@ -74,6 +74,9 @@ Route::get('/service-calculator/profiles', ServiceCalculatorProfileController::c
     ->name('api.service-calculator.profiles');
 Route::get('/service-packages', [ServicePackageController::class, 'index'])
     ->name('api.service-packages.index');
+Route::get('/service-packages/{slug}/pdf', [ServicePackageController::class, 'pdf'])
+    ->middleware('throttle:package-pdf')
+    ->name('api.service-packages.pdf');
 Route::get('/service-packages/{slug}', [ServicePackageController::class, 'show'])
     ->name('api.service-packages.show');
 Route::get('/projects', [ProjectController::class, 'index'])->name('api.projects.index');

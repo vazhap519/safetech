@@ -25,6 +25,7 @@ final class ProductionContentSeeder extends Seeder
     private function seed(bool $rebuildServices): void
     {
         $this->call(ContentSeeder::class);
+        $this->call(PartnerBrandSeeder::class);
         $this->call(PageContentSeeder::class);
         $this->call(ConsultationCopySeeder::class);
         $this->call(PrivacyPageSeeder::class);

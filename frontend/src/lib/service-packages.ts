@@ -12,6 +12,13 @@ export type ServicePackage = {
     price: {
         status: "fixed" | "from" | "quote";
         amount: number | null;
+        compareAtAmount?: number | null;
+        discountPercent?: number | null;
+        promoBadge?: string | null;
+        equipmentAmount?: number | null;
+        laborAmount?: number | null;
+        hasLaborItems?: boolean;
+        equipmentComplete?: boolean;
         currency: string;
         complete?: boolean;
     };

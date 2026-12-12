@@ -5,12 +5,14 @@ namespace App\Support;
 use App\Models\AiKnowledgeItem;
 use App\Models\CategoryForService;
 use App\Models\Faq;
+use App\Models\Partner;
 use App\Models\SeedDeletionTombstone;
 use App\Models\SeoPage;
 use App\Models\Service;
 use App\Models\SiteSetting;
 use Database\Seeders\ConsultationCopySeeder;
 use Database\Seeders\PageContentSeeder;
+use Database\Seeders\PartnerBrandSeeder;
 use Database\Seeders\PrivacyPageSeeder;
 use Database\Seeders\SeoPageSeeder;
 use Database\Seeders\ServiceCatalogSeeder;
@@ -30,6 +32,8 @@ final class CanonicalSeedTombstones
 
     public const FAQ = 'faq';
 
+    public const PARTNER = 'partner';
+
     public const SEO_PAGE = 'seo-page';
 
     public const SERVICE = 'service';
@@ -43,6 +47,9 @@ final class CanonicalSeedTombstones
 
     /** @var array<int, string>|null */
     private static ?array $contactFaqKeys = null;
+
+    /** @var array<int, string>|null */
+    private static ?array $partnerNames = null;
 
     /** @var array<int, string>|null */
     private static ?array $serviceFaqContexts = null;
@@ -85,6 +92,9 @@ final class CanonicalSeedTombstones
         Faq::deleted(fn (Faq $faq) => self::rememberFaq($faq));
         Faq::created(fn (Faq $faq) => self::forgetFaq($faq));
 
+        Partner::deleted(fn (Partner $partner) => self::rememberPartner($partner));
+        Partner::created(fn (Partner $partner) => self::forgetPartner($partner));
+
         SiteSetting::updating(fn (SiteSetting $setting) => self::trackTranslationEntryChanges($setting));
         SiteSetting::deleted(fn (SiteSetting $setting) => self::rememberSiteSetting($setting));
         SiteSetting::created(fn (SiteSetting $setting) => self::forgetSiteSetting($setting));
@@ -109,6 +119,12 @@ final class CanonicalSeedTombstones
     {
         return self::isCanonicalFaqKey($key)
             && self::exists(self::FAQ, $key);
+    }
+
+    public static function partnerWasDeleted(string $name): bool
+    {
+        return self::isCanonicalPartner($name)
+            && self::exists(self::PARTNER, $name);
     }
 
     public static function siteSettingWasDeleted(string $key): bool
@@ -180,6 +196,24 @@ final class CanonicalSeedTombstones
 
         if ($key !== null) {
             self::forget(self::FAQ, $key);
+        }
+    }
+
+    private static function rememberPartner(Partner $partner): void
+    {
+        $name = trim((string) $partner->name);
+
+        if (self::isCanonicalPartner($name)) {
+            self::remember(self::PARTNER, $name);
+        }
+    }
+
+    private static function forgetPartner(Partner $partner): void
+    {
+        $name = trim((string) $partner->name);
+
+        if (self::isCanonicalPartner($name)) {
+            self::forget(self::PARTNER, $name);
         }
     }
 
@@ -307,6 +341,11 @@ final class CanonicalSeedTombstones
             || in_array($key, self::contactFaqKeys(), true);
     }
 
+    private static function isCanonicalPartner(string $name): bool
+    {
+        return in_array($name, self::partnerNames(), true);
+    }
+
     private static function isCanonicalSiteSetting(string $key): bool
     {
         return in_array($key, [
@@ -342,6 +381,14 @@ final class CanonicalSeedTombstones
     {
         return self::$serviceSlugs ??= array_values(array_unique([
             ...ServiceCatalogSeeder::canonicalServiceSlugs(),
+        ]));
+    }
+
+    /** @return array<int, string> */
+    private static function partnerNames(): array
+    {
+        return self::$partnerNames ??= array_values(array_unique([
+            ...PartnerBrandSeeder::canonicalPartnerNames(),
         ]));
     }
 
