@@ -13,6 +13,27 @@ final class B2bOutreachDiagnostics
 {
     private const DEFAULT_DKIM_SELECTORS = ['zmail', 'google', 'mail', 'dkim', 'default'];
 
+    private const FREEMAIL_DOMAINS = [
+        'gmail.com',
+        'googlemail.com',
+        'yahoo.com',
+        'ymail.com',
+        'outlook.com',
+        'hotmail.com',
+        'live.com',
+        'msn.com',
+        'icloud.com',
+        'me.com',
+        'mail.ru',
+        'bk.ru',
+        'inbox.ru',
+        'list.ru',
+        'yandex.ru',
+        'yandex.com',
+        'proton.me',
+        'protonmail.com',
+    ];
+
     public function __construct(private readonly ?Closure $dnsResolver = null) {}
 
     /**
@@ -37,7 +58,7 @@ final class B2bOutreachDiagnostics
         ?string $dkimSelector = null,
     ): array {
         $smtp = $this->inspectSmtp();
-        $domain = $this->extractDomain((string) $smtp['from_address']);
+        $domain = (string) $smtp['corporate_domain'];
         $selectedProvider = $this->normalizeProvider($provider);
         $cleanSelector = $this->sanitizeSelector($dkimSelector, $domain);
 
@@ -58,6 +79,9 @@ final class B2bOutreachDiagnostics
                 fn (): array => $this->resolveDns($domain, $cleanSelector),
             );
         }
+
+        $dns['sender_domain'] = (string) $smtp['sender_domain'];
+        $dns['is_freemail_sender'] = (bool) $smtp['is_freemail_sender'];
 
         $providers = $this->providerGuides($domain);
         $selectedGuide = collect($providers)->firstWhere('key', $selectedProvider) ?? $providers[0];
@@ -98,6 +122,10 @@ final class B2bOutreachDiagnostics
         $fromName = trim((string) config('outreach.from_name', 'SafeTech Georgia'));
         $replyTo = trim((string) config('outreach.reply_to', $fromAddress));
 
+        $senderDomain = $this->extractDomain($fromAddress);
+        $isFreemailSender = $this->isFreemailDomain($senderDomain);
+        $corporateDomain = $this->resolveCorporateDomain($senderDomain);
+
         $host = trim((string) config('mail.mailers.smtp.host', ''));
         $port = config('mail.mailers.smtp.port');
         $scheme = config('mail.mailers.smtp.scheme');
@@ -122,6 +150,10 @@ final class B2bOutreachDiagnostics
             $status = 'warning';
             $summary = 'SMTP მონაცემები შევსებულია, მაგრამ გამოიყენება failover — შეცდომაზე Bounce-ის ნაცვლად log-ში ჩაიწერება. ჩაწერეთ OUTREACH_MAILER=smtp.';
             $ready = true;
+        } elseif ($isFreemailSender) {
+            $status = 'warning';
+            $summary = "SMTP მუშაობს ({$effectiveMailer}: {$host}:{$port}), მაგრამ გამგზავნად მითითებულია უფასო მეილი ({$fromAddress}). B2B კამპანიისთვის სასურველია კორპორატიული მისამართი info@{$corporateDomain} (.env: OUTREACH_FROM_ADDRESS=info@{$corporateDomain}).";
+            $ready = true;
         } else {
             $status = 'ok';
             $summary = "გამავალი მეილერი მზადაა ({$effectiveMailer}: {$host}:{$port}).";
@@ -136,6 +168,9 @@ final class B2bOutreachDiagnostics
             'from_address' => $fromAddress,
             'from_name' => $fromName,
             'reply_to' => $replyTo,
+            'sender_domain' => $senderDomain,
+            'corporate_domain' => $corporateDomain,
+            'is_freemail_sender' => $isFreemailSender,
             'host' => $host,
             'port' => $port,
             'scheme' => $scheme,
@@ -372,6 +407,37 @@ final class B2bOutreachDiagnostics
         return 'safetech.ge';
     }
 
+    private function isFreemailDomain(string $domain): bool
+    {
+        return in_array(strtolower(trim($domain)), self::FREEMAIL_DOMAINS, true);
+    }
+
+    private function resolveCorporateDomain(string $senderDomain): string
+    {
+        if ($senderDomain !== '' && ! $this->isFreemailDomain($senderDomain)) {
+            return $senderDomain;
+        }
+
+        $configuredDomain = strtolower(trim((string) config('outreach.domain', '')));
+        if ($configuredDomain !== '' && ! $this->isFreemailDomain($configuredDomain)) {
+            return $configuredDomain;
+        }
+
+        foreach ([(string) config('cms.frontend_url', ''), (string) config('app.url', '')] as $url) {
+            $host = strtolower(trim((string) parse_url($url, PHP_URL_HOST)));
+            if ($host === '' || $host === 'localhost' || filter_var($host, FILTER_VALIDATE_IP) !== false) {
+                continue;
+            }
+
+            $normalized = preg_replace('/^(?:www|api|admin|cms)\./i', '', $host) ?? $host;
+            if ($normalized !== '' && str_contains($normalized, '.') && ! $this->isFreemailDomain($normalized)) {
+                return $normalized;
+            }
+        }
+
+        return 'safetech.ge';
+    }
+
     /**
      * @param  array<string, mixed>  $smtp
      * @param  array<string, mixed>  $dns
@@ -380,7 +446,8 @@ final class B2bOutreachDiagnostics
     private function buildReadinessChecklist(array $smtp, array $dns): array
     {
         $smtpCredsOk = ! $smtp['is_local_host'] && $smtp['has_credentials'] && ! $smtp['is_log_or_array'];
-        $mailerOk = ! $smtp['is_failover'] && ! $smtp['is_log_or_array'] && $smtp['enabled'];
+        $isFreemail = (bool) ($smtp['is_freemail_sender'] ?? false);
+        $mailerOk = ! $smtp['is_failover'] && ! $smtp['is_log_or_array'] && $smtp['enabled'] && ! $isFreemail;
         $dnsSkipped = (bool) $dns['skipped'];
 
         return [
@@ -392,9 +459,11 @@ final class B2bOutreachDiagnostics
             ],
             [
                 'key' => 'dedicated_mailer',
-                'label' => 'OUTREACH_MAILER=smtp (Bounce დაცვა)',
+                'label' => $isFreemail
+                    ? "კორპორატიული გამგზავნი (info@{$smtp['corporate_domain']})"
+                    : 'OUTREACH_MAILER=smtp (Bounce დაცვა)',
                 'ok' => $mailerOk,
-                'status' => $mailerOk ? 'ok' : ($smtp['is_failover'] ? 'warning' : 'error'),
+                'status' => $mailerOk ? 'ok' : (($smtp['is_failover'] || $isFreemail) ? 'warning' : 'error'),
             ],
             [
                 'key' => 'spf_sender',

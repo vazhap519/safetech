@@ -588,4 +588,54 @@ class B2bOutreachTest extends TestCase
             ->assertSee('include:_spf.google.com')
             ->assertSee('google._domainkey');
     }
+
+    public function test_b2b_outreach_diagnostics_uses_corporate_domain_when_sender_is_freemail(): void
+    {
+        config([
+            'app.url' => 'https://api.safetech.ge',
+            'outreach.enabled' => true,
+            'outreach.mailer' => 'smtp',
+            'outreach.from_address' => 'safetechgeorgia@gmail.com',
+            'mail.mailers.smtp.host' => 'smtp.gmail.com',
+            'mail.mailers.smtp.port' => 587,
+            'mail.mailers.smtp.username' => 'safetechgeorgia@gmail.com',
+            'mail.mailers.smtp.password' => 'secret-pass',
+        ]);
+
+        $queriedHosts = [];
+        $diagnostics = new B2bOutreachDiagnostics(function (string $host, int $type) use (&$queriedHosts): array {
+            $queriedHosts[] = $host;
+
+            if ($host === 'safetech.ge' && $type === DNS_MX) {
+                return [['pri' => 10, 'target' => 'route1.mx.cloudflare.net.']];
+            }
+            if ($host === 'safetech.ge' && $type === DNS_TXT) {
+                return [['txt' => 'v=spf1 include:_spf.mx.cloudflare.net ~all']];
+            }
+
+            return [];
+        });
+
+        $report = $diagnostics->inspect(false, 'zoho');
+
+        $this->assertTrue($report['smtp']['is_freemail_sender']);
+        $this->assertSame('gmail.com', $report['smtp']['sender_domain']);
+        $this->assertSame('safetech.ge', $report['smtp']['corporate_domain']);
+        $this->assertSame('warning', $report['smtp']['status']);
+        $this->assertSame('safetech.ge', $report['dns']['domain']);
+        $this->assertContains('safetech.ge', $queriedHosts);
+        $this->assertNotContains('gmail.com', $queriedHosts);
+        $this->assertStringContainsString('OUTREACH_FROM_ADDRESS=info@safetech.ge', $report['selected_provider_guide']['env']);
+        $this->assertStringNotContainsString('info@gmail.com', $report['selected_provider_guide']['env']);
+        $this->assertStringNotContainsString('gmail.com', $report['cloudflare_bind_zone']);
+
+        $admin = User::factory()->create(['is_admin' => true, 'email' => 'admin@safetech.ge']);
+        config()->set('cms.admin.email', $admin->email);
+        $this->actingAs($admin);
+
+        Livewire::test(B2bOutreachSettingsPage::class)
+            ->assertSee('safetechgeorgia@gmail.com')
+            ->assertSee('OUTREACH_FROM_ADDRESS=info@safetech.ge')
+            ->assertDontSee('info@gmail.com');
+    }
 }
