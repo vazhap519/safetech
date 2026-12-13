@@ -107,20 +107,6 @@ class Project extends Model implements HasMedia
             ->orderBy('sort_order');
     }
 
-    public function isReadyForSocialShare(): bool
-    {
-        $isPublishedNow = $this->published_at === null || $this->published_at->lte(now());
-        $hasHeadline = filled($this->name) || filled($this->title);
-        $hasContent = filled($this->description) || filled($this->excerpt) || filled($this->content);
-
-        return $this->is_published
-            && $this->social_shared_at === null
-            && $isPublishedNow
-            && filled($this->slug)
-            && $hasHeadline
-            && $hasContent;
-    }
-
     public function getRouteKeyName(): string
     {
         return 'slug';
