@@ -217,7 +217,13 @@ export function useLeadForm(source: string) {
             setStatus("success");
             setMessage(result?.message || t("forms.success.submit", null));
 
+            const formId =
+                form.id?.trim() ||
+                form.getAttribute("name")?.trim() ||
+                source;
+
             trackEvent("generate_lead", {
+                form_id: formId,
                 form_source: source,
                 service_slug: serviceSlug || undefined,
             });

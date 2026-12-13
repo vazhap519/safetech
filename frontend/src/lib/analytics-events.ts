@@ -66,7 +66,7 @@ function extractServiceSlugFromPath(pagePath?: string | null) {
         return null;
     }
 
-    const match = stripLocalePrefix(pagePath).match(/^\/services\/([^/?#]+)/);
+    const match = stripLocalePrefix(pagePath).match(/^\/services\/([^/?#]+)\/?$/);
 
     return match?.[1] ?? null;
 }
@@ -136,10 +136,32 @@ export function trackServiceView(serviceSlug: string, pagePath?: string | null) 
     return trackInternalEvent("service_view", { serviceSlug, pagePath });
 }
 
-export function trackWhatsAppClick(pagePath?: string | null) {
-    trackEvent("contact", { method: "whatsapp" });
+export function trackWhatsAppClick(
+    pagePath?: string | null,
+    context?: {
+        package_slug?: string;
+        service_slug?: string;
+    },
+) {
+    const eventParams = {
+        method: "whatsapp",
+        ...(context?.package_slug ? { package_slug: context.package_slug } : {}),
+        ...(context?.service_slug ? { service_slug: context.service_slug } : {}),
+    };
 
-    return trackInternalEvent("whatsapp_click", { pagePath }, true);
+    trackEvent("contact", eventParams);
+
+    return trackInternalEvent(
+        "whatsapp_click",
+        {
+            pagePath,
+            serviceSlug: context?.service_slug,
+            meta: context?.package_slug
+                ? { package_slug: context.package_slug }
+                : undefined,
+        },
+        true,
+    );
 }
 
 export function trackContactClick(

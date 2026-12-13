@@ -180,10 +180,49 @@ class LocalServiceLandingApiTest extends TestCase
         $this->getJson('/api/local-service-landings/business-it-support/bakuriani?locale=ru')
             ->assertOk()
             ->assertJsonPath('data.translationAvailable', true)
+            ->assertJsonPath('data.availableLocales', ['ka', 'ru'])
             ->assertJsonPath('data.title', 'IT-поддержка в Бакуриани');
 
         $this->getJson('/api/local-service-landings?view=sitemap')
             ->assertOk()
             ->assertJsonPath('data.0.availableLocales', ['ka', 'ru']);
+    }
+
+    public function test_summary_excludes_partial_translation_when_detail_is_unavailable(): void
+    {
+        $service = Service::query()->create([
+            'slug' => 'low-voltage-cabling',
+            'name' => 'სუსტი დენების გაყვანა',
+            'title' => 'სუსტი დენების გაყვანა',
+            'description' => 'ქსელისა და კამერების კაბელირება.',
+            'seo_description' => 'ქსელისა და კამერების კაბელირება.',
+            'is_published' => true,
+        ]);
+
+        LocalServiceLanding::query()->create([
+            'service_id' => $service->id,
+            'location_slug' => 'telavi',
+            'location_name' => 'თელავი',
+            'title' => 'სუსტი დენების გაყვანა თელავში',
+            'content' => 'ქართული სრული ტექსტი.',
+            'seo_title' => 'სუსტი დენების გაყვანა თელავში',
+            'seo_description' => 'ქართული SEO აღწერა.',
+            'translations' => [
+                'fields' => [
+                    'locationName' => ['en' => 'Telavi'],
+                    'title' => ['en' => 'Low Voltage Cabling in Telavi'],
+                    'seoTitle' => ['en' => 'Low Voltage Cabling in Telavi'],
+                ],
+            ],
+            'is_published' => true,
+            'noindex' => false,
+        ]);
+
+        $this->getJson('/api/local-service-landings/low-voltage-cabling/telavi?locale=en')
+            ->assertNotFound();
+
+        $this->getJson('/api/local-service-landings?view=summary&locale=en')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
     }
 }

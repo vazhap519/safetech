@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 
 import ConsultationTrigger from "@/components/consultation/ConsultationTrigger";
 import SocialIcon from "@/components/ui/SocialIcon";
+import { trackEvent } from "@/lib/analytics";
 import type { Locale } from "@/lib/locales";
 import type { ServicePackage } from "@/lib/service-packages";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
@@ -918,6 +919,8 @@ export default function PackageCatalogClient({
                                                 href={whatsappHref}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
+                                                data-analytics-package={item.slug}
+                                                data-analytics-service={item.service.slug}
                                                 aria-label={`${text.whatsappOrder}: ${item.title}`}
                                                 className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-5 py-3 text-center text-sm font-semibold text-emerald-200 transition hover:bg-emerald-500/25 sm:text-base"
                                             >
@@ -934,6 +937,13 @@ export default function PackageCatalogClient({
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         aria-label={`${text.pdfQuote}: ${item.title}`}
+                                        onClick={() =>
+                                            trackEvent("package_pdf_download", {
+                                                package_slug: item.slug,
+                                                service_slug: item.service.slug,
+                                                include_installation: includeInstallation ? 1 : 0,
+                                            })
+                                        }
                                         className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-outline-variant/35 bg-surface-container-high/70 px-4 py-2.5 text-sm font-medium text-on-surface transition hover:border-primary/50 hover:text-primary"
                                     >
                                         <svg

@@ -264,13 +264,35 @@
                     </div>
 
                     <div class="b2b-two-col" style="margin-top: 1rem;">
-                        <div>
-                            <div class="b2b-title" style="font-size: 0.84rem;">სერვერის <code class="b2b-mono">back/.env</code> პარამეტრები ({{ $guide['name'] }})</div>
-                            <pre class="b2b-pre">{{ $guide['env'] }}</pre>
+                        <div x-data="{ copied: false }">
+                            <div class="b2b-row-between">
+                                <div class="b2b-title" style="font-size: 0.84rem;">სერვერის <code class="b2b-mono">back/.env</code> პარამეტრები ({{ $guide['name'] }})</div>
+                                <x-filament::button
+                                    type="button"
+                                    size="xs"
+                                    color="gray"
+                                    icon="heroicon-o-clipboard-document"
+                                    x-on:click="navigator.clipboard?.writeText($refs.envSnippet.innerText); copied = true; setTimeout(() => copied = false, 2000)"
+                                >
+                                    <span x-text="copied ? 'დაკოპირდა ✓' : 'კოპირება'">კოპირება</span>
+                                </x-filament::button>
+                            </div>
+                            <pre x-ref="envSnippet" class="b2b-pre">{{ $guide['env'] }}</pre>
                         </div>
-                        <div>
-                            <div class="b2b-title" style="font-size: 0.84rem;">Cloudflare TXT ზონის ბლოკი</div>
-                            <pre class="b2b-pre">{{ $diagnostics['cloudflare_bind_zone'] }}</pre>
+                        <div x-data="{ copied: false }">
+                            <div class="b2b-row-between">
+                                <div class="b2b-title" style="font-size: 0.84rem;">Cloudflare TXT ზონის ბლოკი</div>
+                                <x-filament::button
+                                    type="button"
+                                    size="xs"
+                                    color="gray"
+                                    icon="heroicon-o-clipboard-document"
+                                    x-on:click="navigator.clipboard?.writeText($refs.dnsSnippet.innerText); copied = true; setTimeout(() => copied = false, 2000)"
+                                >
+                                    <span x-text="copied ? 'დაკოპირდა ✓' : 'კოპირება'">კოპირება</span>
+                                </x-filament::button>
+                            </div>
+                            <pre x-ref="dnsSnippet" class="b2b-pre">{{ $diagnostics['cloudflare_bind_zone'] }}</pre>
                         </div>
                     </div>
                 </div>

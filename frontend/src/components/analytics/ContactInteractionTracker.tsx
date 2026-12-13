@@ -28,7 +28,10 @@ function contactMethod(
             url.hostname === "wa.me" ||
             url.hostname === "api.whatsapp.com" ||
             url.hostname === "web.whatsapp.com";
-        const hasRecipient = /\d/.test(url.pathname);
+        const hasRecipient =
+            url.hostname === "wa.me"
+                ? /\d/.test(url.pathname)
+                : /\d/.test(url.searchParams.get("phone") ?? "");
         const isMessenger =
             url.hostname === "m.me" ||
             url.hostname === "messenger.com" ||
@@ -56,14 +59,27 @@ export default function ContactInteractionTracker() {
 
             if (!method) return;
 
+            const packageSlug = link.dataset.analyticsPackage?.trim() || undefined;
+            const serviceSlug = link.dataset.analyticsService?.trim() || undefined;
+            const contextParams = {
+                method,
+                ...(packageSlug ? { package_slug: packageSlug } : {}),
+                ...(serviceSlug ? { service_slug: serviceSlug } : {}),
+            };
+
             if (method === "whatsapp") {
-                trackWhatsAppClick(getCurrentPagePath());
+                trackWhatsAppClick(getCurrentPagePath(), contextParams);
+                trackEvent("whatsapp_click", contextParams);
                 return;
             }
 
-            trackEvent("contact", { method });
+            trackEvent("contact", contextParams);
 
             if (method === "phone" || method === "email") {
+                trackEvent(
+                    method === "phone" ? "phone_click" : "email_click",
+                    contextParams,
+                );
                 trackContactClick(method, getCurrentPagePath());
             }
         }
