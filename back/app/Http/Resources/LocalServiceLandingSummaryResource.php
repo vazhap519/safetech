@@ -20,7 +20,9 @@ class LocalServiceLandingSummaryResource extends JsonResource
             [
                 'locationName' => $this->location_name,
                 'title' => $this->title,
+                'content' => $this->content,
                 'seoTitle' => $this->seo_title ?: $this->title,
+                'seoDescription' => $this->seo_description ?: ($this->excerpt ?: $this->content),
             ],
             $locale,
         );

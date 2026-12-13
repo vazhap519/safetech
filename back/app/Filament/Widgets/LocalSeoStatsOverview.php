@@ -46,11 +46,11 @@ class LocalSeoStatsOverview extends StatsOverviewWidget
             Stat::make('Local SEO დაფარვა', "{$coveredServices} / {$publishedServices}")
                 ->description("{$coverage}% გამოქვეყნებული სერვისებისა")
                 ->color($coverage >= 70 ? 'success' : ($coverage >= 30 ? 'warning' : 'danger')),
-            Stat::make('ინდექსირებადი Local გვერდები', $indexablePages)
-                ->description('Published + noindex გამორთული')
+            Stat::make('ინდექსირებისთვის გახსნილი Local გვერდები', $indexablePages)
+                ->description('Published + noindex გამორთული (Search Console-ით ცალკე გადაამოწმეთ)')
                 ->color('success'),
             Stat::make('SEO შესაძლებლობები', $opportunities)
-                ->description('სერვისები ინდექსირებადი Local გვერდის გარეშე')
+                ->description('სერვისები ინდექსირებისთვის გახსნილი Local გვერდის გარეშე')
                 ->color($opportunities > 0 ? 'warning' : 'success'),
             Stat::make('რეალური პროექტის გარეშე', $withoutProjectProof)
                 ->description('დაკავშირებული რეალური საჯარო პროექტის გარეშე; ხელით გადასამოწმებელია')
