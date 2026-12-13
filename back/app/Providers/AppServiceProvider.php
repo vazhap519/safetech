@@ -28,7 +28,6 @@ use App\Models\TeamMember;
 use App\Models\Testimonial;
 use App\Models\User;
 use App\Observers\AdminAuditObserver;
-use App\Observers\ProjectSocialAutomationObserver;
 use App\Support\CanonicalSeedTombstones;
 use App\Support\Observability\SlowQueryLogger;
 use App\Support\QueueWorkerHeartbeat;
@@ -75,8 +74,6 @@ class AppServiceProvider extends ServiceProvider
         foreach ($this->auditedModels() as $model) {
             $model::observe(AdminAuditObserver::class);
         }
-
-        Project::observe(ProjectSocialAutomationObserver::class);
 
         foreach ([Service::class, Project::class, LocalServiceLanding::class] as $indexableModel) {
             $indexableModel::saved(fn (Model $model) => IndexNow::submitModel($model));
