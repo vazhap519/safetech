@@ -6,6 +6,16 @@ final class BarrierQuoteProfile
 {
     public const VERSION = 1;
 
+    /** @return array<string, array<string, array<string, mixed>>> */
+    public static function catalog(): array
+    {
+        return [
+            'barriers' => BarrierDeviceCatalog::barriers(),
+            'lprCameras' => BarrierDeviceCatalog::lprCameras(),
+            'uhfReaders' => BarrierDeviceCatalog::uhfReaders(),
+        ];
+    }
+
     public static function matches(string $slug, string $name = ''): bool
     {
         $haystack = mb_strtolower($slug.' '.$name);
@@ -197,6 +207,134 @@ final class BarrierQuoteProfile
             self::component('barrier-conduit', 'cabling', 'გოფრა / კაბელარხი (მ)', 'conduit_meters'),
             self::component('barrier-installation', 'labor', 'შლაგბაუმის მონტაჟი და კონფიგურაცია', 'lanes'),
             self::component('barrier-commissioning', 'labor', 'უსაფრთხოების ტესტი და სისტემის ჩაბარება', 'project_count'),
+            self::optionalAddon(
+                'barrier-boom-rest',
+                'accessory',
+                [
+                    'შტანგის საყრდენი სადგამი (Boom Support Fork)',
+                    'Boom support rest stand / fork',
+                    'Опорная стойка стрелы (4.5м–6м)',
+                ],
+                'field',
+                'lanes',
+                [
+                    'აუცილებლად რეკომენდებულია 4.5მ–6მ შტანგაზე რედუქტორისა და ზამბარების გადატვირთვის ასარიდებლად.',
+                    'Strongly recommended for 4.5m–6m booms to reduce motor gearbox wear.',
+                    'Рекомендуется для стрел 4.5–6 м для снижения нагрузки на редуктор.',
+                ],
+                rules: [['field' => 'boom_length', 'operator' => 'gte', 'value' => '4.5']],
+                recommended: true,
+            ),
+            self::optionalAddon(
+                'barrier-warning-light',
+                'accessory',
+                [
+                    'LED სასიგნალო ციმციმა / შუქნიშანი',
+                    'LED warning beacon / traffic light',
+                    'Светодиодный сигнальный маячок',
+                ],
+                'field',
+                'lanes',
+                [
+                    'ვიზუალური სიგნალი მძღოლებისთვის გახსნა-დახურვისას (ღამე და ცუდ ხილვადობაში).',
+                    'Improves gate visibility at dusk, night and busy driveways.',
+                    'Повышает видимость движения стрелы в сумерках и на оживлённых въездах.',
+                ],
+                recommended: true,
+            ),
+            self::optionalAddon(
+                'barrier-rj45-connectors',
+                'accessory',
+                [
+                    'წყალგამძლე გარე RJ45 კონექტორები LPR-ისთვის',
+                    'Weatherproof outdoor RJ45 connectors for LPR',
+                    'Уличные влагозащищённые коннекторы RJ45 для LPR',
+                ],
+                'field',
+                'lpr_rj45_count',
+                [
+                    'რეკომენდებულია LPR ქსელის კაბელთან (4× გარე დამცავი კონექტორი თითო ზოლზე).',
+                    'Recommended alongside LPR network cable (4 waterproof RJ45 plugs per lane).',
+                    'Рекомендуется к сетевому кабелю LPR (по 4 уличных RJ45 на полосу).',
+                ],
+                rules: [self::rule('access_mode', 'lpr')],
+                recommended: true,
+            ),
+            self::optionalAddon(
+                'barrier-safety-edge',
+                'accessory',
+                [
+                    'შტანგის რეზინის დამცავი კანტი და ამრეკლი სტიკერები',
+                    'Rubber boom impact bumper & reflective strips',
+                    'Резиновый демпфер стрелы и светоотражатели',
+                ],
+                'field',
+                'lanes',
+                [
+                    'არბილებს შემთხვევით შეხებას და აძლიერებს შტანგის ხილვადობას სიბნელეში.',
+                    'Softens accidental contact and boosts night reflective visibility.',
+                    'Смягчает случайный контакт и улучшает видимость стрелы ночью.',
+                ],
+                recommended: false,
+            ),
+            self::optionalAddon(
+                'barrier-extra-remotes',
+                'accessory',
+                [
+                    'დამატებითი რადიო პულტები (კომპლექტი)',
+                    'Additional wireless remote keyfobs',
+                    'Дополнительные радиобрелоки управления',
+                ],
+                'fixed',
+                '',
+                [
+                    'დამატებითი პულტები თანამშრომლებისა და დაცვის პუნქტისთვის.',
+                    'Extra wireless transmitters for staff, fleet or guard booth backup.',
+                    'Дополнительные пульты для персонала, охраны и резерва.',
+                ],
+                defaultQuantity: 5,
+                recommended: false,
+            ),
+        ];
+    }
+
+    /**
+     * @param  array{0:string,1:string,2:string}  $titles
+     * @param  array{0:string,1:string,2:string}  $descriptions
+     * @param  array<int, array<string, mixed>>  $rules
+     * @return array<string, mixed>
+     */
+    private static function optionalAddon(
+        string $key,
+        string $category,
+        array $titles,
+        string $quantityMode,
+        string $quantityField,
+        array $descriptions,
+        array $rules = [],
+        bool $recommended = true,
+        int $defaultQuantity = 1,
+    ): array {
+        return [
+            'key' => $key,
+            'category' => $category,
+            'title_ka' => $titles[0],
+            'title_en' => $titles[1],
+            'title_ru' => $titles[2],
+            'description_ka' => $descriptions[0],
+            'description_en' => $descriptions[1],
+            'description_ru' => $descriptions[2],
+            'quantity_mode' => $quantityMode,
+            'quantity_field' => $quantityField,
+            'default_quantity' => max(1, $defaultQuantity),
+            'units_per_component' => 1,
+            'minimum_quantity' => 0,
+            'quantity_locked' => false,
+            'unit_price' => 0,
+            'quote_required' => false,
+            'required' => false,
+            'recommended' => $recommended,
+            'rules' => $rules,
         ];
     }
 

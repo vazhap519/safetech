@@ -9,13 +9,20 @@ import {
 } from "@/components/consultation/constants";
 import Icon from "@/components/ui/Icon";
 import { trackEvent } from "@/lib/analytics";
+import { barrierField, barrierValues } from "@/lib/barrier-calculator";
 import { intercomValues, intercomField } from "@/lib/intercom-calculator";
-import { calculateCctvStorage } from "@/lib/cctv-storage-calculator";
+import {
+    calculateCctvStorage,
+    calculateCctvUps,
+    evaluateCctvPublicCompatibility,
+} from "@/lib/cctv-storage-calculator";
+import { evaluateServiceCompatibility } from "@/lib/service-compatibility";
 import {
     calculateConfiguratorTotals,
     calculateEstimateBreakdown,
     clampComponentQuantity,
     getCompatibleComponents,
+    getCompatibleRecorders,
     initialCalculatorValues,
     withDerivedCalculatorValues,
     type CalculatorEstimateBreakdown,
@@ -222,6 +229,8 @@ function componentCategoryLabel(category: string, locale: string) {
         intercom: { ka: "ინტერკომი", en: "Intercom", ru: "Домофон" },
         lock: { ka: "საკეტი", en: "Lock", ru: "Замок" },
         server: { ka: "სერვერი", en: "Server", ru: "Сервер" },
+        material: { ka: "მასალა", en: "Material", ru: "Материал" },
+        software: { ka: "პროგრამა", en: "Software", ru: "ПО" },
     };
 
     return labels[category]?.[locale] ?? labels[category]?.ka ?? category;
@@ -233,6 +242,9 @@ function technicalSpecsSummary(
 ) {
     if (!specs) return [];
 
+    const lang: "ka" | "en" | "ru" =
+        locale === "en" || locale === "ru" ? locale : "ka";
+
     const labels = {
         channels: { ka: "არხი", en: "channels", ru: "каналов" },
         poe_ports: { ka: "PoE პორტი", en: "PoE ports", ru: "PoE-портов" },
@@ -240,21 +252,47 @@ function technicalSpecsSummary(
     } as const;
     const items: string[] = [];
 
+    if (specs.signal_type === "ip") items.push("IP / PoE");
+    if (specs.signal_type === "analog") {
+        items.push(lang === "en" ? "Analog HD" : lang === "ru" ? "Аналог HD" : "ანალოგური HD");
+    }
+    if (specs.recorder_type === "nvr") items.push("NVR");
+    if (specs.recorder_type === "dvr") items.push("DVR / XVR");
+
     for (const key of ["channels", "poe_ports", "sata_bays"] as const) {
         const value = specs[key];
         if (typeof value === "number" && value > 0) {
-            items.push(`${value} ${labels[key][locale as "ka" | "en" | "ru"] ?? labels[key].ka}`);
+            items.push(`${value} ${labels[key][lang]}`);
         }
     }
 
-    if (typeof specs.incoming_bandwidth_mbps === "number") {
+    if (typeof specs.poe_budget_watts === "number" && specs.poe_budget_watts > 0) {
+        items.push(`PoE ${specs.poe_budget_watts} W`);
+    }
+    if (typeof specs.incoming_bandwidth_mbps === "number" && specs.incoming_bandwidth_mbps > 0) {
         items.push(`${specs.incoming_bandwidth_mbps} Mbps`);
     }
-    if (typeof specs.max_resolution_mp === "number") {
+    if (typeof specs.max_resolution_mp === "number" && specs.max_resolution_mp > 0) {
         items.push(`${specs.max_resolution_mp} MP`);
     }
-    if (typeof specs.max_hdd_tb === "number") {
+    if (typeof specs.max_hdd_tb === "number" && specs.max_hdd_tb > 0) {
         items.push(`${specs.max_hdd_tb} TB/HDD`);
+    }
+    if (typeof specs.ups_va === "number" && specs.ups_va > 0) {
+        const wattsPart = typeof specs.ups_watts === "number" && specs.ups_watts > 0 ? ` / ${specs.ups_watts} W` : "";
+        items.push(`${specs.ups_va} VA${wattsPart}`);
+    }
+    if (typeof specs.battery_wh === "number" && specs.battery_wh > 0) {
+        items.push(`${specs.battery_wh} Wh`);
+    }
+    if (specs.supports_external_battery === true) {
+        items.push(
+            lang === "en"
+                ? "External battery"
+                : lang === "ru"
+                  ? "Под внешнюю АКБ"
+                  : "გარე აკუმულატორით",
+        );
     }
     if (Array.isArray(specs.raid_levels) && specs.raid_levels.length > 0) {
         items.push(specs.raid_levels.map((value) => value.toUpperCase()).join(" / "));
@@ -320,7 +358,9 @@ export default function ServiceCalculator({
     const baseValues = useMemo(
         () => {
             const raw = profile ? valuesByService[profile.slug] ?? EMPTY_VALUES : EMPTY_VALUES;
-            return profile?.intercomCatalog ? intercomValues(profile.intercomCatalog, raw) : raw;
+            if (profile?.intercomCatalog) return intercomValues(profile.intercomCatalog, raw);
+            if (profile?.barrierCatalog) return barrierValues(profile.barrierCatalog, raw);
+            return raw;
         },
         [profile, valuesByService],
     );
@@ -340,9 +380,17 @@ export default function ServiceCalculator({
         () => isCctvProfile ? calculateCctvStorage(configuredValues) : null,
         [isCctvProfile, configuredValues],
     );
+    const upsResult = useMemo(
+        () => isCctvProfile ? calculateCctvUps(configuredValues) : null,
+        [isCctvProfile, configuredValues],
+    );
     const values = useMemo(
         () => storageResult
-            ? { ...configuredValues, required_storage_tb: storageResult.requiredTb }
+            ? {
+                ...configuredValues,
+                required_storage_tb: storageResult.requiredTb,
+                required_disk_count: storageResult.disks8tbEquivalent,
+            }
             : configuredValues,
         [configuredValues, storageResult],
     );
@@ -375,9 +423,42 @@ export default function ServiceCalculator({
                 : [],
         [profile, values, projectSize, propertyType, packageKey, configurationReady],
     );
+    const compatibleRecorders = useMemo(
+        () =>
+            profile && isCctvProfile && configurationReady
+                ? getCompatibleRecorders(profile, values, projectSize, propertyType, packageKey)
+                : [],
+        [profile, isCctvProfile, configurationReady, values, projectSize, propertyType, packageKey],
+    );
     const selections = useMemo(
         () => (profile ? selectionsByService[profile.slug] ?? {} : {}),
         [profile, selectionsByService],
+    );
+    const cctvCompatibility = useMemo(
+        () =>
+            isCctvProfile && storageResult && upsResult
+                ? evaluateCctvPublicCompatibility(
+                      values,
+                      storageResult,
+                      upsResult,
+                      compatibleComponents,
+                      selections,
+                  )
+                : [],
+        [isCctvProfile, values, storageResult, upsResult, compatibleComponents, selections],
+    );
+    const serviceCompatibility = useMemo(
+        () =>
+            profile && !isCctvProfile && configurationReady
+                ? evaluateServiceCompatibility(
+                      profile,
+                      values,
+                      projectSize,
+                      compatibleComponents,
+                      selections,
+                  )
+                : null,
+        [profile, isCctvProfile, configurationReady, values, projectSize, compatibleComponents, selections],
     );
     const totals = useMemo(
         () =>
@@ -437,6 +518,11 @@ export default function ServiceCalculator({
             en: "Required",
             ru: "Обязательно",
         }),
+        optional: t("calculator.component.optional", {
+            ka: "არჩევითი",
+            en: "Optional",
+            ru: "Опционально",
+        }),
         componentsTitle: t("calculator.components.title", {
             ka: "თავსებადი კომპონენტები და სამუშაოები",
             en: "Compatible components and labor",
@@ -446,6 +532,26 @@ export default function ServiceCalculator({
             ka: "რეკომენდაციები იცვლება რაოდენობის, ტექნოლოგიისა და არჩეული მახასიათებლების მიხედვით.",
             en: "Recommendations change according to quantity, technology and selected specifications.",
             ru: "Рекомендации меняются в зависимости от количества, технологии и характеристик.",
+        }),
+        coreComponentsTitle: t("calculator.components.coreTitle", {
+            ka: "ძირითადი თავსებადი კომპონენტები",
+            en: "Core compatible equipment & materials",
+            ru: "Основные совместимые компоненты",
+        }),
+        recommendedAddonsTitle: t("calculator.components.addonsTitle", {
+            ka: "რეკომენდებული დამატებითი პროდუქტები",
+            en: "Recommended complementary accessories",
+            ru: "Рекомендуемые сопутствующие товары",
+        }),
+        recommendedAddonsNote: t("calculator.components.addonsNote", {
+            ka: "კაბელისა და მოწყობილობის შესაბამისი კონექტორები, აქსესუარები და დამატებითი დაცვა — შეგიძლიათ ჩართოთ ან გამორთოთ.",
+            en: "Matched connectors, accessories and protection matched to your chosen cabling and hardware.",
+            ru: "Совместимые разъёмы, аксессуары и защита для выбранных кабелей и оборудования.",
+        }),
+        compatTitle: t("calculator.compat.title", {
+            ka: "თავსებადობის ავტომატური შემოწმება",
+            en: "Automated compatibility checks",
+            ru: "Автоматическая проверка совместимости",
         }),
         quantity: t("calculator.components.quantity", {
             ka: "რაოდენობა",
@@ -551,7 +657,14 @@ export default function ServiceCalculator({
     ) => {
         setValuesByService((current) => {
             const next = { ...values, ...current[profile.slug], [key]: nextValue };
-            return { ...current, [profile.slug]: profile.intercomCatalog ? intercomValues(profile.intercomCatalog, next) : next };
+            return {
+                ...current,
+                [profile.slug]: profile.intercomCatalog
+                    ? intercomValues(profile.intercomCatalog, next)
+                    : profile.barrierCatalog
+                      ? barrierValues(profile.barrierCatalog, next)
+                      : next,
+            };
         });
         if (profile.intercomCatalog && ["apartments", "doors"].includes(key)) {
             setConfirmedScopes((current) => ({ ...current, [profile.slug]: false }));
@@ -604,6 +717,131 @@ export default function ServiceCalculator({
     const selectedComponents = compatibleComponents.filter(
         (item) => selectionFor(item).selected,
     );
+    const requiredComponents = compatibleComponents.filter(
+        (item) => item.component.required,
+    );
+    const recommendedAddonComponents = compatibleComponents.filter(
+        (item) => !item.component.required,
+    );
+    const renderComponentCard = (item: CompatibleCalculatorComponent) => {
+        const { component } = item;
+        const selection = selectionFor(item);
+        const technicalSpecs = technicalSpecsSummary(
+            component.technicalSpecs,
+            locale,
+        );
+
+        return (
+            <article
+                className={`rounded-2xl border p-4 ${
+                    selection.selected
+                        ? "border-primary/40 bg-primary/5"
+                        : "border-outline-variant/20 bg-surface-container-low/50"
+                }`}
+                key={component.key}
+                data-component-key={component.key}
+            >
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <label className="flex min-w-0 cursor-pointer items-start gap-3">
+                        <input
+                            checked={selection.selected}
+                            className="mt-1 size-5 accent-primary"
+                            disabled={component.required}
+                            onChange={(event) =>
+                                updateSelection(item, {
+                                    selected: event.target.checked,
+                                })
+                            }
+                            type="checkbox"
+                        />
+                        <span className="min-w-0">
+                            <span className="flex flex-wrap items-center gap-2">
+                                <span className="font-semibold text-on-surface">
+                                    {component.title}
+                                </span>
+                                <span className="rounded-full bg-surface-container-high px-2 py-1 text-[11px] text-on-surface-variant">
+                                    {componentCategoryLabel(
+                                        component.category,
+                                        locale,
+                                    )}
+                                </span>
+                                {component.required ? (
+                                    <span className="rounded-full bg-error/10 px-2 py-1 text-[11px] text-error">
+                                        {copy.required}
+                                    </span>
+                                ) : component.recommended ? (
+                                    <span className="rounded-full bg-secondary/10 px-2 py-1 text-[11px] text-secondary">
+                                        {copy.recommended}
+                                    </span>
+                                ) : (
+                                    <span className="rounded-full bg-surface-container-high px-2 py-1 text-[11px] text-on-surface-variant">
+                                        {copy.optional}
+                                    </span>
+                                )}
+                            </span>
+                            {component.description ? (
+                                <span className="mt-1 block text-sm leading-5 text-on-surface-variant">
+                                    {component.description}
+                                </span>
+                            ) : null}
+                            {component.catalogName || component.brand || component.model ? (
+                                <span className="mt-1 block text-xs font-medium text-on-surface-variant">
+                                    {[component.catalogName, component.brand, component.model]
+                                        .filter(Boolean)
+                                        .join(" · ")}
+                                </span>
+                            ) : null}
+                            {technicalSpecs.length > 0 ? (
+                                <span className="mt-2 flex flex-wrap gap-1.5">
+                                    {technicalSpecs.map((spec) => (
+                                        <span
+                                            className="rounded-full bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary"
+                                            key={spec}
+                                        >
+                                            {spec}
+                                        </span>
+                                    ))}
+                                </span>
+                            ) : null}
+                            <span className="mt-2 block text-sm font-medium text-primary">
+                                {component.priceOnRequest ? priceOnRequest : money(
+                                    component.unitPrice,
+                                    profile.currency,
+                                    locale,
+                                )}
+                            </span>
+                        </span>
+                    </label>
+
+                    <label className="grid w-full shrink-0 gap-1 text-xs text-on-surface-variant sm:w-28">
+                        <span>{copy.quantity}</span>
+                        <input
+                            className="min-h-11 rounded-xl border border-outline-variant/30 bg-surface px-3 text-on-surface outline-none focus:border-primary disabled:opacity-50"
+                            disabled={!selection.selected || component.quantityLocked}
+                            min={Math.max(
+                                component.required ? 1 : 0,
+                                component.minimumQuantity,
+                            )}
+                            max={
+                                component.maximumQuantity ?? undefined
+                            }
+                            onChange={(event) =>
+                                updateSelection(item, {
+                                    quantity: clampComponentQuantity(
+                                        component,
+                                        Number(event.target.value) || 0,
+                                    ),
+                                })
+                            }
+                            step="1"
+                            type="number"
+                            value={selection.quantity}
+                        />
+                    </label>
+                </div>
+            </article>
+        );
+    };
     const hasUnpriced = selectedComponents.some((item) => item.component.priceOnRequest);
     const totalLabel = hasUnpriced ? t("calculator.price.knownSubtotal", { ka: "დაფასებული ნაწილის ჯამი", en: "Priced items subtotal", ru: "Сумма позиций с ценой" }) : copy.total;
     const resetCurrentService = () => {
@@ -683,7 +921,15 @@ export default function ServiceCalculator({
                         key: "calculator_storage",
                         label: t("calculator.cctv.required", { ka: "საჭირო HDD მარაგით", en: "Required HDD with reserve", ru: "Требуемый HDD с резервом" }),
                         type: "calculator",
-                        value: `${storageResult.requiredTb} TB (${storageResult.bitrateMbpsPerCamera} Mbps/camera)`,
+                        value: `${storageResult.requiredTb} TB (${storageResult.diskCount} × ${storageResult.recommendedDiskTb ?? 8} TB, ${storageResult.bitrateMbpsPerCamera} Mbps/cam)`,
+                    }]
+                    : []),
+                ...(upsResult && upsResult.runtimeHours > 0
+                    ? [{
+                        key: "calculator_ups",
+                        label: t("calculator.cctv.upsCriteria", { ka: "UPS კრიტერიუმები", en: "UPS criteria", ru: "Критерии UPS" }),
+                        type: "calculator",
+                        value: `${upsResult.runtimeHours}h · ${upsResult.acLoadWatts}W / min ${upsResult.upsMinVa}VA · ${upsResult.batteryConfigLabel}`,
                     }]
                     : []),
             ],
@@ -790,19 +1036,100 @@ export default function ServiceCalculator({
                             </div>
 
                             {storageResult ? (
-                                <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4" aria-live="polite" data-testid="cctv-storage-result">
-                                    <p className="font-semibold text-on-surface">
-                                        {t("calculator.cctv.storage", { ka: "HDD არქივის ზუსტი გამოთვლა", en: "HDD archive calculation", ru: "Расчёт HDD-архива" })}
-                                    </p>
-                                    <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
-                                        <p>{t("calculator.cctv.bitrate", { ka: "ბიტრეიტი / კამერა", en: "Bitrate / camera", ru: "Битрейт / камера" })}: <strong>{storageResult.bitrateMbpsPerCamera} Mbps</strong></p>
-                                        <p>{t("calculator.cctv.effectiveHours", { ka: "ეფექტური ჩაწერა", en: "Effective recording", ru: "Эффективная запись" })}: <strong>{storageResult.recordingHoursEquivalent} h/day</strong></p>
-                                        <p>{t("calculator.cctv.raw", { ka: "ვიდეოს სუფთა მოცულობა", en: "Raw video volume", ru: "Чистый объём видео" })}: <strong>{storageResult.rawTb} TB</strong></p>
-                                        <p>{t("calculator.cctv.required", { ka: "საჭირო HDD მარაგით", en: "Required HDD with reserve", ru: "Требуемый HDD с резервом" })}: <strong>{storageResult.requiredTb} TB</strong></p>
+                                <div className="space-y-4">
+                                    <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4" aria-live="polite" data-testid="cctv-storage-result">
+                                        <p className="font-semibold text-on-surface">
+                                            {t("calculator.cctv.storage", { ka: "HDD არქივის ზუსტი გამოთვლა", en: "HDD archive calculation", ru: "Расчёт HDD-архива" })}
+                                        </p>
+                                        <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                                            <p>{t("calculator.cctv.bitrate", { ka: "ბიტრეიტი / კამერა", en: "Bitrate / camera", ru: "Битрейт / камера" })}: <strong>{storageResult.bitrateMbpsPerCamera} Mbps</strong></p>
+                                            <p>{t("calculator.cctv.effectiveHours", { ka: "ეფექტური ჩაწერა", en: "Effective recording", ru: "Эффективная запись" })}: <strong>{storageResult.recordingHoursEquivalent} h/day</strong></p>
+                                            <p>{t("calculator.cctv.raw", { ka: "ვიდეოს სუფთა მოცულობა", en: "Raw video volume", ru: "Чистый объём видео" })}: <strong>{storageResult.rawTb} TB</strong></p>
+                                            <p>{t("calculator.cctv.required", { ka: "საჭირო HDD მარაგით", en: "Required HDD with reserve", ru: "Требуемый HDD с резервом" })}: <strong>{storageResult.requiredTb} TB</strong></p>
+                                            <p>{t("calculator.cctv.hddPlan", { ka: "რეკომენდებული დისკები", en: "Recommended HDDs", ru: "Рекомендуемые HDD" })}: <strong>{storageResult.diskCount} × {storageResult.recommendedDiskTb ?? 8} TB {storageResult.raid !== "none" ? `(${storageResult.raid.toUpperCase()})` : ""}</strong></p>
+                                            <p>{t("calculator.cctv.sataBays", { ka: "მინ. SATA ბეი ჩამწერში", en: "Min recorder SATA bays", ru: "Мин. отсеков SATA" })}: <strong>{storageResult.minSataBays} bay</strong></p>
+                                        </div>
+                                        <p className="mt-3 text-xs leading-5 text-on-surface-variant">
+                                            {t("calculator.cctv.note", { ka: "თუ კამერის რეალური Mbps იცით, მიუთითეთ — ეს ყველაზე ზუსტ შედეგს იძლევა. 0-ის შემთხვევაში ბიტრეიტი ითვლება MP, FPS და კოდეკით.", en: "Enter the camera's actual Mbps for maximum accuracy. When set to 0, bitrate is estimated from MP, FPS and codec.", ru: "Для максимальной точности укажите фактический Mbps камеры. При значении 0 битрейт оценивается по MP, FPS и кодеку." })}
+                                        </p>
                                     </div>
-                                    <p className="mt-3 text-xs leading-5 text-on-surface-variant">
-                                        {t("calculator.cctv.note", { ka: "თუ კამერის რეალური Mbps იცით, მიუთითეთ — ეს ყველაზე ზუსტ შედეგს იძლევა. 0-ის შემთხვევაში ბიტრეიტი ითვლება MP, FPS და კოდეკით.", en: "Enter the camera's actual Mbps for maximum accuracy. When set to 0, bitrate is estimated from MP, FPS and codec.", ru: "Для максимальной точности укажите фактический Mbps камеры. При значении 0 битрейт оценивается по MP, FPS и кодеку." })}
-                                    </p>
+
+                                    {upsResult ? (
+                                        <div className="rounded-2xl border border-secondary/25 bg-secondary/5 p-4" aria-live="polite" data-testid="cctv-ups-result">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <p className="font-semibold text-on-surface">
+                                                    {t("calculator.cctv.upsTitle", { ka: "UPS და ავტონომიური კვების კრიტერიუმები", en: "UPS & backup power sizing", ru: "Расчёт UPS и резервного питания" })}
+                                                </p>
+                                                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${upsResult.requiresExternalBattery ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : "bg-primary/10 text-primary"}`}>
+                                                    {upsResult.classLabel[locale === "en" || locale === "ru" ? locale : "ka"]}
+                                                </span>
+                                            </div>
+                                            <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                                                <p>{t("calculator.cctv.acLoad", { ka: "AC დატვირთვა", en: "AC load", ru: "Нагрузка AC" })}: <strong>{upsResult.acLoadWatts} W</strong></p>
+                                                <p>{t("calculator.cctv.minUps", { ka: "UPS მინიმუმი", en: "Min UPS rating", ru: "Мин. мощность UPS" })}: <strong>{upsResult.upsMinOutputWatts} W / {upsResult.upsMinVa} VA</strong></p>
+                                                {upsResult.runtimeHours > 0 ? (
+                                                    <>
+                                                        <p>{t("calculator.cctv.batteryEnergy", { ka: "ბატარეის ენერგია (Wh)", en: "Required battery energy", ru: "Энергия АКБ (Wh)" })}: <strong>{upsResult.batteryNominalWh} Wh ({upsResult.batteryAh12v} Ah @ 12V)</strong></p>
+                                                        <p>{t("calculator.cctv.batteryConfig", { ka: "რეკომენდებული ბატარეა", en: "Recommended battery", ru: "Рекомендуемая АКБ" })}: <strong>{upsResult.batteryConfigLabel}</strong></p>
+                                                    </>
+                                                ) : null}
+                                            </div>
+                                            <p className="mt-3 text-xs leading-5 text-on-surface-variant">
+                                                {upsResult.explanation[locale === "en" || locale === "ru" ? locale : "ka"]}
+                                            </p>
+                                        </div>
+                                    ) : null}
+
+                                    {cctvCompatibility.length > 0 ? (
+                                        <div className="rounded-2xl border border-outline-variant/25 bg-surface-container-low/60 p-4" aria-live="polite" data-testid="cctv-compatibility-checks">
+                                            <p className="font-semibold text-on-surface">
+                                                {t("calculator.cctv.compatTitle", { ka: "თავსებადობის ავტომატური შემოწმება", en: "Automated compatibility checks", ru: "Автоматическая проверка совместимости" })}
+                                            </p>
+                                            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                                                {cctvCompatibility.map((check) => {
+                                                    const lang = locale === "en" || locale === "ru" ? locale : "ka";
+                                                    const badgeClass =
+                                                        check.status === "pass"
+                                                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                                            : check.status === "warn"
+                                                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                                                              : "bg-error/15 text-error";
+                                                    return (
+                                                        <div
+                                                            className="flex items-start justify-between gap-2 rounded-xl border border-outline-variant/20 bg-surface px-3 py-2 text-xs"
+                                                            key={check.key}
+                                                        >
+                                                            <div className="min-w-0">
+                                                                <p className="font-semibold text-on-surface">{check.label[lang]}</p>
+                                                                <p className="mt-0.5 text-on-surface-variant">{check.detail[lang]}</p>
+                                                            </div>
+                                                            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${badgeClass}`}>
+                                                                {check.status}
+                                                            </span>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                            {compatibleRecorders.length > 0 ? (
+                                                <div className="mt-3 border-t border-outline-variant/20 pt-3">
+                                                    <p className="text-xs font-medium text-on-surface-variant">
+                                                        {t("calculator.cctv.matchingRecorders", { ka: "თავსებადი ჩამწერები არჩეულ კამერებზე", en: "Compatible recorders for selected cameras", ru: "Совместимые регистраторы для выбранных камер" })}:
+                                                    </p>
+                                                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                                        {compatibleRecorders.map(({ component, quantity }) => (
+                                                            <span
+                                                                className="rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary"
+                                                                key={component.key}
+                                                            >
+                                                                {quantity > 1 ? `${quantity}× ` : ""}
+                                                                {component.title}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            ) : null}
+                                        </div>
+                                    ) : null}
                                 </div>
                             ) : null}
 
@@ -833,7 +1160,13 @@ export default function ServiceCalculator({
                                     >
                                         <DynamicField
                                             disabled={field.key === "cable_meters" && values.cable_estimation_mode === "auto"}
-                                            field={profile.intercomCatalog ? intercomField(profile.intercomCatalog, field, values) : field}
+                                            field={
+                                                profile.intercomCatalog
+                                                    ? intercomField(profile.intercomCatalog, field, values)
+                                                    : profile.barrierCatalog
+                                                      ? barrierField(profile.barrierCatalog, field, values)
+                                                      : field
+                                            }
                                             onChange={(value) =>
                                                 updateField(field.key, value)
                                             }
@@ -854,6 +1187,59 @@ export default function ServiceCalculator({
                                         ru: `${values.monitor_count} мониторов · ${values.doors} панелей · ${values.switch_count} PoE-коммутаторов. Бюджет PoE: ${values.poe_required_w}Вт / ${values.poe_available_w}Вт. Агрегация: ${values.core_ports} портов. БП замка ≥${values.lock_psu_a}А @12В каждый.`,
                                     })}
                                 </p>
+                            ) : null}
+                            {serviceCompatibility && serviceCompatibility.checks.length > 0 ? (
+                                <div
+                                    className="rounded-2xl border border-outline-variant/25 bg-surface-container-low/60 p-4"
+                                    aria-live="polite"
+                                    data-testid="service-compatibility-checks"
+                                    data-compatibility-service={profile.slug}
+                                >
+                                    <p className="font-semibold text-on-surface">
+                                        {copy.compatTitle}
+                                    </p>
+                                    {serviceCompatibility.metrics.length > 0 ? (
+                                        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                                            {serviceCompatibility.metrics.map((metric, index) => {
+                                                const lang = locale === "en" || locale === "ru" ? locale : "ka";
+                                                return (
+                                                    <div
+                                                        className="rounded-xl border border-outline-variant/20 bg-surface px-3 py-2 text-xs"
+                                                        key={index}
+                                                    >
+                                                        <p className="text-on-surface-variant">{metric.label[lang]}</p>
+                                                        <p className="mt-0.5 font-semibold text-on-surface">{metric.value}</p>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    ) : null}
+                                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                                        {serviceCompatibility.checks.map((check) => {
+                                            const lang = locale === "en" || locale === "ru" ? locale : "ka";
+                                            const badgeClass =
+                                                check.status === "pass"
+                                                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                                    : check.status === "warn"
+                                                      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                                                      : "bg-error/15 text-error";
+                                            return (
+                                                <div
+                                                    className="flex items-start justify-between gap-2 rounded-xl border border-outline-variant/20 bg-surface px-3 py-2 text-xs"
+                                                    key={check.key}
+                                                >
+                                                    <div className="min-w-0">
+                                                        <p className="font-semibold text-on-surface">{check.label[lang]}</p>
+                                                        <p className="mt-0.5 text-on-surface-variant">{check.detail[lang]}</p>
+                                                    </div>
+                                                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${badgeClass}`}>
+                                                        {check.status}
+                                                    </span>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
                             ) : null}
                             {profile.packages.length ? (
                                 <fieldset>
@@ -930,130 +1316,36 @@ export default function ServiceCalculator({
                             </div>
 
                             {compatibleComponents.length ? (
-                                <div className="mt-6 grid gap-3">
-                                    {compatibleComponents.map((item) => {
-                                        const { component } = item;
-                                        const selection = selectionFor(item);
-                                        const technicalSpecs = technicalSpecsSummary(
-                                            component.technicalSpecs,
-                                            locale,
-                                        );
+                                <div className="mt-6 space-y-6">
+                                    {requiredComponents.length ? (
+                                        <div className="space-y-3" data-testid="required-components-list">
+                                            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-on-surface-variant">
+                                                {copy.coreComponentsTitle} ({requiredComponents.length})
+                                            </p>
+                                            <div className="grid gap-3">
+                                                {requiredComponents.map(renderComponentCard)}
+                                            </div>
+                                        </div>
+                                    ) : null}
 
-                                        return (
-                                            <article
-                                                className={`rounded-2xl border p-4 ${
-                                                    selection.selected
-                                                        ? "border-primary/40 bg-primary/5"
-                                                        : "border-outline-variant/20 bg-surface-container-low/50"
-                                                }`}
-                                                key={component.key}
-                                                data-component-key={component.key}
-                                            >
-                                                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                                                    <label className="flex min-w-0 cursor-pointer items-start gap-3">
-                                                        <input
-                                                            checked={selection.selected}
-                                                            className="mt-1 size-5 accent-primary"
-                                                            disabled={component.required}
-                                                            onChange={(event) =>
-                                                                updateSelection(item, {
-                                                                    selected:
-                                                                        event.target
-                                                                            .checked,
-                                                                })
-                                                            }
-                                                            type="checkbox"
-                                                        />
-                                                        <span className="min-w-0">
-                                                            <span className="flex flex-wrap items-center gap-2">
-                                                                <span className="font-semibold text-on-surface">
-                                                                    {component.title}
-                                                                </span>
-                                                                <span className="rounded-full bg-surface-container-high px-2 py-1 text-[11px] text-on-surface-variant">
-                                                                    {componentCategoryLabel(
-                                                                        component.category,
-                                                                        locale,
-                                                                    )}
-                                                                </span>
-                                                                {component.required ? (
-                                                                    <span className="rounded-full bg-error/10 px-2 py-1 text-[11px] text-error">
-                                                                        {copy.required}
-                                                                    </span>
-                                                                ) : component.recommended ? (
-                                                                    <span className="rounded-full bg-secondary/10 px-2 py-1 text-[11px] text-secondary">
-                                                                        {copy.recommended}
-                                                                    </span>
-                                                                ) : null}
-                                                            </span>
-                                                            {component.description ? (
-                                                                <span className="mt-1 block text-sm leading-5 text-on-surface-variant">
-                                                                    {component.description}
-                                                                </span>
-                                                            ) : null}
-                                                            {component.catalogName || component.brand || component.model ? (
-                                                                <span className="mt-1 block text-xs font-medium text-on-surface-variant">
-                                                                    {[component.catalogName, component.brand, component.model]
-                                                                        .filter(Boolean)
-                                                                        .join(" · ")}
-                                                                </span>
-                                                            ) : null}
-                                                            {technicalSpecs.length > 0 ? (
-                                                                <span className="mt-2 flex flex-wrap gap-1.5">
-                                                                    {technicalSpecs.map((spec) => (
-                                                                        <span
-                                                                            className="rounded-full bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary"
-                                                                            key={spec}
-                                                                        >
-                                                                            {spec}
-                                                                        </span>
-                                                                    ))}
-                                                                </span>
-                                                            ) : null}
-                                                            <span className="mt-2 block text-sm font-medium text-primary">
-                                                                {component.priceOnRequest ? priceOnRequest : money(
-                                                                    component.unitPrice,
-                                                                    profile.currency,
-                                                                    locale,
-                                                                )}
-                                                            </span>
-                                                        </span>
-                                                    </label>
-
-                                                    <label className="grid w-full shrink-0 gap-1 text-xs text-on-surface-variant sm:w-28">
-                                                        <span>{copy.quantity}</span>
-                                                        <input
-                                                            className="min-h-11 rounded-xl border border-outline-variant/30 bg-surface px-3 text-on-surface outline-none focus:border-primary disabled:opacity-50"
-                                                            disabled={!selection.selected || component.quantityLocked}
-                                                            min={Math.max(
-                                                                component.required ? 1 : 0,
-                                                                component.minimumQuantity,
-                                                            )}
-                                                            max={
-                                                                component.maximumQuantity ??
-                                                                undefined
-                                                            }
-                                                            onChange={(event) =>
-                                                                updateSelection(item, {
-                                                                    quantity:
-                                                                        clampComponentQuantity(
-                                                                            component,
-                                                                            Number(
-                                                                                event
-                                                                                    .target
-                                                                                    .value,
-                                                                            ) || 0,
-                                                                        ),
-                                                                })
-                                                            }
-                                                            step="1"
-                                                            type="number"
-                                                            value={selection.quantity}
-                                                        />
-                                                    </label>
-                                                </div>
-                                            </article>
-                                        );
-                                    })}
+                                    {recommendedAddonComponents.length ? (
+                                        <div
+                                            className="space-y-3 border-t border-outline-variant/20 pt-5"
+                                            data-testid="recommended-addons-list"
+                                        >
+                                            <div>
+                                                <p className="text-sm font-semibold text-on-surface">
+                                                    {copy.recommendedAddonsTitle} ({recommendedAddonComponents.length})
+                                                </p>
+                                                <p className="mt-0.5 text-xs leading-5 text-on-surface-variant">
+                                                    {copy.recommendedAddonsNote}
+                                                </p>
+                                            </div>
+                                            <div className="grid gap-3">
+                                                {recommendedAddonComponents.map(renderComponentCard)}
+                                            </div>
+                                        </div>
+                                    ) : null}
                                 </div>
                             ) : (
                                 <p className="mt-6 rounded-xl border border-dashed border-outline-variant/40 px-4 py-6 text-sm text-on-surface-variant">

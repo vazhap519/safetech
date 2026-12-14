@@ -131,4 +131,100 @@ class CctvEngineeringCalculatorTest extends TestCase
         $this->assertEqualsWithDelta(0.432, $result['storage_raw_tb'], 0.001);
         $this->assertEqualsWithDelta(0.576, $result['storage_required_tb'], 0.001);
     }
+
+    public function test_five_cameras_four_hours_ups_calculates_exact_criteria_and_external_battery_recommendation(): void
+    {
+        $result = (new CctvEngineeringCalculator)->calculate([
+            'system_type' => 'ip',
+            'days' => 14,
+            'reserve_percent' => 20,
+            'runtime_hours' => 4,
+            'nvr_watts' => 25,
+            'switch_watts' => 10,
+            'poe_efficiency_percent' => 88,
+            'groups' => [[
+                'count' => 5,
+                'megapixels' => 4,
+                'fps' => 15,
+                'codec' => 'h265',
+                'bitrate_mbps' => 0,
+                'mode' => 'continuous',
+                'camera_watts' => 8,
+                'power_type' => 'poe',
+            ]],
+        ]);
+
+        // 25 + 10 + (40 / 0.88) = 80.4545 -> 80.5 W
+        $this->assertEqualsWithDelta(80.5, $result['ac_load_watts'], 0.1);
+        $this->assertEqualsWithDelta(100.6, $result['ups_min_output_watts'], 0.2);
+        $this->assertSame(144, $result['ups_min_va']);
+        $this->assertEqualsWithDelta(473.3, $result['battery_nominal_wh'], 0.3);
+
+        $ups = $result['ups_recommendation'];
+        $this->assertSame('long_runtime_external_battery', $ups['tier']);
+        $this->assertTrue($ups['requires_external_battery']);
+        $this->assertEqualsWithDelta(39.4, $ups['battery_ah_12v'], 0.2);
+        $this->assertSame(40, $ups['battery_unit_ah']);
+        $this->assertSame(1, $ups['battery_units']);
+        $this->assertLessThan(1.2, $ups['internal_1000va_runtime_hours']);
+        $this->assertGreaterThanOrEqual(4.0, $ups['estimated_bank_runtime_hours']);
+        $this->assertStringContainsString('80.5W', $ups['why_ka']);
+        $this->assertStringNotContainsString('80.4545', $ups['why_ka']);
+    }
+
+    public function test_raid_one_and_raid_five_storage_plans_calculate_exact_disks_and_bays(): void
+    {
+        $calculator = new CctvEngineeringCalculator;
+        $base = [
+            'days' => 14,
+            'reserve_percent' => 20,
+            'max_hdd_tb' => 8,
+            'groups' => [[
+                'count' => 4,
+                'megapixels' => 4,
+                'fps' => 15,
+                'codec' => 'h265',
+                'bitrate_mbps' => 0,
+                'mode' => 'continuous',
+            ]],
+        ];
+
+        $raid1 = $calculator->calculate(array_merge($base, ['raid' => 'raid1']));
+        $this->assertSame('raid1', $raid1['storage_plan']['raid']);
+        $this->assertSame(2, $raid1['storage_plan']['disk_count']);
+        $this->assertSame(2, $raid1['storage_plan']['min_sata_bays']);
+        $this->assertSame(4, $raid1['storage_plan']['recommended_disk_tb']);
+
+        $raid5 = $calculator->calculate(array_merge($base, ['raid' => 'raid5']));
+        $this->assertSame('raid5', $raid5['storage_plan']['raid']);
+        $this->assertSame(3, $raid5['storage_plan']['disk_count']);
+        $this->assertSame(3, $raid5['storage_plan']['min_sata_bays']);
+        $this->assertSame(2, $raid5['storage_plan']['recommended_disk_tb']);
+    }
+
+    public function test_short_backup_runtime_recommends_compact_line_interactive_ups(): void
+    {
+        $result = (new CctvEngineeringCalculator)->calculate([
+            'system_type' => 'analog',
+            'runtime_hours' => 0.5,
+            'nvr_watts' => 15,
+            'switch_watts' => 0,
+            'dc_psu_efficiency_percent' => 85,
+            'groups' => [[
+                'count' => 4,
+                'megapixels' => 2,
+                'fps' => 15,
+                'codec' => 'h265',
+                'bitrate_mbps' => 0,
+                'mode' => 'continuous',
+                'camera_watts' => 4.5,
+                'power_type' => 'dc',
+                'voltage' => 12,
+            ]],
+        ]);
+
+        $this->assertSame('analog', $result['system_type']);
+        $this->assertSame('compact_line_interactive', $result['ups_recommendation']['tier']);
+        $this->assertFalse($result['ups_recommendation']['requires_external_battery']);
+    }
 }

@@ -56,6 +56,11 @@ class SupplierResource extends Resource
             TextColumn::make('contact_person')->label('საკონტაქტო პირი')->searchable(),
             TextColumn::make('phone')->label('ტელეფონი'),
             TextColumn::make('email')->label('ელფოსტა')->searchable(),
+            TextColumn::make('website')
+                ->label('ვებგვერდი')
+                ->url(fn (Supplier $record): ?string => $record->website ?: null, shouldOpenInNewTab: true)
+                ->color('primary')
+                ->limit(35),
             TextColumn::make('catalog_items_count')->counts('catalogItems')->label('პოზიციები'),
             TextColumn::make('offers_count')->counts('offers')->label('შეთავაზებები'),
             IconColumn::make('is_active')->label('აქტიური')->boolean(),

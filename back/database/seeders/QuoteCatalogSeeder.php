@@ -41,5 +41,8 @@ final class QuoteCatalogSeeder extends Seeder
         // Populate verified real NeoTech (shop.neotech.ge) prices and models for
         // unpriced hardware items & factory ready kits without overwriting admin edits.
         $this->call(NeotechCatalogPriceSeeder::class);
+
+        // Populate Intellcom Group supplier links and canonical CCTV/UPS technical specs.
+        $this->call(CctvSupplierCatalogSeeder::class);
     }
 }

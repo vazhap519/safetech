@@ -24,7 +24,7 @@ final class BarrierConfigurator
             $config['barrier_id'] = $barrierId;
             $barrier = $barriers[$barrierId];
 
-            if (! in_array($length, (array) ($barrier['boom_lengths'] ?? []), true)) {
+            if (! $this->barrierWorks($barrier, $length, $type)) {
                 $config['boom_length'] = (float) (($barrier['boom_lengths'][0] ?? 3));
             }
         }

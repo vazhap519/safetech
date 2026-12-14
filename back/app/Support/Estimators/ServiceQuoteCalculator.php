@@ -10,6 +10,7 @@ use App\Support\Calculators\CalculatorProfileBuilder;
 use App\Support\Calculators\CanonicalServiceCalculator;
 use App\Support\Calculators\CatalogCompatibility;
 use App\Support\Calculators\CctvEngineeringCalculator;
+use App\Support\Calculators\CctvSupplierDirectory;
 use App\Support\Calculators\IntercomPlanner;
 
 final class ServiceQuoteCalculator
@@ -195,6 +196,7 @@ final class ServiceQuoteCalculator
         $catalog = QuoteCatalogItem::query()
             ->where('service_id', $service->getKey())
             ->where('is_active', true)
+            ->with(['supplierRelation', 'supplierOffers.supplier'])
             ->get()
             ->keyBy('component_key');
 
@@ -289,6 +291,8 @@ final class ServiceQuoteCalculator
                 }
             }
 
+            $supplierLinks = CctvSupplierDirectory::linksForCatalogItem($catalogItem, $key);
+
             $components[] = [
                 'key' => $key,
                 'category' => $category,
@@ -304,6 +308,8 @@ final class ServiceQuoteCalculator
                 'sale_total' => $saleTotal,
                 'cost_total' => $costTotal,
                 'supplier' => $catalogItem?->supplier,
+                'supplier_url' => $catalogItem?->supplier_url ?: ($supplierLinks[0]['url'] ?? null),
+                'supplier_links' => $supplierLinks,
                 'brand' => $catalogItem?->brand,
                 'model' => $catalogItem?->model,
                 'warranty_months' => $catalogItem?->warranty_months,
@@ -634,7 +640,12 @@ final class ServiceQuoteCalculator
         $values['project_count'] = 1;
 
         if (isset($config['barrier_quote_version'])) {
-            return (new BarrierConfigurator)->normalize($values);
+            $normalized = (new BarrierConfigurator)->normalize($values);
+            $normalized['project_count'] = 1;
+            $lanes = max(1, min(8, (int) ($normalized['lanes'] ?? 1)));
+            $normalized['lpr_rj45_count'] = (($normalized['access_mode'] ?? '') === 'lpr') ? $lanes * 4 : 0;
+
+            return $normalized;
         }
 
         if (isset($config['intercom_version'])) {
@@ -649,10 +660,22 @@ final class ServiceQuoteCalculator
 
             $values['estimated_average_run_m'] = round($averageRun, 1);
             $values['estimated_cable_meters'] = $estimatedCable;
+            $cableType = strtolower(trim((string) ($values['cable_type'] ?? '')));
+            $values['cable_type'] = $cableType !== '' ? $cableType : 'cat6';
 
             if (($values['cable_estimation_mode'] ?? 'auto') === 'auto') {
                 $values['cable_meters'] = $estimatedCable;
             }
+
+            $aps = max(0, (int) ($values['access_points'] ?? 0));
+            $values['rj45_connector_count'] = $points > 0 ? ($points * 2 + 10) : 0;
+            $values['patch_cord_count'] = $points * 2;
+            $values['total_network_endpoints'] = $points + $aps + 1;
+            $patchPanels = (int) ceil(max(1, $points) / 24);
+            $switches = (int) ceil(max(1, $points + $aps + 1) / 24);
+            $rawU = (int) ceil(($patchPanels * 2 + $switches + 4) * 1.3);
+            $values['recommended_rack_u'] = collect([6, 9, 12, 15, 18, 22, 27, 32, 42])
+                ->first(fn (int $u): bool => $u >= $rawU) ?? 42;
         }
 
         if (array_key_exists('resolution', $values)) {
@@ -660,25 +683,76 @@ final class ServiceQuoteCalculator
             $values['resolution_mp'] = $resolution ?: 4;
         }
 
-        if (array_key_exists('camera_count', $values) && array_key_exists('recording_days', $values)
-            && (! is_numeric($values['required_storage_tb'] ?? null) || (float) $values['required_storage_tb'] <= 0)) {
-            $resolution = (float) preg_replace('/[^\d.]/', '', (string) ($values['resolution'] ?? '4'));
-            $storage = (new CctvEngineeringCalculator)->calculate([
+        if (array_key_exists('camera_count', $values) && array_key_exists('recording_days', $values)) {
+            $cameraCount = max(0, (int) ($values['camera_count'] ?? 0));
+            $values['cctv_rj45_count'] = $cameraCount > 0 ? ($cameraCount * 2 + 4) : 0;
+            $systemType = strtolower((string) ($values['camera_technology'] ?? 'ip')) === 'analog' ? 'analog' : 'ip';
+            $resolution = (float) preg_replace('/[^\d.]/', '', (string) ($values['resolution'] ?? '4')) ?: 4;
+            $raid = in_array($values['storage_raid'] ?? 'none', ['none', 'raid1', 'raid5'], true)
+                ? (string) $values['storage_raid']
+                : 'none';
+            $cameraWattsEach = $systemType === 'analog'
+                ? ($resolution >= 8 ? 6.5 : ($resolution >= 4 ? 5.5 : 4.5))
+                : ($resolution >= 8 ? 10.0 : ($resolution >= 4 ? 8.0 : 6.0));
+            $recorderWatts = $systemType === 'analog'
+                ? ($cameraCount > 16 ? 30 : ($cameraCount > 8 ? 20 : 15))
+                : ($cameraCount > 16 ? 35 : ($cameraCount > 8 ? 25 : 18));
+            $switchWatts = $systemType === 'analog'
+                ? 0
+                : ($cameraCount > 8 ? 15 : 8);
+
+            $engineering = (new CctvEngineeringCalculator)->calculate([
+                'system_type' => $systemType,
+                'raid' => $raid,
                 'days' => $values['recording_days'] ?? 14,
                 'reserve_percent' => $values['storage_reserve_percent'] ?? 20,
+                'runtime_hours' => is_numeric($values['backup_runtime_hours'] ?? null)
+                    ? (float) $values['backup_runtime_hours']
+                    : 0.0,
+                'nvr_watts' => $recorderWatts,
+                'switch_watts' => $switchWatts,
+                'dc_psu_efficiency_percent' => $systemType === 'analog' ? 85 : 100,
                 'groups' => [[
-                    'count' => $values['camera_count'] ?? 0,
-                    'megapixels' => $resolution ?: 4,
+                    'count' => $cameraCount,
+                    'megapixels' => $resolution,
                     'fps' => $values['recording_fps'] ?? 15,
                     'codec' => $values['recording_codec'] ?? 'h265',
                     'bitrate_mbps' => $values['video_bitrate_mbps'] ?? 0,
                     'mode' => $values['recording_mode'] ?? 'continuous',
                     'hours_per_day' => $values['recording_hours_per_day'] ?? 24,
                     'motion_percent' => $values['motion_recording_percent'] ?? 35,
+                    'camera_watts' => $cameraWattsEach,
+                    'power_type' => $systemType === 'analog' ? 'dc' : 'poe',
+                    'voltage' => $systemType === 'analog' ? 12 : 48,
                 ]],
             ]);
-            $values['required_storage_tb'] = $storage['storage_required_tb'];
-            $values['video_bandwidth_mbps'] = $storage['video_peak_mbps'];
+
+            if (! is_numeric($values['required_storage_tb'] ?? null) || (float) $values['required_storage_tb'] <= 0) {
+                $values['required_storage_tb'] = $engineering['storage_required_tb'];
+                $values['video_bandwidth_mbps'] = $engineering['video_peak_mbps'];
+                $values['required_disk_count'] = $engineering['storage_plan']['disks_8tb_equivalent'];
+            } else {
+                $preSetTb = (float) $values['required_storage_tb'];
+                $baseDisks = max(1, (int) ceil($preSetTb / 8));
+                $values['required_disk_count'] = match ($raid) {
+                    'raid1' => $baseDisks * 2,
+                    'raid5' => max(3, $baseDisks + 1),
+                    default => $baseDisks,
+                };
+            }
+
+            $values['required_raid_bays'] = match ($raid) {
+                'raid5' => 3,
+                'raid1' => 2,
+                default => 1,
+            };
+            $values['poe_budget_required_watts'] = $systemType === 'ip' ? $engineering['poe_budget_watts'] : 0.0;
+            $values['ups_tier'] = $engineering['ups_recommendation']['tier'];
+            $values['ups_requires_external_battery'] = $engineering['ups_recommendation']['requires_external_battery'] ? '1' : '0';
+            $values['ups_battery_units'] = $engineering['ups_recommendation']['battery_units'];
+            $values['ups_ac_load_watts'] = $engineering['ac_load_watts'];
+            $values['ups_min_va'] = $engineering['ups_min_va'];
+            $values['ups_battery_wh'] = $engineering['battery_nominal_wh'];
         }
 
         return $values;
