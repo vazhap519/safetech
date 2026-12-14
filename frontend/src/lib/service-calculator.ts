@@ -1,5 +1,5 @@
 import { intercomValues, type IntercomCatalog } from "./intercom-calculator";
-import { calculateCctvStorage } from "./cctv-storage-calculator";
+import { calculateCctvStorage, calculateCctvUps } from "./cctv-storage-calculator";
 
 export type CalculatorOption = {
     value: string;
@@ -211,18 +211,31 @@ export function withDerivedCalculatorValues(
 
     if (profile.fields.some((field) => field.key === "camera_count")) {
         const storage = calculateCctvStorage(derived);
+        const ups = calculateCctvUps(derived);
         const resolutionMp = Number(
             String(derived.resolution ?? "4mp").replace(/[^\d.]/g, ""),
         ) || 4;
+        const raid = String(derived.storage_raid ?? "none").toLowerCase();
+        const requiredRaidBays = raid === "raid5" ? 3 : raid === "raid1" ? 2 : 1;
 
         derived = {
             ...derived,
             resolution_mp: resolutionMp,
+            required_raid_bays: requiredRaidBays,
             ...(storage
                 ? {
                     required_storage_tb: storage.requiredTb,
+                    required_disk_count: storage.disks8tbEquivalent,
                     video_bandwidth_mbps:
                         Math.round(storage.bitrateMbpsPerCamera * Number(derived.camera_count || 0) * 100) / 100,
+                }
+                : {}),
+            ...(ups
+                ? {
+                    poe_budget_required_watts: ups.systemType === "ip" ? ups.poeBudgetWatts : 0,
+                    ups_tier: ups.tier,
+                    ups_requires_external_battery: ups.requiresExternalBattery ? "1" : "0",
+                    ups_battery_units: ups.batteryUnits,
                 }
                 : {}),
         };
@@ -334,6 +347,9 @@ export function getCompatibleComponents(
     packageKey: string,
 ): CompatibleCalculatorComponent[] {
     if (profile.intercomCatalog) values = intercomValues(profile.intercomCatalog, values);
+    if (profile.fields.some((field) => field.key === "camera_count")) {
+        values = withDerivedCalculatorValues(profile, values);
+    }
     const compatible = profile.components
         .filter((component) =>
             component.rules.every((rule) =>
@@ -351,6 +367,33 @@ export function getCompatibleComponents(
             usedExclusiveGroups.add(component.exclusiveGroup);
             return true;
         })
+        .map((component) => ({
+            component,
+            quantity: calculatedComponentQuantity(component, values),
+        }))
+        .filter(({ quantity }) => quantity > 0);
+}
+
+export function getCompatibleRecorders(
+    profile: CalculatorProfile,
+    values: CalculatorValues,
+    projectSize: string,
+    propertyType: string,
+    packageKey: string,
+): CompatibleCalculatorComponent[] {
+    if (profile.fields.some((field) => field.key === "camera_count")) {
+        values = withDerivedCalculatorValues(profile, values);
+    }
+
+    return profile.components
+        .filter(
+            (component) =>
+                component.category === "recorder"
+                && component.rules.every((rule) =>
+                    ruleMatches(rule, values, projectSize, propertyType, packageKey),
+                ),
+        )
+        .sort((left, right) => right.priority - left.priority)
         .map((component) => ({
             component,
             quantity: calculatedComponentQuantity(component, values),

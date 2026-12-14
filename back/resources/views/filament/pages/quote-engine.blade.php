@@ -129,6 +129,35 @@
         </section>
     @endif
 
+    @php($cctvSummary = $this->cctvEngineeringSummary())
+    @if($cctvSummary)
+        @php($eng = $cctvSummary['engineering'])
+        @php($compat = $cctvSummary['compatibility'])
+        @php($ups = $eng['ups_recommendation'] ?? [])
+        <section class="qe-card">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+                <div>
+                    <h2 class="text-lg font-bold">CCTV საინჟინრო კონტროლი (HDD, UPS და თავსებადობა)</h2>
+                    <p class="qe-note">ავტომატური ტექნიკური შემოწმება არჩეულ კონფიგურაციაზე ({{ ($compat['system_type'] ?? 'ip') === 'analog' ? 'Analog → DVR' : 'IP → NVR' }}).</p>
+                </div>
+                <a class="fi-btn fi-color-gray" href="{{ \App\Filament\Pages\CctvEngineeringPage::getUrl() }}">სრული საინჟინრო კალკულატორი ↗</a>
+            </div>
+            <div class="qe-grid mb-4">
+                <div class="qe-metric"><span class="qe-note">საჭირო HDD</span><strong>{{ $eng['storage_required_tb'] }} TB</strong><span class="qe-note">{{ $eng['storage_plan']['label_ka'] ?? '' }}</span></div>
+                <div class="qe-metric"><span class="qe-note">პიკური ნაკადი</span><strong>{{ $eng['video_peak_mbps'] }} Mbps</strong><span class="qe-note">რეზერვით: {{ $eng['network_recommended_mbps'] }} Mbps</span></div>
+                <div class="qe-metric"><span class="qe-note">UPS კრიტერიუმი ({{ $eng['runtime_hours'] }} სთ)</span><strong>{{ $eng['runtime_hours'] > 0 ? ($eng['ac_load_watts'].' W / '.$eng['ups_min_va'].' VA') : 'გარეშე' }}</strong><span class="qe-note">{{ $ups['battery_config_label'] ?? '—' }}</span></div>
+                <div class="qe-metric"><span class="qe-note">თავსებადობა</span><strong>{{ $compat['all_passed'] ? '✓ PASS' : '⚠ შეამოწმეთ' }}</strong><span class="qe-note">{{ $ups['class_label_ka'] ?? '' }}</span></div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                @foreach($compat['tests'] as $test)
+                    <span class="rounded-full px-3 py-1 text-xs font-semibold {{ $test['status'] === 'PASS' ? 'bg-success-500/15 text-success-600' : ($test['status'] === 'WARN' ? 'bg-warning-500/15 text-warning-600' : 'bg-danger-500/15 text-danger-600') }}" title="{{ $test['detail'] }}">
+                        {{ $test['status'] }} · {{ $test['name'] }}
+                    </span>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
     <section class="qe-card">
         <div class="flex items-start justify-between gap-4 flex-wrap mb-4">
             <div>
@@ -152,7 +181,7 @@
                         <th>ფასნამატი</th>
                         <th>გაყიდვა</th>
                         <th>ჯამი</th>
-                        <th>მომწოდებელი</th>
+                        <th>მომწოდებელი (ადმინი)</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -189,7 +218,21 @@
                                 <input type="number" min="0" step=".01" value="{{ $component['sale_price'] }}" wire:change="setComponentValue('{{ $component['key'] }}', 'sale_price', $event.target.value)">
                             </td>
                             <td class="qe-money"><strong>{{ number_format((float)$component['sale_total'], 2, '.', ' ') }} ₾</strong></td>
-                            <td class="qe-note">{{ $component['supplier'] ?: '—' }}</td>
+                            <td class="qe-note">
+                                <div>{{ $component['supplier'] ?: '—' }}</div>
+                                @if(!empty($component['supplier_links']))
+                                    <div class="flex flex-wrap gap-1 mt-1">
+                                        @foreach($component['supplier_links'] as $link)
+                                            <a
+                                                class="inline-flex items-center rounded border border-sky-400/50 px-1.5 py-0.5 text-[11px] font-semibold text-sky-500 hover:bg-sky-500/10"
+                                                href="{{ $link['url'] }}"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                            >{{ $link['label'] }}@if($link['price'] !== null) ({{ number_format((float)$link['price'], 2) }}₾)@endif ↗</a>
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </td>
                         </tr>
                     @empty
                         <tr><td colspan="8" class="qe-note">არჩეული პარამეტრებისთვის კომპონენტები ვერ მოიძებნა.</td></tr>

@@ -6,6 +6,7 @@ use App\Models\QuoteCatalogItem;
 use App\Models\Service;
 use App\Models\Supplier;
 use App\Models\SupplierOffer;
+use App\Support\Calculators\CctvSupplierDirectory;
 use Illuminate\Database\Seeder;
 
 /**
@@ -56,6 +57,8 @@ final class NeotechCatalogPriceSeeder extends Seeder
                 continue;
             }
 
+            $kitUrl = CctvSupplierDirectory::neotechUrlForKey($kit['component_key']) ?? 'https://shop.neotech.ge/cctv-ka/';
+
             $item = QuoteCatalogItem::query()->firstOrCreate(
                 [
                     'service_id' => $service->getKey(),
@@ -69,6 +72,7 @@ final class NeotechCatalogPriceSeeder extends Seeder
                     'sku' => $kit['sku'],
                     'supplier_id' => $supplier->getKey(),
                     'supplier' => $supplier->name,
+                    'supplier_url' => $kitUrl,
                     'purchase_price' => $kit['price'],
                     'currency' => 'GEL',
                     'exchange_rate' => 1,
@@ -80,7 +84,11 @@ final class NeotechCatalogPriceSeeder extends Seeder
                 ],
             );
 
-            $this->seedSupplierOffer($item, $supplier, $kit['price'], $kit['notes']);
+            if (blank($item->supplier_url) && ($item->supplier_id === null || $item->supplier_id === $supplier->getKey())) {
+                $item->update(['supplier_url' => $kitUrl]);
+            }
+
+            $this->seedSupplierOffer($item, $supplier, $kit['price'], $kit['notes'], $kitUrl);
         }
 
         foreach ($this->componentEntries() as $entry) {
@@ -98,7 +106,12 @@ final class NeotechCatalogPriceSeeder extends Seeder
                 continue;
             }
 
-            $this->seedSupplierOffer($item, $supplier, $entry['price'], $entry['notes']);
+            $entryUrl = CctvSupplierDirectory::neotechUrlForKey($entry['component_key']) ?? 'https://shop.neotech.ge/';
+            $this->seedSupplierOffer($item, $supplier, $entry['price'], $entry['notes'], $entryUrl);
+
+            if (blank($item->supplier_url) && ($item->supplier_id === null || $item->supplier_id === $supplier->getKey())) {
+                $item->update(['supplier_url' => $entryUrl]);
+            }
 
             // Never overwrite administrator-entered or Excel-imported prices.
             if ($item->purchase_price !== null || $item->sale_price !== null) {
@@ -108,6 +121,7 @@ final class NeotechCatalogPriceSeeder extends Seeder
             $item->update([
                 'supplier_id' => $supplier->getKey(),
                 'supplier' => $supplier->name,
+                'supplier_url' => $entryUrl,
                 'brand' => $entry['brand'],
                 'model' => $entry['model'],
                 'sku' => $entry['sku'],
@@ -127,13 +141,15 @@ final class NeotechCatalogPriceSeeder extends Seeder
         Supplier $supplier,
         float $price,
         string $notes,
+        ?string $productUrl = null,
     ): void {
-        SupplierOffer::query()->firstOrCreate(
+        $offer = SupplierOffer::query()->firstOrCreate(
             [
                 'quote_catalog_item_id' => $item->getKey(),
                 'supplier_id' => $supplier->getKey(),
             ],
             [
+                'product_url' => $productUrl,
                 'purchase_price' => $price,
                 'currency' => 'GEL',
                 'exchange_rate' => 1,
@@ -143,6 +159,10 @@ final class NeotechCatalogPriceSeeder extends Seeder
                 'notes' => $notes,
             ],
         );
+
+        if ($productUrl && blank($offer->product_url)) {
+            $offer->update(['product_url' => $productUrl]);
+        }
     }
 
     /**

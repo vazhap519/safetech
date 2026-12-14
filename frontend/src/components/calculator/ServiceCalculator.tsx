@@ -10,12 +10,17 @@ import {
 import Icon from "@/components/ui/Icon";
 import { trackEvent } from "@/lib/analytics";
 import { intercomValues, intercomField } from "@/lib/intercom-calculator";
-import { calculateCctvStorage } from "@/lib/cctv-storage-calculator";
+import {
+    calculateCctvStorage,
+    calculateCctvUps,
+    evaluateCctvPublicCompatibility,
+} from "@/lib/cctv-storage-calculator";
 import {
     calculateConfiguratorTotals,
     calculateEstimateBreakdown,
     clampComponentQuantity,
     getCompatibleComponents,
+    getCompatibleRecorders,
     initialCalculatorValues,
     withDerivedCalculatorValues,
     type CalculatorEstimateBreakdown,
@@ -233,6 +238,9 @@ function technicalSpecsSummary(
 ) {
     if (!specs) return [];
 
+    const lang: "ka" | "en" | "ru" =
+        locale === "en" || locale === "ru" ? locale : "ka";
+
     const labels = {
         channels: { ka: "არხი", en: "channels", ru: "каналов" },
         poe_ports: { ka: "PoE პორტი", en: "PoE ports", ru: "PoE-портов" },
@@ -240,21 +248,47 @@ function technicalSpecsSummary(
     } as const;
     const items: string[] = [];
 
+    if (specs.signal_type === "ip") items.push("IP / PoE");
+    if (specs.signal_type === "analog") {
+        items.push(lang === "en" ? "Analog HD" : lang === "ru" ? "Аналог HD" : "ანალოგური HD");
+    }
+    if (specs.recorder_type === "nvr") items.push("NVR");
+    if (specs.recorder_type === "dvr") items.push("DVR / XVR");
+
     for (const key of ["channels", "poe_ports", "sata_bays"] as const) {
         const value = specs[key];
         if (typeof value === "number" && value > 0) {
-            items.push(`${value} ${labels[key][locale as "ka" | "en" | "ru"] ?? labels[key].ka}`);
+            items.push(`${value} ${labels[key][lang]}`);
         }
     }
 
-    if (typeof specs.incoming_bandwidth_mbps === "number") {
+    if (typeof specs.poe_budget_watts === "number" && specs.poe_budget_watts > 0) {
+        items.push(`PoE ${specs.poe_budget_watts} W`);
+    }
+    if (typeof specs.incoming_bandwidth_mbps === "number" && specs.incoming_bandwidth_mbps > 0) {
         items.push(`${specs.incoming_bandwidth_mbps} Mbps`);
     }
-    if (typeof specs.max_resolution_mp === "number") {
+    if (typeof specs.max_resolution_mp === "number" && specs.max_resolution_mp > 0) {
         items.push(`${specs.max_resolution_mp} MP`);
     }
-    if (typeof specs.max_hdd_tb === "number") {
+    if (typeof specs.max_hdd_tb === "number" && specs.max_hdd_tb > 0) {
         items.push(`${specs.max_hdd_tb} TB/HDD`);
+    }
+    if (typeof specs.ups_va === "number" && specs.ups_va > 0) {
+        const wattsPart = typeof specs.ups_watts === "number" && specs.ups_watts > 0 ? ` / ${specs.ups_watts} W` : "";
+        items.push(`${specs.ups_va} VA${wattsPart}`);
+    }
+    if (typeof specs.battery_wh === "number" && specs.battery_wh > 0) {
+        items.push(`${specs.battery_wh} Wh`);
+    }
+    if (specs.supports_external_battery === true) {
+        items.push(
+            lang === "en"
+                ? "External battery"
+                : lang === "ru"
+                  ? "Под внешнюю АКБ"
+                  : "გარე აკუმულატორით",
+        );
     }
     if (Array.isArray(specs.raid_levels) && specs.raid_levels.length > 0) {
         items.push(specs.raid_levels.map((value) => value.toUpperCase()).join(" / "));
@@ -340,9 +374,17 @@ export default function ServiceCalculator({
         () => isCctvProfile ? calculateCctvStorage(configuredValues) : null,
         [isCctvProfile, configuredValues],
     );
+    const upsResult = useMemo(
+        () => isCctvProfile ? calculateCctvUps(configuredValues) : null,
+        [isCctvProfile, configuredValues],
+    );
     const values = useMemo(
         () => storageResult
-            ? { ...configuredValues, required_storage_tb: storageResult.requiredTb }
+            ? {
+                ...configuredValues,
+                required_storage_tb: storageResult.requiredTb,
+                required_disk_count: storageResult.disks8tbEquivalent,
+            }
             : configuredValues,
         [configuredValues, storageResult],
     );
@@ -374,6 +416,20 @@ export default function ServiceCalculator({
                   )
                 : [],
         [profile, values, projectSize, propertyType, packageKey, configurationReady],
+    );
+    const compatibleRecorders = useMemo(
+        () =>
+            profile && isCctvProfile && configurationReady
+                ? getCompatibleRecorders(profile, values, projectSize, propertyType, packageKey)
+                : [],
+        [profile, isCctvProfile, configurationReady, values, projectSize, propertyType, packageKey],
+    );
+    const cctvCompatibility = useMemo(
+        () =>
+            isCctvProfile && storageResult && upsResult
+                ? evaluateCctvPublicCompatibility(values, storageResult, upsResult, compatibleComponents)
+                : [],
+        [isCctvProfile, values, storageResult, upsResult, compatibleComponents],
     );
     const selections = useMemo(
         () => (profile ? selectionsByService[profile.slug] ?? {} : {}),
@@ -683,7 +739,15 @@ export default function ServiceCalculator({
                         key: "calculator_storage",
                         label: t("calculator.cctv.required", { ka: "საჭირო HDD მარაგით", en: "Required HDD with reserve", ru: "Требуемый HDD с резервом" }),
                         type: "calculator",
-                        value: `${storageResult.requiredTb} TB (${storageResult.bitrateMbpsPerCamera} Mbps/camera)`,
+                        value: `${storageResult.requiredTb} TB (${storageResult.diskCount} × ${storageResult.recommendedDiskTb ?? 8} TB, ${storageResult.bitrateMbpsPerCamera} Mbps/cam)`,
+                    }]
+                    : []),
+                ...(upsResult && upsResult.runtimeHours > 0
+                    ? [{
+                        key: "calculator_ups",
+                        label: t("calculator.cctv.upsCriteria", { ka: "UPS კრიტერიუმები", en: "UPS criteria", ru: "Критерии UPS" }),
+                        type: "calculator",
+                        value: `${upsResult.runtimeHours}h · ${upsResult.acLoadWatts}W / min ${upsResult.upsMinVa}VA · ${upsResult.batteryConfigLabel}`,
                     }]
                     : []),
             ],
@@ -790,19 +854,100 @@ export default function ServiceCalculator({
                             </div>
 
                             {storageResult ? (
-                                <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4" aria-live="polite" data-testid="cctv-storage-result">
-                                    <p className="font-semibold text-on-surface">
-                                        {t("calculator.cctv.storage", { ka: "HDD არქივის ზუსტი გამოთვლა", en: "HDD archive calculation", ru: "Расчёт HDD-архива" })}
-                                    </p>
-                                    <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
-                                        <p>{t("calculator.cctv.bitrate", { ka: "ბიტრეიტი / კამერა", en: "Bitrate / camera", ru: "Битрейт / камера" })}: <strong>{storageResult.bitrateMbpsPerCamera} Mbps</strong></p>
-                                        <p>{t("calculator.cctv.effectiveHours", { ka: "ეფექტური ჩაწერა", en: "Effective recording", ru: "Эффективная запись" })}: <strong>{storageResult.recordingHoursEquivalent} h/day</strong></p>
-                                        <p>{t("calculator.cctv.raw", { ka: "ვიდეოს სუფთა მოცულობა", en: "Raw video volume", ru: "Чистый объём видео" })}: <strong>{storageResult.rawTb} TB</strong></p>
-                                        <p>{t("calculator.cctv.required", { ka: "საჭირო HDD მარაგით", en: "Required HDD with reserve", ru: "Требуемый HDD с резервом" })}: <strong>{storageResult.requiredTb} TB</strong></p>
+                                <div className="space-y-4">
+                                    <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4" aria-live="polite" data-testid="cctv-storage-result">
+                                        <p className="font-semibold text-on-surface">
+                                            {t("calculator.cctv.storage", { ka: "HDD არქივის ზუსტი გამოთვლა", en: "HDD archive calculation", ru: "Расчёт HDD-архива" })}
+                                        </p>
+                                        <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                                            <p>{t("calculator.cctv.bitrate", { ka: "ბიტრეიტი / კამერა", en: "Bitrate / camera", ru: "Битрейт / камера" })}: <strong>{storageResult.bitrateMbpsPerCamera} Mbps</strong></p>
+                                            <p>{t("calculator.cctv.effectiveHours", { ka: "ეფექტური ჩაწერა", en: "Effective recording", ru: "Эффективная запись" })}: <strong>{storageResult.recordingHoursEquivalent} h/day</strong></p>
+                                            <p>{t("calculator.cctv.raw", { ka: "ვიდეოს სუფთა მოცულობა", en: "Raw video volume", ru: "Чистый объём видео" })}: <strong>{storageResult.rawTb} TB</strong></p>
+                                            <p>{t("calculator.cctv.required", { ka: "საჭირო HDD მარაგით", en: "Required HDD with reserve", ru: "Требуемый HDD с резервом" })}: <strong>{storageResult.requiredTb} TB</strong></p>
+                                            <p>{t("calculator.cctv.hddPlan", { ka: "რეკომენდებული დისკები", en: "Recommended HDDs", ru: "Рекомендуемые HDD" })}: <strong>{storageResult.diskCount} × {storageResult.recommendedDiskTb ?? 8} TB {storageResult.raid !== "none" ? `(${storageResult.raid.toUpperCase()})` : ""}</strong></p>
+                                            <p>{t("calculator.cctv.sataBays", { ka: "მინ. SATA ბეი ჩამწერში", en: "Min recorder SATA bays", ru: "Мин. отсеков SATA" })}: <strong>{storageResult.minSataBays} bay</strong></p>
+                                        </div>
+                                        <p className="mt-3 text-xs leading-5 text-on-surface-variant">
+                                            {t("calculator.cctv.note", { ka: "თუ კამერის რეალური Mbps იცით, მიუთითეთ — ეს ყველაზე ზუსტ შედეგს იძლევა. 0-ის შემთხვევაში ბიტრეიტი ითვლება MP, FPS და კოდეკით.", en: "Enter the camera's actual Mbps for maximum accuracy. When set to 0, bitrate is estimated from MP, FPS and codec.", ru: "Для максимальной точности укажите фактический Mbps камеры. При значении 0 битрейт оценивается по MP, FPS и кодеку." })}
+                                        </p>
                                     </div>
-                                    <p className="mt-3 text-xs leading-5 text-on-surface-variant">
-                                        {t("calculator.cctv.note", { ka: "თუ კამერის რეალური Mbps იცით, მიუთითეთ — ეს ყველაზე ზუსტ შედეგს იძლევა. 0-ის შემთხვევაში ბიტრეიტი ითვლება MP, FPS და კოდეკით.", en: "Enter the camera's actual Mbps for maximum accuracy. When set to 0, bitrate is estimated from MP, FPS and codec.", ru: "Для максимальной точности укажите фактический Mbps камеры. При значении 0 битрейт оценивается по MP, FPS и кодеку." })}
-                                    </p>
+
+                                    {upsResult ? (
+                                        <div className="rounded-2xl border border-secondary/25 bg-secondary/5 p-4" aria-live="polite" data-testid="cctv-ups-result">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <p className="font-semibold text-on-surface">
+                                                    {t("calculator.cctv.upsTitle", { ka: "UPS და ავტონომიური კვების კრიტერიუმები", en: "UPS & backup power sizing", ru: "Расчёт UPS и резервного питания" })}
+                                                </p>
+                                                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${upsResult.requiresExternalBattery ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : "bg-primary/10 text-primary"}`}>
+                                                    {upsResult.classLabel[locale === "en" || locale === "ru" ? locale : "ka"]}
+                                                </span>
+                                            </div>
+                                            <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                                                <p>{t("calculator.cctv.acLoad", { ka: "AC დატვირთვა", en: "AC load", ru: "Нагрузка AC" })}: <strong>{upsResult.acLoadWatts} W</strong></p>
+                                                <p>{t("calculator.cctv.minUps", { ka: "UPS მინიმუმი", en: "Min UPS rating", ru: "Мин. мощность UPS" })}: <strong>{upsResult.upsMinOutputWatts} W / {upsResult.upsMinVa} VA</strong></p>
+                                                {upsResult.runtimeHours > 0 ? (
+                                                    <>
+                                                        <p>{t("calculator.cctv.batteryEnergy", { ka: "ბატარეის ენერგია (Wh)", en: "Required battery energy", ru: "Энергия АКБ (Wh)" })}: <strong>{upsResult.batteryNominalWh} Wh ({upsResult.batteryAh12v} Ah @ 12V)</strong></p>
+                                                        <p>{t("calculator.cctv.batteryConfig", { ka: "რეკომენდებული ბატარეა", en: "Recommended battery", ru: "Рекомендуемая АКБ" })}: <strong>{upsResult.batteryConfigLabel}</strong></p>
+                                                    </>
+                                                ) : null}
+                                            </div>
+                                            <p className="mt-3 text-xs leading-5 text-on-surface-variant">
+                                                {upsResult.explanation[locale === "en" || locale === "ru" ? locale : "ka"]}
+                                            </p>
+                                        </div>
+                                    ) : null}
+
+                                    {cctvCompatibility.length > 0 ? (
+                                        <div className="rounded-2xl border border-outline-variant/25 bg-surface-container-low/60 p-4" aria-live="polite" data-testid="cctv-compatibility-checks">
+                                            <p className="font-semibold text-on-surface">
+                                                {t("calculator.cctv.compatTitle", { ka: "თავსებადობის ავტომატური შემოწმება", en: "Automated compatibility checks", ru: "Автоматическая проверка совместимости" })}
+                                            </p>
+                                            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                                                {cctvCompatibility.map((check) => {
+                                                    const lang = locale === "en" || locale === "ru" ? locale : "ka";
+                                                    const badgeClass =
+                                                        check.status === "pass"
+                                                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                                            : check.status === "warn"
+                                                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                                                              : "bg-error/15 text-error";
+                                                    return (
+                                                        <div
+                                                            className="flex items-start justify-between gap-2 rounded-xl border border-outline-variant/20 bg-surface px-3 py-2 text-xs"
+                                                            key={check.key}
+                                                        >
+                                                            <div className="min-w-0">
+                                                                <p className="font-semibold text-on-surface">{check.label[lang]}</p>
+                                                                <p className="mt-0.5 text-on-surface-variant">{check.detail[lang]}</p>
+                                                            </div>
+                                                            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${badgeClass}`}>
+                                                                {check.status}
+                                                            </span>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                            {compatibleRecorders.length > 0 ? (
+                                                <div className="mt-3 border-t border-outline-variant/20 pt-3">
+                                                    <p className="text-xs font-medium text-on-surface-variant">
+                                                        {t("calculator.cctv.matchingRecorders", { ka: "თავსებადი ჩამწერები არჩეულ კამერებზე", en: "Compatible recorders for selected cameras", ru: "Совместимые регистраторы для выбранных камер" })}:
+                                                    </p>
+                                                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                                        {compatibleRecorders.map(({ component, quantity }) => (
+                                                            <span
+                                                                className="rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary"
+                                                                key={component.key}
+                                                            >
+                                                                {quantity > 1 ? `${quantity}× ` : ""}
+                                                                {component.title}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            ) : null}
+                                        </div>
+                                    ) : null}
                                 </div>
                             ) : null}
 

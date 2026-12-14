@@ -52,8 +52,10 @@ class SupplierOffer extends Model
             self::query()->where('quote_catalog_item_id', $this->quote_catalog_item_id)
                 ->where('id', '<>', $this->getKey())->update(['is_preferred' => false]);
             $this->forceFill(['is_preferred' => true])->saveQuietly();
-            $this->catalogItem()->firstOrFail()->update([
+            $catalogItem = $this->catalogItem()->firstOrFail();
+            $catalogItem->update([
                 'supplier_id' => $this->supplier_id,
+                'supplier_url' => $this->product_url ?: $catalogItem->supplier_url,
                 'purchase_price' => $this->purchase_price,
                 'currency' => $this->currency,
                 'exchange_rate' => $this->exchange_rate,

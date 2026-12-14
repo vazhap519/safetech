@@ -148,6 +148,13 @@ final class DefaultCalculatorProfiles
                 self::field('remote_monitoring', 'checkbox', ['დისტანციური წვდომის გამართვა', 'Remote access setup', 'Настройка удаленного доступа'], [
                     'unit_price' => 120,
                 ]),
+                self::field('backup_runtime_hours', 'number', ['UPS ავტონომიური მუშაობა (0 = გარეშე)', 'UPS backup runtime (0 = no UPS)', 'Автономная работа от UPS (0 = без UPS)'], [
+                    'min' => 0,
+                    'max' => 48,
+                    'step' => 0.5,
+                    'default' => 0,
+                    'unit' => ['სთ', 'h', 'ч'],
+                ]),
             ],
             packages: [
                 self::package('starter', ['დამწყები', 'Starter', 'Стартовый'], ['საბაზისო მონტაჟი და ლოკალური ჩაწერის გამართვა', 'Basic installation and local recording setup', 'Базовый монтаж и настройка локальной записи']),

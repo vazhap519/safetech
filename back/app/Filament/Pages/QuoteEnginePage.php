@@ -13,6 +13,7 @@ use App\Support\Calculators\BarrierConfigurator;
 use App\Support\Calculators\BarrierQuoteProfile;
 use App\Support\Calculators\CalculatorProfileBuilder;
 use App\Support\Calculators\CanonicalServiceCalculator;
+use App\Support\Calculators\CctvCompatibilityService;
 use App\Support\Calculators\CctvEngineeringCalculator;
 use App\Support\Estimators\ServiceQuoteCalculator;
 use Filament\Notifications\Notification;
@@ -129,6 +130,29 @@ class QuoteEnginePage extends Page
         }
 
         $services = $this->services();
+
+        if (request()->hasAny(['cctv_tech', 'cctv_cameras', 'cctv_mp', 'cctv_days', 'cctv_codec', 'cctv_raid', 'cctv_runtime'])) {
+            $cameraService = $services->firstWhere('slug', 'security-camera-installation');
+            if ($cameraService) {
+                $this->serviceId = (int) $cameraService->getKey();
+                $this->resetServiceState();
+
+                $tech = strtolower((string) request()->query('cctv_tech', 'ip'));
+                $this->values['camera_technology'] = in_array($tech, ['ip', 'analog'], true) ? $tech : 'ip';
+                $this->values['camera_count'] = max(1, min(256, request()->integer('cctv_cameras', 4)));
+                $mp = strtolower((string) request()->query('cctv_mp', '4mp'));
+                $this->values['resolution'] = in_array($mp, ['2mp', '4mp', '8mp'], true) ? $mp : '4mp';
+                $this->values['recording_days'] = max(1, min(180, request()->integer('cctv_days', 14)));
+                $codec = strtolower((string) request()->query('cctv_codec', 'h265'));
+                $this->values['recording_codec'] = in_array($codec, ['h264', 'h265', 'h265plus'], true) ? $codec : 'h265';
+                $raid = strtolower((string) request()->query('cctv_raid', 'none'));
+                $this->values['storage_raid'] = in_array($raid, ['none', 'raid1', 'raid5'], true) ? $raid : 'none';
+                $this->values['backup_runtime_hours'] = max(0.0, min(48.0, (float) request()->query('cctv_runtime', 0)));
+
+                return;
+            }
+        }
+
         $first = $services->firstWhere('slug', $lead->service_slug ?? null) ?? $services->first();
 
         if ($first) {
@@ -140,6 +164,71 @@ class QuoteEnginePage extends Page
     public function updatedServiceId(): void
     {
         $this->resetServiceState();
+    }
+
+    /** @return array<string, mixed>|null */
+    public function cctvEngineeringSummary(): ?array
+    {
+        $service = $this->service();
+        if (! $service || $service->slug !== 'security-camera-installation') {
+            return null;
+        }
+
+        $cameraCount = max(0, (int) ($this->values['camera_count'] ?? 0));
+        $systemType = strtolower((string) ($this->values['camera_technology'] ?? 'ip')) === 'analog' ? 'analog' : 'ip';
+        $resolution = (float) preg_replace('/[^\d.]/', '', (string) ($this->values['resolution'] ?? '4')) ?: 4;
+        $raid = in_array($this->values['storage_raid'] ?? 'none', ['none', 'raid1', 'raid5'], true)
+            ? (string) $this->values['storage_raid']
+            : 'none';
+        $codec = strtolower((string) ($this->values['recording_codec'] ?? 'h265'));
+        $codec = in_array($codec, ['h264', 'h265', 'h265plus'], true) ? $codec : 'h265';
+        $runtimeHours = is_numeric($this->values['backup_runtime_hours'] ?? null)
+            ? (float) $this->values['backup_runtime_hours']
+            : 0.0;
+
+        $cameraWattsEach = $systemType === 'analog'
+            ? ($resolution >= 8 ? 6.5 : ($resolution >= 4 ? 5.5 : 4.5))
+            : ($resolution >= 8 ? 10.0 : ($resolution >= 4 ? 8.0 : 6.0));
+        $recorderWatts = $systemType === 'analog'
+            ? ($cameraCount > 16 ? 30 : ($cameraCount > 8 ? 20 : 15))
+            : ($cameraCount > 16 ? 35 : ($cameraCount > 8 ? 25 : 18));
+        $switchWatts = $systemType === 'analog' ? 0 : ($cameraCount > 8 ? 15 : 8);
+
+        $engineering = app(CctvEngineeringCalculator::class)->calculate([
+            'system_type' => $systemType,
+            'raid' => $raid,
+            'days' => $this->values['recording_days'] ?? 14,
+            'reserve_percent' => $this->values['storage_reserve_percent'] ?? 20,
+            'runtime_hours' => $runtimeHours,
+            'nvr_watts' => $recorderWatts,
+            'switch_watts' => $switchWatts,
+            'dc_psu_efficiency_percent' => $systemType === 'analog' ? 85 : 100,
+            'groups' => [[
+                'count' => $cameraCount,
+                'megapixels' => $resolution,
+                'fps' => $this->values['recording_fps'] ?? 15,
+                'codec' => $codec,
+                'bitrate_mbps' => $this->values['video_bitrate_mbps'] ?? 0,
+                'mode' => $this->values['recording_mode'] ?? 'continuous',
+                'hours_per_day' => $this->values['recording_hours_per_day'] ?? 24,
+                'motion_percent' => $this->values['motion_recording_percent'] ?? 35,
+                'camera_watts' => $cameraWattsEach,
+                'power_type' => $systemType === 'analog' ? 'dc' : 'poe',
+                'voltage' => $systemType === 'analog' ? 12 : 48,
+            ]],
+        ]);
+
+        $compatibility = app(CctvCompatibilityService::class)->evaluate($engineering, [
+            'system_type' => $systemType,
+            'raid' => $raid,
+            'codec' => $codec,
+            'max_camera_mp' => $resolution,
+        ]);
+
+        return [
+            'engineering' => $engineering,
+            'compatibility' => $compatibility,
+        ];
     }
 
     /** @return array<int, string> */

@@ -88,21 +88,45 @@ class QuoteCatalogItemResource extends Resource
                         TextInput::make('phone')->label('ტელეფონი'),
                         TextInput::make('email')->label('ელფოსტა')->email(),
                     ]),
+                TextInput::make('supplier_url')
+                    ->label('მომწოდებლის ბმული (მხოლოდ ადმინი)')
+                    ->url()
+                    ->maxLength(1000)
+                    ->placeholder('https://shop.neotech.ge/... ან https://www.intellcom.ge/...')
+                    ->columnSpanFull(),
                 TextInput::make('warranty_months')
                     ->label('გარანტია (თვე)')
                     ->numeric()
                     ->minValue(0),
             ])->columns(2),
 
-            Section::make('NVR / DVR ტექნიკური თავსებადობა')
-                ->description('შეავსეთ ჩამწერის რეალური ლიმიტები. კალკულატორი შეუთავსებელ მოდელს ავტომატურად გამორიცხავს.')
+            Section::make('ტექნიკური თავსებადობა (კამერა / NVR / DVR / PoE / UPS)')
+                ->description('შეავსეთ რეალური ტექნიკური ლიმიტები. კალკულატორი შეუთავსებელ მოდელს ავტომატურად გამორიცხავს.')
                 ->schema([
+                    Select::make('technical_specs.signal_type')
+                        ->label('სისტემის ტიპი')
+                        ->options([
+                            'ip' => 'IP / PoE',
+                            'analog' => 'ანალოგური HD-TVI/AHD/CVI',
+                            'universal' => 'უნივერსალური (HDD / UPS / კაბელი)',
+                        ]),
+                    Select::make('technical_specs.recorder_type')
+                        ->label('ჩამწერის ტიპი')
+                        ->options([
+                            'nvr' => 'NVR (მხოლოდ IP)',
+                            'dvr' => 'DVR / XVR (ანალოგური)',
+                        ]),
                     TextInput::make('technical_specs.channels')->label('არხები')->numeric()->minValue(1),
                     TextInput::make('technical_specs.poe_ports')->label('PoE პორტები')->numeric()->minValue(0),
+                    TextInput::make('technical_specs.poe_budget_watts')->label('PoE ბიუჯეტი')->suffix('W')->numeric()->minValue(0),
                     TextInput::make('technical_specs.incoming_bandwidth_mbps')->label('Incoming bandwidth')->suffix('Mbps')->numeric()->minValue(1),
                     TextInput::make('technical_specs.max_resolution_mp')->label('მაქს. გარჩევადობა')->suffix('MP')->numeric()->minValue(1),
                     TextInput::make('technical_specs.sata_bays')->label('SATA bay')->numeric()->minValue(0),
                     TextInput::make('technical_specs.max_hdd_tb')->label('მაქს. HDD თითო bay-ზე')->suffix('TB')->numeric()->minValue(1),
+                    TextInput::make('technical_specs.power_watts')->label('მოხმარება')->suffix('W')->numeric()->minValue(0),
+                    TextInput::make('technical_specs.ups_va')->label('UPS VA')->suffix('VA')->numeric()->minValue(0),
+                    TextInput::make('technical_specs.ups_watts')->label('UPS გამომავალი')->suffix('W')->numeric()->minValue(0),
+                    TextInput::make('technical_specs.battery_wh')->label('ბატარეის ენერგია')->suffix('Wh')->numeric()->minValue(0),
                     Select::make('technical_specs.raid_levels')->label('RAID მხარდაჭერა')->multiple()->options([
                         'none' => 'RAID-ის გარეშე',
                         'raid1' => 'RAID 1',
@@ -116,6 +140,7 @@ class QuoteCatalogItemResource extends Resource
                         'h265plus' => 'H.265+',
                     ]),
                     Toggle::make('technical_specs.onvif')->label('ONVIF მხარდაჭერა')->default(true),
+                    Toggle::make('technical_specs.supports_external_battery')->label('გარე აკუმულატორის მხარდაჭერა (გრძელი ავტონომია)'),
                 ])
                 ->columns(3),
 
@@ -161,6 +186,7 @@ class QuoteCatalogItemResource extends Resource
                             Select::make('supplier_id')->label('მომწოდებელი')
                                 ->relationship('supplier', 'name', fn ($query) => $query->where('is_active', true))
                                 ->searchable()->preload()->required()->distinct(),
+                            TextInput::make('product_url')->label('პროდუქტის ბმული')->url()->maxLength(1000)->columnSpanFull(),
                             TextInput::make('purchase_price')->label('შესყიდვის ფასი')->numeric()->minValue(0)->required(),
                             Select::make('currency')->label('ვალუტა')->options([
                                 'GEL' => 'GEL', 'USD' => 'USD', 'EUR' => 'EUR', 'GBP' => 'GBP',
@@ -216,6 +242,12 @@ class QuoteCatalogItemResource extends Resource
                 TextColumn::make('model')->label('მოდელი')->searchable()->toggleable(),
                 TextColumn::make('sku')->label('SKU')->searchable()->toggleable(),
                 TextColumn::make('supplierRelation.name')->label('მომწოდებელი')->searchable()->toggleable(),
+                TextColumn::make('supplier_url')
+                    ->label('მომწოდებლის ბმული')
+                    ->formatStateUsing(fn (?string $state): string => $state ? 'ბმული ↗' : '—')
+                    ->url(fn (QuoteCatalogItem $record): ?string => $record->supplier_url ?: null, shouldOpenInNewTab: true)
+                    ->color('primary')
+                    ->toggleable(),
                 TextColumn::make('supplier_offers_count')->counts('supplierOffers')->label('შეთავაზებები')->sortable(),
                 TextColumn::make('supplier_comparison')
                     ->label('მომწოდებლების შედარება')
