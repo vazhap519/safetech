@@ -640,7 +640,12 @@ final class ServiceQuoteCalculator
         $values['project_count'] = 1;
 
         if (isset($config['barrier_quote_version'])) {
-            return (new BarrierConfigurator)->normalize($values);
+            $normalized = (new BarrierConfigurator)->normalize($values);
+            $normalized['project_count'] = 1;
+            $lanes = max(1, min(8, (int) ($normalized['lanes'] ?? 1)));
+            $normalized['lpr_rj45_count'] = (($normalized['access_mode'] ?? '') === 'lpr') ? $lanes * 4 : 0;
+
+            return $normalized;
         }
 
         if (isset($config['intercom_version'])) {
@@ -655,10 +660,22 @@ final class ServiceQuoteCalculator
 
             $values['estimated_average_run_m'] = round($averageRun, 1);
             $values['estimated_cable_meters'] = $estimatedCable;
+            $cableType = strtolower(trim((string) ($values['cable_type'] ?? '')));
+            $values['cable_type'] = $cableType !== '' ? $cableType : 'cat6';
 
             if (($values['cable_estimation_mode'] ?? 'auto') === 'auto') {
                 $values['cable_meters'] = $estimatedCable;
             }
+
+            $aps = max(0, (int) ($values['access_points'] ?? 0));
+            $values['rj45_connector_count'] = $points > 0 ? ($points * 2 + 10) : 0;
+            $values['patch_cord_count'] = $points * 2;
+            $values['total_network_endpoints'] = $points + $aps + 1;
+            $patchPanels = (int) ceil(max(1, $points) / 24);
+            $switches = (int) ceil(max(1, $points + $aps + 1) / 24);
+            $rawU = (int) ceil(($patchPanels * 2 + $switches + 4) * 1.3);
+            $values['recommended_rack_u'] = collect([6, 9, 12, 15, 18, 22, 27, 32, 42])
+                ->first(fn (int $u): bool => $u >= $rawU) ?? 42;
         }
 
         if (array_key_exists('resolution', $values)) {
@@ -668,6 +685,7 @@ final class ServiceQuoteCalculator
 
         if (array_key_exists('camera_count', $values) && array_key_exists('recording_days', $values)) {
             $cameraCount = max(0, (int) ($values['camera_count'] ?? 0));
+            $values['cctv_rj45_count'] = $cameraCount > 0 ? ($cameraCount * 2 + 4) : 0;
             $systemType = strtolower((string) ($values['camera_technology'] ?? 'ip')) === 'analog' ? 'analog' : 'ip';
             $resolution = (float) preg_replace('/[^\d.]/', '', (string) ($values['resolution'] ?? '4')) ?: 4;
             $raid = in_array($values['storage_raid'] ?? 'none', ['none', 'raid1', 'raid5'], true)

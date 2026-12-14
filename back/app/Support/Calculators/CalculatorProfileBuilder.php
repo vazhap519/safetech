@@ -32,6 +32,7 @@ final class CalculatorProfileBuilder
 
         return [
             'intercomCatalog' => isset($config['intercom_version']) ? IntercomProfile::catalog() : null,
+            'barrierCatalog' => isset($config['barrier_quote_version']) ? BarrierQuoteProfile::catalog() : null,
             'serviceId' => (int) ($service->getKey() ?? 0),
             'slug' => $service->slug,
             'name' => $this->serviceValue($service, 'name', $locale, $service->name ?: $service->title),
@@ -157,6 +158,9 @@ final class CalculatorProfileBuilder
 
                 foreach ($editableKeys as $key) {
                     if (array_key_exists($key, $saved)) {
+                        if (str_starts_with($key, 'description_') && trim((string) $saved[$key]) === '') {
+                            continue;
+                        }
                         $definition[$key] = $saved[$key];
                     }
                 }

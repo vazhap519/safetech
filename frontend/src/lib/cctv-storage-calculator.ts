@@ -360,6 +360,7 @@ export function evaluateCctvPublicCompatibility(
     storage: CctvStorageResult,
     ups: CctvUpsResult,
     compatibleComponents: CompatibleCalculatorComponent[],
+    selections: Record<string, { selected: boolean }> = {},
 ): CctvCompatibilityCheck[] {
     const cameraCount = bounded(values.camera_count, 0, 256);
     const mp = bounded(String(values.resolution ?? "4mp").replace(/[^\d.]/g, ""), 1, 64);
@@ -370,6 +371,12 @@ export function evaluateCctvPublicCompatibility(
     const recorder = compatibleComponents.find((c) => c.component.category === "recorder");
     const network = compatibleComponents.find((c) => c.component.category === "network");
     const powerItems = compatibleComponents.filter((c) => c.component.category === "power");
+    const connectorKey = systemType === "ip" ? "cctv-rj45-connectors" : "cctv-bnc-dc-connectors";
+    const connectorItem = compatibleComponents.find((c) => c.component.key === connectorKey);
+    const connectorSelected = Boolean(
+        connectorItem
+        && (selections[connectorKey]?.selected ?? connectorItem.component.recommended),
+    );
 
     const recSpecs = recorder?.component.technicalSpecs ?? {};
     const recSignal = String(recSpecs.signal_type ?? (recorder?.component.key.startsWith("dvr") ? "analog" : "ip"));
@@ -472,6 +479,22 @@ export function evaluateCctvPublicCompatibility(
                 ru: ups.runtimeHours > 0
                     ? `${ups.runtimeHours} ч · ${ups.acLoadWatts} Вт / ${ups.recommendedUpsVa} VA`
                     : `${ups.acLoadWatts} Вт (0 ч)`,
+            },
+        },
+        {
+            key: "cabling_connectors",
+            status: connectorSelected ? "pass" : "warn",
+            label: { ka: "კაბელი და კონექტორები", en: "Cable & connectors", ru: "Кабель и разъёмы" },
+            detail: {
+                ka: systemType === "ip"
+                    ? `Cat6 + ${cameraCount * 2 + 4} × RJ45 კონექტორი`
+                    : `RG59+კვება + ${cameraCount} × BNC/DC კომპლექტი`,
+                en: systemType === "ip"
+                    ? `Cat6 + ${cameraCount * 2 + 4} × RJ45 plugs`
+                    : `RG59+power + ${cameraCount} × BNC/DC kits`,
+                ru: systemType === "ip"
+                    ? `Cat6 + ${cameraCount * 2 + 4} × коннекторов RJ45`
+                    : `RG59+питание + ${cameraCount} × BNC/DC`,
             },
         },
     ];

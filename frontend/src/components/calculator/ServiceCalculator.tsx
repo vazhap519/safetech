@@ -9,12 +9,14 @@ import {
 } from "@/components/consultation/constants";
 import Icon from "@/components/ui/Icon";
 import { trackEvent } from "@/lib/analytics";
+import { barrierField, barrierValues } from "@/lib/barrier-calculator";
 import { intercomValues, intercomField } from "@/lib/intercom-calculator";
 import {
     calculateCctvStorage,
     calculateCctvUps,
     evaluateCctvPublicCompatibility,
 } from "@/lib/cctv-storage-calculator";
+import { evaluateServiceCompatibility } from "@/lib/service-compatibility";
 import {
     calculateConfiguratorTotals,
     calculateEstimateBreakdown,
@@ -227,6 +229,8 @@ function componentCategoryLabel(category: string, locale: string) {
         intercom: { ka: "ინტერკომი", en: "Intercom", ru: "Домофон" },
         lock: { ka: "საკეტი", en: "Lock", ru: "Замок" },
         server: { ka: "სერვერი", en: "Server", ru: "Сервер" },
+        material: { ka: "მასალა", en: "Material", ru: "Материал" },
+        software: { ka: "პროგრამა", en: "Software", ru: "ПО" },
     };
 
     return labels[category]?.[locale] ?? labels[category]?.ka ?? category;
@@ -354,7 +358,9 @@ export default function ServiceCalculator({
     const baseValues = useMemo(
         () => {
             const raw = profile ? valuesByService[profile.slug] ?? EMPTY_VALUES : EMPTY_VALUES;
-            return profile?.intercomCatalog ? intercomValues(profile.intercomCatalog, raw) : raw;
+            if (profile?.intercomCatalog) return intercomValues(profile.intercomCatalog, raw);
+            if (profile?.barrierCatalog) return barrierValues(profile.barrierCatalog, raw);
+            return raw;
         },
         [profile, valuesByService],
     );
@@ -424,16 +430,35 @@ export default function ServiceCalculator({
                 : [],
         [profile, isCctvProfile, configurationReady, values, projectSize, propertyType, packageKey],
     );
-    const cctvCompatibility = useMemo(
-        () =>
-            isCctvProfile && storageResult && upsResult
-                ? evaluateCctvPublicCompatibility(values, storageResult, upsResult, compatibleComponents)
-                : [],
-        [isCctvProfile, values, storageResult, upsResult, compatibleComponents],
-    );
     const selections = useMemo(
         () => (profile ? selectionsByService[profile.slug] ?? {} : {}),
         [profile, selectionsByService],
+    );
+    const cctvCompatibility = useMemo(
+        () =>
+            isCctvProfile && storageResult && upsResult
+                ? evaluateCctvPublicCompatibility(
+                      values,
+                      storageResult,
+                      upsResult,
+                      compatibleComponents,
+                      selections,
+                  )
+                : [],
+        [isCctvProfile, values, storageResult, upsResult, compatibleComponents, selections],
+    );
+    const serviceCompatibility = useMemo(
+        () =>
+            profile && !isCctvProfile && configurationReady
+                ? evaluateServiceCompatibility(
+                      profile,
+                      values,
+                      projectSize,
+                      compatibleComponents,
+                      selections,
+                  )
+                : null,
+        [profile, isCctvProfile, configurationReady, values, projectSize, compatibleComponents, selections],
     );
     const totals = useMemo(
         () =>
@@ -493,6 +518,11 @@ export default function ServiceCalculator({
             en: "Required",
             ru: "Обязательно",
         }),
+        optional: t("calculator.component.optional", {
+            ka: "არჩევითი",
+            en: "Optional",
+            ru: "Опционально",
+        }),
         componentsTitle: t("calculator.components.title", {
             ka: "თავსებადი კომპონენტები და სამუშაოები",
             en: "Compatible components and labor",
@@ -502,6 +532,26 @@ export default function ServiceCalculator({
             ka: "რეკომენდაციები იცვლება რაოდენობის, ტექნოლოგიისა და არჩეული მახასიათებლების მიხედვით.",
             en: "Recommendations change according to quantity, technology and selected specifications.",
             ru: "Рекомендации меняются в зависимости от количества, технологии и характеристик.",
+        }),
+        coreComponentsTitle: t("calculator.components.coreTitle", {
+            ka: "ძირითადი თავსებადი კომპონენტები",
+            en: "Core compatible equipment & materials",
+            ru: "Основные совместимые компоненты",
+        }),
+        recommendedAddonsTitle: t("calculator.components.addonsTitle", {
+            ka: "რეკომენდებული დამატებითი პროდუქტები",
+            en: "Recommended complementary accessories",
+            ru: "Рекомендуемые сопутствующие товары",
+        }),
+        recommendedAddonsNote: t("calculator.components.addonsNote", {
+            ka: "კაბელისა და მოწყობილობის შესაბამისი კონექტორები, აქსესუარები და დამატებითი დაცვა — შეგიძლიათ ჩართოთ ან გამორთოთ.",
+            en: "Matched connectors, accessories and protection matched to your chosen cabling and hardware.",
+            ru: "Совместимые разъёмы, аксессуары и защита для выбранных кабелей и оборудования.",
+        }),
+        compatTitle: t("calculator.compat.title", {
+            ka: "თავსებადობის ავტომატური შემოწმება",
+            en: "Automated compatibility checks",
+            ru: "Автоматическая проверка совместимости",
         }),
         quantity: t("calculator.components.quantity", {
             ka: "რაოდენობა",
@@ -607,7 +657,14 @@ export default function ServiceCalculator({
     ) => {
         setValuesByService((current) => {
             const next = { ...values, ...current[profile.slug], [key]: nextValue };
-            return { ...current, [profile.slug]: profile.intercomCatalog ? intercomValues(profile.intercomCatalog, next) : next };
+            return {
+                ...current,
+                [profile.slug]: profile.intercomCatalog
+                    ? intercomValues(profile.intercomCatalog, next)
+                    : profile.barrierCatalog
+                      ? barrierValues(profile.barrierCatalog, next)
+                      : next,
+            };
         });
         if (profile.intercomCatalog && ["apartments", "doors"].includes(key)) {
             setConfirmedScopes((current) => ({ ...current, [profile.slug]: false }));
@@ -660,6 +717,131 @@ export default function ServiceCalculator({
     const selectedComponents = compatibleComponents.filter(
         (item) => selectionFor(item).selected,
     );
+    const requiredComponents = compatibleComponents.filter(
+        (item) => item.component.required,
+    );
+    const recommendedAddonComponents = compatibleComponents.filter(
+        (item) => !item.component.required,
+    );
+    const renderComponentCard = (item: CompatibleCalculatorComponent) => {
+        const { component } = item;
+        const selection = selectionFor(item);
+        const technicalSpecs = technicalSpecsSummary(
+            component.technicalSpecs,
+            locale,
+        );
+
+        return (
+            <article
+                className={`rounded-2xl border p-4 ${
+                    selection.selected
+                        ? "border-primary/40 bg-primary/5"
+                        : "border-outline-variant/20 bg-surface-container-low/50"
+                }`}
+                key={component.key}
+                data-component-key={component.key}
+            >
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <label className="flex min-w-0 cursor-pointer items-start gap-3">
+                        <input
+                            checked={selection.selected}
+                            className="mt-1 size-5 accent-primary"
+                            disabled={component.required}
+                            onChange={(event) =>
+                                updateSelection(item, {
+                                    selected: event.target.checked,
+                                })
+                            }
+                            type="checkbox"
+                        />
+                        <span className="min-w-0">
+                            <span className="flex flex-wrap items-center gap-2">
+                                <span className="font-semibold text-on-surface">
+                                    {component.title}
+                                </span>
+                                <span className="rounded-full bg-surface-container-high px-2 py-1 text-[11px] text-on-surface-variant">
+                                    {componentCategoryLabel(
+                                        component.category,
+                                        locale,
+                                    )}
+                                </span>
+                                {component.required ? (
+                                    <span className="rounded-full bg-error/10 px-2 py-1 text-[11px] text-error">
+                                        {copy.required}
+                                    </span>
+                                ) : component.recommended ? (
+                                    <span className="rounded-full bg-secondary/10 px-2 py-1 text-[11px] text-secondary">
+                                        {copy.recommended}
+                                    </span>
+                                ) : (
+                                    <span className="rounded-full bg-surface-container-high px-2 py-1 text-[11px] text-on-surface-variant">
+                                        {copy.optional}
+                                    </span>
+                                )}
+                            </span>
+                            {component.description ? (
+                                <span className="mt-1 block text-sm leading-5 text-on-surface-variant">
+                                    {component.description}
+                                </span>
+                            ) : null}
+                            {component.catalogName || component.brand || component.model ? (
+                                <span className="mt-1 block text-xs font-medium text-on-surface-variant">
+                                    {[component.catalogName, component.brand, component.model]
+                                        .filter(Boolean)
+                                        .join(" · ")}
+                                </span>
+                            ) : null}
+                            {technicalSpecs.length > 0 ? (
+                                <span className="mt-2 flex flex-wrap gap-1.5">
+                                    {technicalSpecs.map((spec) => (
+                                        <span
+                                            className="rounded-full bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary"
+                                            key={spec}
+                                        >
+                                            {spec}
+                                        </span>
+                                    ))}
+                                </span>
+                            ) : null}
+                            <span className="mt-2 block text-sm font-medium text-primary">
+                                {component.priceOnRequest ? priceOnRequest : money(
+                                    component.unitPrice,
+                                    profile.currency,
+                                    locale,
+                                )}
+                            </span>
+                        </span>
+                    </label>
+
+                    <label className="grid w-full shrink-0 gap-1 text-xs text-on-surface-variant sm:w-28">
+                        <span>{copy.quantity}</span>
+                        <input
+                            className="min-h-11 rounded-xl border border-outline-variant/30 bg-surface px-3 text-on-surface outline-none focus:border-primary disabled:opacity-50"
+                            disabled={!selection.selected || component.quantityLocked}
+                            min={Math.max(
+                                component.required ? 1 : 0,
+                                component.minimumQuantity,
+                            )}
+                            max={
+                                component.maximumQuantity ?? undefined
+                            }
+                            onChange={(event) =>
+                                updateSelection(item, {
+                                    quantity: clampComponentQuantity(
+                                        component,
+                                        Number(event.target.value) || 0,
+                                    ),
+                                })
+                            }
+                            step="1"
+                            type="number"
+                            value={selection.quantity}
+                        />
+                    </label>
+                </div>
+            </article>
+        );
+    };
     const hasUnpriced = selectedComponents.some((item) => item.component.priceOnRequest);
     const totalLabel = hasUnpriced ? t("calculator.price.knownSubtotal", { ka: "დაფასებული ნაწილის ჯამი", en: "Priced items subtotal", ru: "Сумма позиций с ценой" }) : copy.total;
     const resetCurrentService = () => {
@@ -978,7 +1160,13 @@ export default function ServiceCalculator({
                                     >
                                         <DynamicField
                                             disabled={field.key === "cable_meters" && values.cable_estimation_mode === "auto"}
-                                            field={profile.intercomCatalog ? intercomField(profile.intercomCatalog, field, values) : field}
+                                            field={
+                                                profile.intercomCatalog
+                                                    ? intercomField(profile.intercomCatalog, field, values)
+                                                    : profile.barrierCatalog
+                                                      ? barrierField(profile.barrierCatalog, field, values)
+                                                      : field
+                                            }
                                             onChange={(value) =>
                                                 updateField(field.key, value)
                                             }
@@ -999,6 +1187,59 @@ export default function ServiceCalculator({
                                         ru: `${values.monitor_count} мониторов · ${values.doors} панелей · ${values.switch_count} PoE-коммутаторов. Бюджет PoE: ${values.poe_required_w}Вт / ${values.poe_available_w}Вт. Агрегация: ${values.core_ports} портов. БП замка ≥${values.lock_psu_a}А @12В каждый.`,
                                     })}
                                 </p>
+                            ) : null}
+                            {serviceCompatibility && serviceCompatibility.checks.length > 0 ? (
+                                <div
+                                    className="rounded-2xl border border-outline-variant/25 bg-surface-container-low/60 p-4"
+                                    aria-live="polite"
+                                    data-testid="service-compatibility-checks"
+                                    data-compatibility-service={profile.slug}
+                                >
+                                    <p className="font-semibold text-on-surface">
+                                        {copy.compatTitle}
+                                    </p>
+                                    {serviceCompatibility.metrics.length > 0 ? (
+                                        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                                            {serviceCompatibility.metrics.map((metric, index) => {
+                                                const lang = locale === "en" || locale === "ru" ? locale : "ka";
+                                                return (
+                                                    <div
+                                                        className="rounded-xl border border-outline-variant/20 bg-surface px-3 py-2 text-xs"
+                                                        key={index}
+                                                    >
+                                                        <p className="text-on-surface-variant">{metric.label[lang]}</p>
+                                                        <p className="mt-0.5 font-semibold text-on-surface">{metric.value}</p>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    ) : null}
+                                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                                        {serviceCompatibility.checks.map((check) => {
+                                            const lang = locale === "en" || locale === "ru" ? locale : "ka";
+                                            const badgeClass =
+                                                check.status === "pass"
+                                                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                                    : check.status === "warn"
+                                                      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                                                      : "bg-error/15 text-error";
+                                            return (
+                                                <div
+                                                    className="flex items-start justify-between gap-2 rounded-xl border border-outline-variant/20 bg-surface px-3 py-2 text-xs"
+                                                    key={check.key}
+                                                >
+                                                    <div className="min-w-0">
+                                                        <p className="font-semibold text-on-surface">{check.label[lang]}</p>
+                                                        <p className="mt-0.5 text-on-surface-variant">{check.detail[lang]}</p>
+                                                    </div>
+                                                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${badgeClass}`}>
+                                                        {check.status}
+                                                    </span>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
                             ) : null}
                             {profile.packages.length ? (
                                 <fieldset>
@@ -1075,130 +1316,36 @@ export default function ServiceCalculator({
                             </div>
 
                             {compatibleComponents.length ? (
-                                <div className="mt-6 grid gap-3">
-                                    {compatibleComponents.map((item) => {
-                                        const { component } = item;
-                                        const selection = selectionFor(item);
-                                        const technicalSpecs = technicalSpecsSummary(
-                                            component.technicalSpecs,
-                                            locale,
-                                        );
+                                <div className="mt-6 space-y-6">
+                                    {requiredComponents.length ? (
+                                        <div className="space-y-3" data-testid="required-components-list">
+                                            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-on-surface-variant">
+                                                {copy.coreComponentsTitle} ({requiredComponents.length})
+                                            </p>
+                                            <div className="grid gap-3">
+                                                {requiredComponents.map(renderComponentCard)}
+                                            </div>
+                                        </div>
+                                    ) : null}
 
-                                        return (
-                                            <article
-                                                className={`rounded-2xl border p-4 ${
-                                                    selection.selected
-                                                        ? "border-primary/40 bg-primary/5"
-                                                        : "border-outline-variant/20 bg-surface-container-low/50"
-                                                }`}
-                                                key={component.key}
-                                                data-component-key={component.key}
-                                            >
-                                                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                                                    <label className="flex min-w-0 cursor-pointer items-start gap-3">
-                                                        <input
-                                                            checked={selection.selected}
-                                                            className="mt-1 size-5 accent-primary"
-                                                            disabled={component.required}
-                                                            onChange={(event) =>
-                                                                updateSelection(item, {
-                                                                    selected:
-                                                                        event.target
-                                                                            .checked,
-                                                                })
-                                                            }
-                                                            type="checkbox"
-                                                        />
-                                                        <span className="min-w-0">
-                                                            <span className="flex flex-wrap items-center gap-2">
-                                                                <span className="font-semibold text-on-surface">
-                                                                    {component.title}
-                                                                </span>
-                                                                <span className="rounded-full bg-surface-container-high px-2 py-1 text-[11px] text-on-surface-variant">
-                                                                    {componentCategoryLabel(
-                                                                        component.category,
-                                                                        locale,
-                                                                    )}
-                                                                </span>
-                                                                {component.required ? (
-                                                                    <span className="rounded-full bg-error/10 px-2 py-1 text-[11px] text-error">
-                                                                        {copy.required}
-                                                                    </span>
-                                                                ) : component.recommended ? (
-                                                                    <span className="rounded-full bg-secondary/10 px-2 py-1 text-[11px] text-secondary">
-                                                                        {copy.recommended}
-                                                                    </span>
-                                                                ) : null}
-                                                            </span>
-                                                            {component.description ? (
-                                                                <span className="mt-1 block text-sm leading-5 text-on-surface-variant">
-                                                                    {component.description}
-                                                                </span>
-                                                            ) : null}
-                                                            {component.catalogName || component.brand || component.model ? (
-                                                                <span className="mt-1 block text-xs font-medium text-on-surface-variant">
-                                                                    {[component.catalogName, component.brand, component.model]
-                                                                        .filter(Boolean)
-                                                                        .join(" · ")}
-                                                                </span>
-                                                            ) : null}
-                                                            {technicalSpecs.length > 0 ? (
-                                                                <span className="mt-2 flex flex-wrap gap-1.5">
-                                                                    {technicalSpecs.map((spec) => (
-                                                                        <span
-                                                                            className="rounded-full bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary"
-                                                                            key={spec}
-                                                                        >
-                                                                            {spec}
-                                                                        </span>
-                                                                    ))}
-                                                                </span>
-                                                            ) : null}
-                                                            <span className="mt-2 block text-sm font-medium text-primary">
-                                                                {component.priceOnRequest ? priceOnRequest : money(
-                                                                    component.unitPrice,
-                                                                    profile.currency,
-                                                                    locale,
-                                                                )}
-                                                            </span>
-                                                        </span>
-                                                    </label>
-
-                                                    <label className="grid w-full shrink-0 gap-1 text-xs text-on-surface-variant sm:w-28">
-                                                        <span>{copy.quantity}</span>
-                                                        <input
-                                                            className="min-h-11 rounded-xl border border-outline-variant/30 bg-surface px-3 text-on-surface outline-none focus:border-primary disabled:opacity-50"
-                                                            disabled={!selection.selected || component.quantityLocked}
-                                                            min={Math.max(
-                                                                component.required ? 1 : 0,
-                                                                component.minimumQuantity,
-                                                            )}
-                                                            max={
-                                                                component.maximumQuantity ??
-                                                                undefined
-                                                            }
-                                                            onChange={(event) =>
-                                                                updateSelection(item, {
-                                                                    quantity:
-                                                                        clampComponentQuantity(
-                                                                            component,
-                                                                            Number(
-                                                                                event
-                                                                                    .target
-                                                                                    .value,
-                                                                            ) || 0,
-                                                                        ),
-                                                                })
-                                                            }
-                                                            step="1"
-                                                            type="number"
-                                                            value={selection.quantity}
-                                                        />
-                                                    </label>
-                                                </div>
-                                            </article>
-                                        );
-                                    })}
+                                    {recommendedAddonComponents.length ? (
+                                        <div
+                                            className="space-y-3 border-t border-outline-variant/20 pt-5"
+                                            data-testid="recommended-addons-list"
+                                        >
+                                            <div>
+                                                <p className="text-sm font-semibold text-on-surface">
+                                                    {copy.recommendedAddonsTitle} ({recommendedAddonComponents.length})
+                                                </p>
+                                                <p className="mt-0.5 text-xs leading-5 text-on-surface-variant">
+                                                    {copy.recommendedAddonsNote}
+                                                </p>
+                                            </div>
+                                            <div className="grid gap-3">
+                                                {recommendedAddonComponents.map(renderComponentCard)}
+                                            </div>
+                                        </div>
+                                    ) : null}
                                 </div>
                             ) : (
                                 <p className="mt-6 rounded-xl border border-dashed border-outline-variant/40 px-4 py-6 text-sm text-on-surface-variant">

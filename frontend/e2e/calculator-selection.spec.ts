@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { APIRequestContext } from "@playwright/test";
 
+import { evaluateServiceCompatibility } from "../src/lib/service-compatibility";
 import {
     getCompatibleComponents,
     initialCalculatorValues,
@@ -151,4 +152,86 @@ test("5 cameras + 4h UPS selects long-runtime external battery UPS and hides sup
     expect(keys).toContain("ups-long-runtime-inverter");
     expect(keys).toContain("ups-external-battery");
     expect(keys).not.toContain("ups-line-interactive-1000va");
+});
+
+test("low-voltage pairs copper with RJ45 connectors and fiber with SFP modules", async ({ request }) => {
+    const profile = await profileFor(request, "low-voltage-cabling");
+    expect(profile).toBeTruthy();
+
+    const copperValues = withDerivedCalculatorValues(profile!, {
+        ...initialCalculatorValues(profile!),
+        area_sqm: 250,
+        network_points: 16,
+        cable_type: "cat6",
+    });
+    const copper = getCompatibleComponents(profile!, copperValues, "medium", "office", "standard");
+    const copperKeys = copper.map(({ component }) => component.key);
+    expect(copperKeys).toContain("low-voltage-cat6");
+    expect(copperKeys).toContain("rj45-connectors");
+    expect(copperKeys).toContain("cat6-patch-cords");
+    expect(copperKeys).not.toContain("fiber-sfp-modules");
+    expect(copper.find(({ component }) => component.key === "rj45-connectors")?.quantity).toBe(42);
+
+    const fiberValues = withDerivedCalculatorValues(profile!, {
+        ...initialCalculatorValues(profile!),
+        area_sqm: 300,
+        network_points: 10,
+        cable_type: "fiber",
+    });
+    const fiberKeys = getCompatibleComponents(profile!, fiberValues, "small", "office", "standard").map(
+        ({ component }) => component.key,
+    );
+    expect(fiberKeys).toContain("low-voltage-fiber");
+    expect(fiberKeys).toContain("fiber-odf-box");
+    expect(fiberKeys).toContain("fiber-sfp-modules");
+    expect(fiberKeys).not.toContain("rj45-connectors");
+});
+
+test("networking, barrier, and all 7 profiles validate compatibility without leaking suppliers", async ({ request }) => {
+    const response = await request.get(`${api}/service-calculator/profiles?locale=ka`);
+    expect(response.ok()).toBeTruthy();
+    const rawText = await response.text();
+    const rawLower = rawText.toLowerCase();
+
+    for (const forbidden of ["intellcom", "neotech.ge", "supplier_url", "product_url", "purchase_price"]) {
+        expect(rawLower).not.toContain(forbidden);
+    }
+
+    const payload = JSON.parse(rawText) as { data: CalculatorProfile[] };
+    expect(payload.data.length).toBeGreaterThanOrEqual(7);
+
+    const netProfile = payload.data.find((item) => item.slug === "network-installation-configuration");
+    expect(netProfile).toBeTruthy();
+    const netValues = withDerivedCalculatorValues(netProfile!, {
+        ...initialCalculatorValues(netProfile!),
+        area_sqm: 500,
+        network_points: 12,
+        access_points: 3,
+        cable_type: "cat6",
+    });
+    const netComponents = getCompatibleComponents(netProfile!, netValues, "small", "office", "standard");
+    const netKeys = netComponents.map(({ component }) => component.key);
+    expect(netKeys).toContain("network-rj45-connectors");
+    expect(netKeys).toContain("network-router");
+    expect(netKeys).toContain("network-poe-injector");
+    expect(netKeys).toContain("network-core-ups");
+    const netCompat = evaluateServiceCompatibility(netProfile!, netValues, "small", netComponents);
+    expect(netCompat?.checks.find((c) => c.key === "wifi_coverage_density")?.status).toBe("warn");
+
+    const barrierProfile = payload.data.find((item) => item.slug === "barrier-gate-installation");
+    expect(barrierProfile?.barrierCatalog).toBeTruthy();
+    const barrierValuesNormalized = withDerivedCalculatorValues(barrierProfile!, {
+        ...initialCalculatorValues(barrierProfile!),
+        lanes: 2,
+        boom_length: 6,
+        boom_type: "straight",
+        barrier_id: "hikvision-tmg4b0-3m",
+        access_mode: "lpr",
+    });
+    expect(barrierValuesNormalized.barrier_id).not.toBe("hikvision-tmg4b0-3m");
+    const barrierComponents = getCompatibleComponents(barrierProfile!, barrierValuesNormalized, "automatic-barrier", "business", "");
+    const barrierKeys = barrierComponents.map(({ component }) => component.key);
+    expect(barrierKeys).toContain("barrier-boom-rest");
+    expect(barrierKeys).toContain("barrier-warning-light");
+    expect(barrierKeys).toContain("barrier-rj45-connectors");
 });

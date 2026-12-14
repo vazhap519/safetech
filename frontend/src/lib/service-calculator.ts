@@ -1,3 +1,4 @@
+import { barrierValues, type BarrierCatalog } from "./barrier-calculator";
 import { intercomValues, type IntercomCatalog } from "./intercom-calculator";
 import { calculateCctvStorage, calculateCctvUps } from "./cctv-storage-calculator";
 
@@ -84,6 +85,7 @@ export type CalculatorComponent = {
 
 export type CalculatorProfile = {
     intercomCatalog?: IntercomCatalog | null;
+    barrierCatalog?: BarrierCatalog | null;
     serviceId: number;
     slug: string;
     name: string;
@@ -187,29 +189,52 @@ export function withDerivedCalculatorValues(
     profile: CalculatorProfile,
     values: CalculatorValues,
 ): CalculatorValues {
-    let derived = { ...values };
+    let derived: CalculatorValues = { ...values, project_count: 1 };
+
+    if (profile.barrierCatalog) {
+        derived = barrierValues(profile.barrierCatalog, derived);
+    }
+
+    if (profile.intercomCatalog) {
+        derived = intercomValues(profile.intercomCatalog, derived);
+    }
 
     if (
         profile.fields.some((field) => field.key === "area_sqm")
         && profile.fields.some((field) => field.key === "network_points")
     ) {
-        const area = Math.max(10, Number(values.area_sqm) || 10);
-        const points = Math.max(0, Math.floor(Number(values.network_points) || 0));
+        const area = Math.max(10, Number(derived.area_sqm) || 10);
+        const points = Math.max(0, Math.floor(Number(derived.network_points) || 0));
         const averageRun = Math.min(45, Math.max(8, Math.sqrt(area) * 1.25 + 5));
         const estimatedCable = Math.ceil(
             Math.round(points * averageRun * 1.12 * 1_000_000) / 1_000_000,
         );
+        const rawCableType = String(derived.cable_type ?? "").trim().toLowerCase();
+        const cableType = rawCableType !== "" ? rawCableType : "cat6";
+        const aps = Math.max(0, Math.floor(Number(derived.access_points) || 0));
+        const patchPanels = Math.ceil(Math.max(1, points) / 24);
+        const switches = Math.ceil(Math.max(1, points + aps + 1) / 24);
+        const rawU = Math.ceil((patchPanels * 2 + switches + 4) * 1.3);
+        const recommendedRackU =
+            [6, 9, 12, 15, 18, 22, 27, 32, 42].find((u) => u >= rawU) ?? 42;
+
         derived = {
             ...derived,
+            cable_type: cableType,
             estimated_average_run_m: Math.round(averageRun * 10) / 10,
             estimated_cable_meters: estimatedCable,
-            ...((values.cable_estimation_mode ?? "auto") === "auto"
+            ...((derived.cable_estimation_mode ?? "auto") === "auto"
                 ? { cable_meters: estimatedCable }
                 : {}),
+            rj45_connector_count: points > 0 ? points * 2 + 10 : 0,
+            patch_cord_count: points * 2,
+            total_network_endpoints: points + aps + 1,
+            recommended_rack_u: recommendedRackU,
         };
     }
 
     if (profile.fields.some((field) => field.key === "camera_count")) {
+        const cameraCount = Math.max(0, Math.floor(Number(derived.camera_count) || 0));
         const storage = calculateCctvStorage(derived);
         const ups = calculateCctvUps(derived);
         const resolutionMp = Number(
@@ -220,6 +245,7 @@ export function withDerivedCalculatorValues(
 
         derived = {
             ...derived,
+            cctv_rj45_count: cameraCount > 0 ? cameraCount * 2 + 4 : 0,
             resolution_mp: resolutionMp,
             required_raid_bays: requiredRaidBays,
             ...(storage
@@ -346,10 +372,7 @@ export function getCompatibleComponents(
     propertyType: string,
     packageKey: string,
 ): CompatibleCalculatorComponent[] {
-    if (profile.intercomCatalog) values = intercomValues(profile.intercomCatalog, values);
-    if (profile.fields.some((field) => field.key === "camera_count")) {
-        values = withDerivedCalculatorValues(profile, values);
-    }
+    values = withDerivedCalculatorValues(profile, values);
     const compatible = profile.components
         .filter((component) =>
             component.rules.every((rule) =>

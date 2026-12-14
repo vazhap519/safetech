@@ -135,7 +135,40 @@ final class IntercomProfile
             $items[] = self::component(...$definition);
         }
 
+        $items[] = self::optionalAddon(
+            'intercom-rain-shield',
+            'accessory',
+            ['წვიმისა და მზის დამცავი კოზირი გარე პანელისთვის', 'Weather / rain protective hood for door station', 'Защитный козырёк для вызывной панели'],
+            'doors',
+            ['იცავს გარე პანელსა და კამერას წვიმისა და პირდაპირი მზისგან.', 'Shields outdoor door panels and optics from rain and harsh glare.', 'Защищает вызывную панель и камеру от дождя и солнца.'],
+        );
+        $items[] = self::optionalAddon(
+            'intercom-door-loop',
+            'accessory',
+            ['კარის მოქნილი კაბელის გადამყვანი (Door Loop)', 'Armored flexible door cable loop', 'Гибкий кабельный переход для двери'],
+            'doors',
+            ['რეკომენდებულია მოძრავ ფრთაზე ელექტროსაკეტისა და სენსორის კაბელის დასაცავად.', 'Protects lock/sensor cables across hinged doors against metal fatigue.', 'Защищает кабель замка и датчика на створке двери от перетирания.'],
+        );
+
         return $items;
+    }
+
+    private static function optionalAddon(
+        string $key,
+        string $category,
+        array $labels,
+        string $quantityField,
+        array $description = [],
+        bool $recommended = true,
+        array $rules = [],
+    ): array {
+        return [
+            'key' => $key, 'category' => $category,
+            'title_ka' => $labels[0], 'title_en' => $labels[1], 'title_ru' => $labels[2],
+            'description_ka' => $description[0] ?? '', 'description_en' => $description[1] ?? '', 'description_ru' => $description[2] ?? '',
+            'quantity_mode' => 'field', 'quantity_field' => $quantityField, 'quantity_locked' => false,
+            'unit_price' => 0, 'quote_required' => false, 'required' => false, 'recommended' => $recommended, 'rules' => $rules,
+        ];
     }
 
     private static function component(string $key, string $category, array $labels, string $quantity, array $description = [], array $rules = []): array

@@ -15,6 +15,7 @@ use App\Support\Calculators\CalculatorProfileBuilder;
 use App\Support\Calculators\CanonicalServiceCalculator;
 use App\Support\Calculators\CctvCompatibilityService;
 use App\Support\Calculators\CctvEngineeringCalculator;
+use App\Support\Calculators\ServiceCompatibilityEvaluator;
 use App\Support\Estimators\ServiceQuoteCalculator;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -229,6 +230,26 @@ class QuoteEnginePage extends Page
             'engineering' => $engineering,
             'compatibility' => $compatibility,
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $quote
+     * @return array<string, mixed>|null
+     */
+    public function serviceCompatibilitySummary(?array $quote = null): ?array
+    {
+        $service = $this->service();
+        if (! $service || $service->slug === 'security-camera-installation') {
+            return null;
+        }
+
+        $resolvedQuote = $quote ?? $this->quote();
+
+        return app(ServiceCompatibilityEvaluator::class)->evaluate(
+            $service,
+            $resolvedQuote,
+            is_array($resolvedQuote['values'] ?? null) ? $resolvedQuote['values'] : $this->values,
+        );
     }
 
     /** @return array<int, string> */

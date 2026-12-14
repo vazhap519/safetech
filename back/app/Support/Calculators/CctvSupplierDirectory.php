@@ -67,8 +67,8 @@ final class CctvSupplierDirectory
             }
         }
 
-        // Always provide curated NeoTech & Intellcom catalog links for CCTV hardware in admin view.
-        if ($key !== '' && self::isCctvDirectoryKey($key)) {
+        // Always provide curated NeoTech & Intellcom catalog links for recognized SafeTech hardware in admin view.
+        if ($key !== '' && self::hasDirectoryLinks($key)) {
             foreach ([self::NEOTECH_NAME, self::INTELLCOM_NAME] as $supplierName) {
                 $lower = mb_strtolower($supplierName);
                 if (! isset($linksBySupplier[$lower])) {
@@ -98,12 +98,22 @@ final class CctvSupplierDirectory
             'nvr-4ch-40mbps', 'nvr-8ch-80mbps', 'nvr-16ch-160mbps', 'nvr-32ch-256mbps', 'nvr-64ch-320mbps' => 'https://shop.neotech.ge/cctv-ka/ka/nvr-ka/',
             'dvr-8ch' => 'https://shop.neotech.ge/cctv-ka/ka/dvr-ka/dvr-hiwatch-ds-h208ua-c-1sata-8ch-ka/',
             'dvr-4ch', 'dvr-16ch', 'dvr-32ch' => 'https://shop.neotech.ge/cctv-ka/ka/dvr-ka/',
-            'poe-switch-4', 'poe-switch-8', 'poe-switch-16', 'poe-switch-24' => 'https://shop.neotech.ge/?q=DS-3E&dispatch=products.search',
-            'analog-psu-12v' => 'https://shop.neotech.ge/cctv-ka/',
-            'storage' => 'https://shop.neotech.ge/?q=HDD&dispatch=products.search',
-            'ups-line-interactive-1000va' => 'https://shop.neotech.ge/ka-10/ka/hikvision-ups-ds-ups1000-eu-1000-va-600-w/',
-            'ups-line-interactive-2000va', 'ups-long-runtime-inverter', 'ups-external-battery' => 'https://shop.neotech.ge/ka-10/',
-            'camera-cable', 'coaxial-cable' => 'https://shop.neotech.ge/?q=CAT6&dispatch=products.search',
+            'poe-switch-4', 'poe-switch-8', 'poe-switch-16', 'poe-switch-24', 'network-switch', 'aggregation-switch', 'network-poe-injector' => 'https://shop.neotech.ge/?q=switch&dispatch=products.search',
+            'analog-psu-12v', 'lock-psu' => 'https://shop.neotech.ge/cctv-ka/',
+            'storage', 'microsd', 'os-ssd-upgrade' => 'https://shop.neotech.ge/?q=HDD&dispatch=products.search',
+            'ups-line-interactive-1000va', 'lv-rack-ups', 'network-core-ups', 'barrier-ups', 'network-ups', 'it-workstation-ups' => 'https://shop.neotech.ge/ka-10/ka/hikvision-ups-ds-ups1000-eu-1000-va-600-w/',
+            'ups-line-interactive-2000va', 'ups-long-runtime-inverter', 'ups-external-battery', 'lock-battery' => 'https://shop.neotech.ge/ka-10/',
+            'camera-cable', 'coaxial-cable', 'low-voltage-cat5e', 'low-voltage-cat6', 'low-voltage-cat6a', 'network-cable', 'cat6', 'lock-cable', 'barrier-power-cable', 'barrier-network-cable' => 'https://shop.neotech.ge/?q=CAT6&dispatch=products.search',
+            'cctv-rj45-connectors', 'rj45-connectors', 'network-rj45-connectors', 'rj45', 'barrier-rj45-connectors', 'low-voltage-point', 'network-outlet', 'cat6-patch-cords', 'network-patch-cords', 'patch-lead', 'patch-panel', 'network-patch-panel', 'lv-cable-labeling', 'labels' => 'https://shop.neotech.ge/?q=RJ45&dispatch=products.search',
+            'cctv-bnc-dc-connectors' => 'https://shop.neotech.ge/?q=BNC&dispatch=products.search',
+            'cctv-junction-box', 'panel-mount', 'monitor-mount' => 'https://shop.neotech.ge/?q=DS-1280ZJ&dispatch=products.search',
+            'cctv-poe-surge', 'poe-surge' => 'https://shop.neotech.ge/cctv-ka/',
+            'low-voltage-fiber', 'network-fiber-cable', 'fiber-odf-box', 'fiber-sfp-modules', 'fiber-patch-cords', 'network-fiber-sfp', 'network-fiber-patch-cords' => 'https://shop.neotech.ge/?q=SFP&dispatch=products.search',
+            'network-rack', 'network-rack-cabinet', 'cabinet', 'rack-accessories' => 'https://shop.neotech.ge/?q=rack&dispatch=products.search',
+            'lv-cable-conduit', 'network-cable-conduit', 'conduit', 'barrier-conduit' => 'https://shop.neotech.ge/',
+            'access-point', 'network-router', 'router' => 'https://shop.neotech.ge/?q=router&dispatch=products.search',
+            'zkteco-bg-m1000', 'zkteco-probg3000', 'hikvision-tmg4b0-3m', 'hikvision-tmg4b0-4m', 'hikvision-tmg4b0-6m', 'hikvision-tmg51x', 'zkteco-e-lprc500', 'zkteco-lprc300', 'hikvision-tcg406-e', 'zkteco-uhf5-pro', 'zkteco-uhf10-pro', 'barrier-foundation', 'loop-detector', 'safety-photocell', 'lpr-network', 'gsm-relay', 'remote-control', 'uhf-tags', 'barrier-boom-rest', 'barrier-warning-light', 'barrier-safety-edge', 'barrier-extra-remotes' => 'https://shop.neotech.ge/?q=barrier&dispatch=products.search',
+            'lock-maglock', 'lock-strike', 'lock-bolt', 'lock-mount', 'exit-button', 'exit-touchless', 'emergency-release', 'door-contact', 'door-closer', 'mifare-tags', 'external-reader', 'intercom-rain-shield', 'intercom-door-loop' => 'https://shop.neotech.ge/?q=intercom&dispatch=products.search',
             default => null,
         };
     }
@@ -114,15 +124,18 @@ final class CctvSupplierDirectory
             'ip-camera-2mp' => 'https://www.intellcom.ge/en/catalog/51/IP-Cameras/',
             'ip-camera-4mp' => 'https://www.intellcom.ge/en/catalog/51/5MP-IP-Cameras/',
             'ip-camera-8mp' => 'https://www.intellcom.ge/en/catalog/51/8MP-4K-IP-Cameras/',
-            'analog-camera', 'analog-camera-5mp', 'analog-camera-8mp', 'dvr-4ch', 'dvr-8ch', 'dvr-16ch', 'dvr-32ch', 'analog-psu-12v', 'coaxial-cable' => 'https://www.intellcom.ge/en/catalog/10/Security-Systems/',
+            'analog-camera', 'analog-camera-5mp', 'analog-camera-8mp', 'dvr-4ch', 'dvr-8ch', 'dvr-16ch', 'dvr-32ch', 'analog-psu-12v', 'coaxial-cable', 'cctv-bnc-dc-connectors', 'cctv-junction-box' => 'https://www.intellcom.ge/en/catalog/10/Security-Systems/',
             'nvr-4ch-40mbps' => 'https://www.intellcom.ge/en/product/02876/1/4-ch-Mini-1U-NVR/',
             'nvr-16ch-160mbps' => 'https://www.intellcom.ge/en/product/03780/1/16-channel-IP-recorder-NVR-2-HDD/',
             'nvr-8ch-80mbps', 'nvr-32ch-256mbps', 'nvr-64ch-320mbps' => 'https://www.intellcom.ge/en/catalog/52/IP-%E1%83%95%E1%83%98%E1%83%93%E1%83%94%E1%83%9D-%E1%83%A9%E1%83%90%E1%83%9B%E1%83%AC%E1%83%94%E1%83%A0%E1%83%94%E1%83%91%E1%83%98-NVR-/',
-            'poe-switch-4', 'poe-switch-8', 'poe-switch-16', 'poe-switch-24' => 'https://www.intellcom.ge/en/catalog/147/Switches/',
-            'storage' => 'https://www.intellcom.ge/en/product/03615/1/HDD-10TB-SATA-HDD-Hikvision/',
-            'ups-line-interactive-1000va', 'ups-line-interactive-2000va', 'ups-long-runtime-inverter' => 'https://www.intellcom.ge/en/catalog/9/Energy-Supply/',
-            'ups-external-battery' => 'https://www.intellcom.ge/en/catalog/20/Batteries/',
-            'camera-cable' => 'https://www.intellcom.ge/en/catalog/84/LAN-%E1%83%99%E1%83%9D%E1%83%9B%E1%83%9E%E1%83%9D%E1%83%9C%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/',
+            'poe-switch-4', 'poe-switch-8', 'poe-switch-16', 'poe-switch-24', 'network-switch', 'aggregation-switch', 'network-poe-injector', 'lpr-network', 'generic-standard-poe-4', 'generic-standard-poe-8', 'generic-standard-poe-16', 'generic-standard-poe-24' => 'https://www.intellcom.ge/en/catalog/147/Switches/',
+            'storage', 'microsd', 'os-ssd-upgrade' => 'https://www.intellcom.ge/en/product/03615/1/HDD-10TB-SATA-HDD-Hikvision/',
+            'ups-line-interactive-1000va', 'ups-line-interactive-2000va', 'ups-long-runtime-inverter', 'lv-rack-ups', 'network-core-ups', 'barrier-ups', 'network-ups', 'it-workstation-ups', 'lock-psu' => 'https://www.intellcom.ge/en/catalog/9/Energy-Supply/',
+            'ups-external-battery', 'lock-battery' => 'https://www.intellcom.ge/en/catalog/20/Batteries/',
+            'camera-cable', 'low-voltage-cat5e', 'low-voltage-cat6', 'low-voltage-cat6a', 'network-cable', 'cat6', 'lock-cable', 'barrier-power-cable', 'barrier-network-cable', 'cctv-rj45-connectors', 'rj45-connectors', 'network-rj45-connectors', 'rj45', 'barrier-rj45-connectors', 'low-voltage-point', 'network-outlet', 'cat6-patch-cords', 'network-patch-cords', 'patch-lead', 'patch-panel', 'network-patch-panel', 'lv-cable-labeling', 'labels', 'cctv-poe-surge', 'poe-surge', 'network-rack', 'network-rack-cabinet', 'cabinet', 'rack-accessories', 'lv-cable-conduit', 'network-cable-conduit', 'conduit', 'barrier-conduit' => 'https://www.intellcom.ge/en/catalog/84/LAN-%E1%83%99%E1%83%9D%E1%83%9B%E1%83%9E%E1%83%9D%E1%83%9C%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/',
+            'low-voltage-fiber', 'network-fiber-cable', 'fiber-odf-box', 'fiber-sfp-modules', 'fiber-patch-cords', 'network-fiber-sfp', 'network-fiber-patch-cords' => 'https://www.intellcom.ge/en/catalog/83/Fiber-Optic/',
+            'access-point', 'network-router', 'router' => 'https://www.intellcom.ge/en/catalog/146/Routers-Access-Points/',
+            'zkteco-bg-m1000', 'zkteco-probg3000', 'hikvision-tmg4b0-3m', 'hikvision-tmg4b0-4m', 'hikvision-tmg4b0-6m', 'hikvision-tmg51x', 'zkteco-e-lprc500', 'zkteco-lprc300', 'hikvision-tcg406-e', 'zkteco-uhf5-pro', 'zkteco-uhf10-pro', 'barrier-foundation', 'loop-detector', 'safety-photocell', 'gsm-relay', 'remote-control', 'uhf-tags', 'barrier-boom-rest', 'barrier-warning-light', 'barrier-safety-edge', 'barrier-extra-remotes', 'tvt-td-e2223', 'tvt-td-e2137', 'tvt-te-vd1108', 'tvt-te-vh1104', 'lock-maglock', 'lock-strike', 'lock-bolt', 'lock-mount', 'exit-button', 'exit-touchless', 'emergency-release', 'door-contact', 'door-closer', 'mifare-tags', 'external-reader', 'intercom-rain-shield', 'intercom-door-loop', 'panel-mount', 'monitor-mount' => 'https://www.intellcom.ge/en/catalog/6/Access-Control/',
             default => null,
         };
     }
@@ -155,7 +168,7 @@ final class CctvSupplierDirectory
         return $supplierName;
     }
 
-    private static function isCctvDirectoryKey(string $componentKey): bool
+    private static function hasDirectoryLinks(string $componentKey): bool
     {
         return self::neotechUrlForKey($componentKey) !== null
             || self::intellcomUrlForKey($componentKey) !== null;

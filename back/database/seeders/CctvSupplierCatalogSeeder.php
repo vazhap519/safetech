@@ -118,6 +118,135 @@ final class CctvSupplierCatalogSeeder extends Seeder
                 $offer->update(['product_url' => $entry['product_url']]);
             }
         }
+
+        $this->seedAllCanonicalServicesSupplierUrlsAndMetadata();
+    }
+
+    private function seedAllCanonicalServicesSupplierUrlsAndMetadata(): void
+    {
+        $extraMeta = $this->multiServiceMetadata();
+
+        QuoteCatalogItem::query()
+            ->whereHas('service', fn ($q) => $q->whereIn('slug', [
+                'security-camera-installation',
+                'low-voltage-cabling',
+                'network-installation-configuration',
+                'barrier-gate-installation',
+                'intercom-access-control-installation',
+                'business-it-support',
+                'operating-system-installation',
+            ]))
+            ->each(function (QuoteCatalogItem $item) use ($extraMeta): void {
+                $key = (string) $item->component_key;
+                $meta = $extraMeta[$key] ?? null;
+                $updates = [];
+
+                if ($meta) {
+                    $existingSpecs = is_array($item->technical_specs) ? $item->technical_specs : [];
+                    $mergedSpecs = array_replace($meta['specs'] ?? [], $existingSpecs);
+                    if ($mergedSpecs !== $existingSpecs) {
+                        $updates['technical_specs'] = $mergedSpecs;
+                    }
+                    if (blank($item->brand) && filled($meta['brand'] ?? null)) {
+                        $updates['brand'] = $meta['brand'];
+                    }
+                    if (blank($item->model) && filled($meta['model'] ?? null)) {
+                        $updates['model'] = $meta['model'];
+                    }
+                    if (blank($item->notes) && filled($meta['notes'] ?? null)) {
+                        $updates['notes'] = $meta['notes'];
+                    }
+                }
+
+                if (blank($item->supplier_url)) {
+                    $fallbackUrl = CctvSupplierDirectory::neotechUrlForKey($key)
+                        ?? CctvSupplierDirectory::intellcomUrlForKey($key);
+                    if ($fallbackUrl !== null) {
+                        $updates['supplier_url'] = $fallbackUrl;
+                    }
+                }
+
+                if ($updates !== []) {
+                    $item->update($updates);
+                }
+            });
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    private function multiServiceMetadata(): array
+    {
+        return [
+            'cctv-rj45-connectors' => [
+                'brand' => 'Ugreen / Ruijie / Hikvision',
+                'model' => 'Cat6 Pass-Through RJ45 (Pack)',
+                'notes' => 'Cat6 RJ45 კონექტორები IP კამერების კაბელის დასრულებისთვის.',
+            ],
+            'cctv-bnc-dc-connectors' => [
+                'brand' => 'SafeTech Pro',
+                'model' => 'BNC + DC Male/Female Kit',
+                'notes' => 'ანალოგური HD კამერების BNC + 12V კვების კონექტორები.',
+            ],
+            'cctv-junction-box' => [
+                'brand' => 'Hikvision',
+                'model' => 'DS-1280ZJ-XS / Outdoor Box',
+                'notes' => 'წყალგამძლე სამონტაჟო ყუთი კამერის კონექტორებისთვის.',
+            ],
+            'rj45-connectors' => [
+                'brand' => 'Legrand / Digitus / Ruijie',
+                'model' => 'Cat6 8P8C RJ45 Plug',
+                'notes' => 'RJ45 კონექტორები სტრუქტურული ქსელის კაბელისთვის.',
+            ],
+            'cat6-patch-cords' => [
+                'brand' => 'Digitus / Ubiquiti',
+                'model' => 'Cat6 UTP Patch Cord 0.5m–2m',
+                'notes' => 'ქარხნულად ტესტირებული Cat6 პაჩკორდი კარადისა და როზეტებისთვის.',
+            ],
+            'network-rj45-connectors' => [
+                'brand' => 'Legrand / Digitus / Ruijie',
+                'model' => 'Cat6 8P8C RJ45 Plug',
+                'notes' => 'RJ45 კონექტორები ქსელის კაბელისთვის.',
+            ],
+            'network-patch-cords' => [
+                'brand' => 'Digitus / Ubiquiti',
+                'model' => 'Cat6 UTP Patch Cord 0.5m–2m',
+                'notes' => 'ქარხნულად ტესტირებული პაჩკორდები სვიჩსა და წერტილებს შორის.',
+            ],
+            'fiber-sfp-modules' => [
+                'brand' => 'MikroTik / TP-Link / Ubiquiti',
+                'model' => '1.25G / 10G SFP LC SM/MM',
+                'notes' => 'ოპტიკური SFP ტრანსივერი ბოჭკოვანი ხაზის სვიჩთან მისაერთებლად.',
+            ],
+            'network-fiber-sfp' => [
+                'brand' => 'MikroTik / TP-Link / Ubiquiti',
+                'model' => '1.25G / 10G SFP LC SM/MM',
+                'notes' => 'ოპტიკური SFP ტრანსივერი ქსელური სვიჩის uplink-ისთვის.',
+            ],
+            'network-router' => [
+                'brand' => 'MikroTik / Ubiquiti',
+                'model' => 'RB5009 / Cloud Gateway',
+                'notes' => 'ბიზნეს როუტერი VLAN, VPN და Dual-WAN ფუნქციონალით.',
+            ],
+            'network-core-ups' => [
+                'brand' => 'Hikvision / KSTAR',
+                'model' => 'DS-UPS1000 (1000VA / 600W)',
+                'notes' => 'უწყვეტი კვება როუტერისა და ძირითადი სვიჩისთვის.',
+            ],
+            'barrier-boom-rest' => [
+                'brand' => 'ZKTeco / Hikvision',
+                'model' => 'Boom Support Stand (Adjustable)',
+                'notes' => 'შტანგის საყრდენი სადგამი 4.5მ–6მ შლაგბაუმებისთვის.',
+            ],
+            'barrier-warning-light' => [
+                'brand' => 'ZKTeco / Hikvision',
+                'model' => 'LED Flashing Beacon 12–220V',
+                'notes' => 'LED სასიგნალო ციმციმა შესასვლელ-გასასვლელი ზოლისთვის.',
+            ],
+            'barrier-rj45-connectors' => [
+                'brand' => 'Ubiquiti / Hikvision',
+                'model' => 'IP67 Shielded Outdoor RJ45',
+                'notes' => 'წყალგამძლე RJ45 კონექტორები LPR კამერის კაბელისთვის.',
+            ],
+        ];
     }
 
     /** @return array<string, array<string, mixed>> */

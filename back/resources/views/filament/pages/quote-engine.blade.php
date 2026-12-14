@@ -156,6 +156,32 @@
                 @endforeach
             </div>
         </section>
+    @elseif(($serviceCompat = $this->serviceCompatibilitySummary($quote)) && !empty($serviceCompat['tests']))
+        <section class="qe-card">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+                <div>
+                    <h2 class="text-lg font-bold">საინჟინრო და თავსებადობის კონტროლი</h2>
+                    <p class="qe-note">ავტომატური ტექნიკური შემოწმება არჩეულ კონფიგურაციაზე ({{ $quote['service_name'] }}).</p>
+                </div>
+                <span class="rounded-full px-3 py-1 text-xs font-semibold {{ $serviceCompat['all_passed'] ? 'bg-success-500/15 text-success-600' : 'bg-danger-500/15 text-danger-600' }}">
+                    {{ $serviceCompat['all_passed'] ? ($serviceCompat['has_warnings'] ? '✓ PASS (რეკომენდაციებით)' : '✓ PASS') : '✕ შეუთავსებლობა' }}
+                </span>
+            </div>
+            @if(!empty($serviceCompat['metrics']))
+                <div class="qe-grid mb-4">
+                    @foreach($serviceCompat['metrics'] as $metric)
+                        <div class="qe-metric"><span class="qe-note">{{ $metric['label'] }}</span><strong>{{ $metric['value'] }}</strong><span class="qe-note">{{ $metric['hint'] }}</span></div>
+                    @endforeach
+                </div>
+            @endif
+            <div class="flex flex-wrap gap-2">
+                @foreach($serviceCompat['tests'] as $test)
+                    <span class="rounded-full px-3 py-1 text-xs font-semibold {{ $test['status'] === 'PASS' ? 'bg-success-500/15 text-success-600' : ($test['status'] === 'WARN' ? 'bg-warning-500/15 text-warning-600' : 'bg-danger-500/15 text-danger-600') }}" title="{{ $test['detail'] }}">
+                        {{ $test['status'] }} · {{ $test['name'] }} — {{ $test['detail'] }}
+                    </span>
+                @endforeach
+            </div>
+        </section>
     @endif
 
     <section class="qe-card">
@@ -202,8 +228,17 @@
                                     @if($component['brand'] || $component['model'])
                                         · {{ trim(($component['brand'] ?? '').' '.($component['model'] ?? '')) }}
                                     @endif
-                                    @if($component['required']) · აუცილებელი @endif
+                                    @if($component['required'])
+                                        · აუცილებელი
+                                    @elseif($component['recommended'])
+                                        · რეკომენდებული დამატება
+                                    @else
+                                        · არჩევითი
+                                    @endif
                                 </div>
+                                @if(!empty($component['description']))
+                                    <div class="qe-note" style="font-size:.76rem">{{ $component['description'] }}</div>
+                                @endif
                             </td>
                             <td>
                                 <input type="number" min="0" step=".01" value="{{ $component['quantity'] }}" wire:change="setComponentValue('{{ $component['key'] }}', 'quantity', $event.target.value)">

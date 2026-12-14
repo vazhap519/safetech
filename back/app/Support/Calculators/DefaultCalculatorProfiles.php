@@ -209,6 +209,7 @@ final class DefaultCalculatorProfiles
                     'unit' => ['მ', 'm', 'м'],
                 ]),
                 self::field('cable_type', 'select', ['კაბელის ტიპი', 'Cable type', 'Тип кабеля'], [
+                    'default' => 'cat6',
                     'options' => [
                         self::option('cat5e', 'Cat5e', 'Cat5e', 'Cat5e'),
                         self::option('cat6', 'Cat6', 'Cat6', 'Cat6'),

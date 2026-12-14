@@ -17,6 +17,7 @@ class BarrierConfiguratorTest extends TestCase
         ]);
 
         $this->assertNotSame('hikvision-tmg4b0-3m', $config['barrier_id']);
+        $this->assertSame(6.0, (float) $config['boom_length']);
     }
 
     public function test_unsupported_lpr_trigger_is_replaced_by_supported_trigger(): void
