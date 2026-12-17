@@ -1,4 +1,5 @@
 import ConsultationTrigger from "@/components/consultation/ConsultationTrigger";
+import QuoteOptions from "../components/QuoteOptions";
 import Icon from "@/components/ui/Icon";
 import Image from "@/components/ui/Image";
 import { getSiteSettings } from "@/lib/site-settings";
@@ -13,7 +14,7 @@ export default async function ServiceHero({
 }: {
     service: ServiceDetail;
 }) {
-    const { locale, translations } = await getSiteSettings();
+    const { locale, translations, contact } = await getSiteSettings();
     const eyebrow = translateText(
         translations,
         `service.${service.slug}.eyebrow`,
@@ -106,12 +107,9 @@ export default async function ServiceHero({
                             >
                                 {consultationLabel}
                             </ConsultationTrigger>
-                            <ConsultationTrigger
-                                className="w-full rounded-xl border border-outline-variant bg-white/5 px-unit-lg py-unit-md text-center font-headline-md text-white transition-colors hover:bg-white/10 sm:w-auto sm:px-unit-xl"
-                                prefill={{ serviceSlug: service.slug }}
-                            >
+                            <a className="w-full rounded-xl border border-outline-variant bg-white/5 px-unit-lg py-unit-md text-center font-headline-md text-white hover:bg-white/10 sm:w-auto" href="#service-quote">
                                 {pricingLabel}
-                            </ConsultationTrigger>
+                            </a>
                         </div>
                         {shareLabel ? (
                             <ServiceShareButtons
@@ -140,6 +138,12 @@ export default async function ServiceHero({
                         </div>
                     </div>
                 </div>
+                <QuoteOptions key={service.slug}
+                    slug={service.slug}
+                    title={service.name || service.title}
+                    locale={locale}
+                    phone={contact.whatsappEnabled ? contact.whatsapp : ""}
+                />
             </div>
         </section>
     );
