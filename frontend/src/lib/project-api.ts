@@ -1,5 +1,6 @@
 import "server-only";
 
+import { chooseProjects, projectRule } from "@/lib/service-projects";
 import { cache } from "react";
 import { getPublicApiOrigin, getServerApiBase } from "@/lib/backend-api";
 import { getCurrentLocale } from "@/lib/locale-server";
@@ -207,6 +208,17 @@ export async function getLocalizedFeaturedProjects(
                   }),
               )) ?? []);
 
+    return asFeaturedCards(projects);
+}
+
+export async function getServiceProjects(slug: string, limit = 3) {
+    const rule = projectRule(slug);
+    if (!rule) return [];
+    const projects = await getLocalizedProjects(rule.category);
+    return asFeaturedCards(chooseProjects(slug, projects, limit));
+}
+
+function asFeaturedCards(projects: ApiProject[]): FeaturedProject[] {
     return projects.map((project) => ({
         slug: project.slug,
         title: project.name || project.title || project.slug,

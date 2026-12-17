@@ -35,7 +35,13 @@ export default async function LocalSeo() {
                 landing,
             ]),
         ).values(),
-    ).slice(0, 12);
+    );
+    const cities = new Map<string, typeof unique>();
+    for (const landing of unique) {
+        const group = cities.get(landing.locationSlug) ?? [];
+        group.push(landing);
+        cities.set(landing.locationSlug, group);
+    }
 
     return (
         <section className="mx-auto max-w-container-max px-5 py-14 sm:px-6 lg:px-14 lg:py-20">
@@ -53,15 +59,24 @@ export default async function LocalSeo() {
                 </div>
 
                 <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {unique.map((landing) => (
-                        <ActionLink
-                            key={`${landing.service.slug}-${landing.locationSlug}`}
-                            className="min-h-12 justify-start px-4 py-3 text-left"
-                            href={`/services/${landing.service.slug}/${landing.locationSlug}`}
-                            variant="glass"
-                        >
-                            {landing.service.name} — {landing.locationName}
-                        </ActionLink>
+                    {Array.from(cities, ([slug, group]) => (
+                        <details key={slug} className="self-start rounded-xl border border-outline-variant/40 p-4">
+                            <summary className="cursor-pointer py-2 font-semibold text-white">
+                                {group[0].locationName} ({group.length})
+                            </summary>
+                            <div className="mt-3 grid gap-2">
+                                {group.map(({ service, locationSlug }) => (
+                                    <ActionLink
+                                        key={service.slug}
+                                        className="min-h-12 justify-start whitespace-normal px-4 py-3 text-left"
+                                        href={`/services/${service.slug}/${locationSlug}`}
+                                        variant="glass"
+                                    >
+                                        {service.name}
+                                    </ActionLink>
+                                ))}
+                            </div>
+                        </details>
                     ))}
                 </div>
             </div>

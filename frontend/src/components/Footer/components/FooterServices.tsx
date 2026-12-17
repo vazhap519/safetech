@@ -18,7 +18,7 @@ export default function FooterServices({
                     translationKey="footer.services.title"
                 />
             </Typography>
-            <FooterServicesList services={services.slice(0, 6)} />
+            <FooterServicesList services={services} />
         </nav>
     );
 }

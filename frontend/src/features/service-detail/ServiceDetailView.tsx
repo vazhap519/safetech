@@ -47,7 +47,7 @@ export default function ServiceDetailView({
             <ProcessSection service={service} />
             <PartnersSection />
             <LocalServiceAreas serviceSlug={service.slug} />
-            <FeaturedProjectsSection limit={3} />
+            <FeaturedProjectsSection limit={3} serviceSlug={service.slug} />
             <FaqSection service={service} />
             <RelatedServices service={service} />
             <ServiceCta service={service} />

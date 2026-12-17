@@ -1,5 +1,6 @@
 "use client";
 
+import ConsultationTrigger from "@/components/consultation/ConsultationTrigger";
 import { useLocalization } from "@/components/providers/LocalizationProvider";
 import { CARD_ACTION_CLASS } from "@/components/ui/cardAction";
 import Icon from "@/components/ui/Icon";
@@ -55,6 +56,14 @@ export default function Servicecomponent({ service }: { service: ServiceCard }) 
                     {readMoreLabel} <Icon aria-hidden="true" name="arrow_forward" />
                 </LocalizedLink>
             ) : null}
+            {service.slug && (
+                <ConsultationTrigger
+                    className="min-h-12 rounded-xl border border-primary/40 bg-primary/10 px-3 py-2 text-sm font-semibold text-white hover:bg-primary/20"
+                    prefill={{ serviceSlug: service.slug }}
+                >
+                    {t("home.service.request", { ka: "კონსულტაცია", en: "Request consultation", ru: "Консультация" })}
+                </ConsultationTrigger>
+            )}
         </div>
     );
 }

@@ -25,8 +25,8 @@ export default function HomePage() {
             <CorePageFallback pageKey="home" />
             <div className="overflow-x-hidden">
                 <Hero />
-                <Trust />
                 <Services />
+                <Trust />
                 <Infrastructure />
                 <Projects />
                 <LocalSeo />

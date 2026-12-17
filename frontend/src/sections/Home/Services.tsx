@@ -1,4 +1,5 @@
 import Servicecomponent from "@/components/Home/Servicecomponent";
+import ActionLink from "@/components/ui/ActionLink";
 import Typography from "@/components/ui/Typography";
 import { getBackendServices } from "@/lib/backend";
 import { getSiteSettings } from "@/lib/site-settings";
@@ -11,6 +12,18 @@ export default async function Services() {
     ]);
 
     if (!services.length) return null;
+
+    const priority = [
+        "security-camera-installation", "intercom-access-control-installation",
+        "barrier-gate-installation", "low-voltage-cabling",
+        "network-installation-configuration", "business-it-support",
+        "operating-system-installation",
+    ];
+    function rank(slug: string) {
+        const position = priority.indexOf(slug);
+        return position < 0 ? priority.length : position;
+    }
+    const ordered = [...services].sort((a, b) => rank(a.slug) - rank(b.slug));
 
     const eyebrow = translateText(
         translations,
@@ -51,11 +64,21 @@ export default async function Services() {
             ) : null}
 
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-                {services.slice(0, 4).map((service) => (
+                {ordered.map((service) => (
                     <Servicecomponent key={service.slug} service={service} />
                 ))}
+                <div className="flex flex-col justify-center gap-5 rounded-lg border border-primary/30 bg-primary/10 p-6">
+                    <h3 className="text-xl font-semibold text-white">
+                        {{ ka: "რა დაჯდება სამუშაო?", en: "How much will it cost?", ru: "Сколько стоят работы?" }[locale]}
+                    </h3>
+                    <ActionLink href="/calculators" variant="glass">
+                        {{ ka: "ფასის გამოთვლა", en: "Estimate cost", ru: "Рассчитать стоимость" }[locale]}
+                    </ActionLink>
+                    <ActionLink href="/packages" variant="glass">
+                        {{ ka: "კომპლექტაციების შედარება", en: "Compare packages", ru: "Сравнить комплекты" }[locale]}
+                    </ActionLink>
+                </div>
             </div>
-
         </section>
     );
 }

@@ -51,6 +51,8 @@ final class GoogleBusinessServiceDefinitions
         'structured-cabling' => 'low-voltage-cabling',
         'telecommunications-infrastructure-installation' => 'low-voltage-cabling',
         'communications-infrastructure' => 'low-voltage-cabling',
+        'full-low-voltage-systems' => 'low-voltage-cabling',
+        'rj45-outlet-installation' => 'low-voltage-cabling',
         'lan-installation' => 'network-installation-configuration',
         'lan-network-installation' => 'network-installation-configuration',
         'wifi-network-installation' => 'network-installation-configuration',
