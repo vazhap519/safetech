@@ -76,7 +76,7 @@ export default function AnalyticsConsentClient({
                         en: "Privacy choice",
                         ru: "Настройки конфиденциальности",
                     })}
-                    className="marketing-consent-banner fixed inset-x-4 bottom-4 z-[80] mx-auto flex max-w-4xl flex-col justify-center overflow-y-auto rounded-lg border border-outline-variant/40 bg-surface-container-high p-4 shadow-2xl sm:flex-row sm:items-center sm:gap-5"
+                    className="marketing-consent-banner fixed inset-x-4 bottom-4 z-[80] mx-auto flex max-w-4xl flex-col justify-center overflow-y-auto rounded-lg border border-outline-variant/40 bg-surface-container-high p-4 shadow-2xl sm:flex-row sm:items-center sm:gap-5 lg:static lg:mt-24 lg:w-[calc(100%_-_2rem)]"
                 >
                     <p className="min-w-0 flex-1 text-sm leading-6 text-on-surface-variant">
                         {t("consent.message", {
