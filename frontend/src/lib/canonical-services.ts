@@ -37,6 +37,8 @@ export const SERVICE_CANONICAL_ALIASES: Record<string, string> = {
     "intercom-installation": "intercom-access-control-installation",
     "ip-camera-installation": "security-camera-installation",
     "it-technical-support": "business-it-support",
+    "full-low-voltage-systems": "low-voltage-cabling",
+    "rj45-outlet-installation": "low-voltage-cabling",
     "lan-installation": "network-installation-configuration",
     "lan-network-installation": "network-installation-configuration",
     "low-voltage-design-estimation": "low-voltage-cabling",
