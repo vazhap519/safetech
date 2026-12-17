@@ -67,11 +67,18 @@ const nextConfig: NextConfig = {
         { source: `${prefix}/services/${source}/:city`, destination: `${prefix}/services/${target}/:city`, permanent: true },
       ]),
     );
-    const categoryRedirects = ["", "/en", "/ru"].map((prefix) => ({
-      source: `${prefix}/services/category/telecommunications-contractor`,
-      destination: `${prefix}/services/category/network-infrastructure`,
-      permanent: true,
-    }));
+    const categoryRedirects = ["", "/en", "/ru"].flatMap((prefix) => [
+      ...["telecommunications-contractor", "telecommunications-infrastructure"].map((slug) => ({
+        source: `${prefix}/services/category/${slug}`,
+        destination: `${prefix}/services/category/network-infrastructure`,
+        permanent: true,
+      })),
+      {
+        source: `${prefix}/projects/category/video-surveillance`,
+        destination: `${prefix}/projects/category/videometvalyureoba`,
+        permanent: true,
+      },
+    ]);
     return [...categoryRedirects, ...serviceRedirects];
   },
   async headers() {
