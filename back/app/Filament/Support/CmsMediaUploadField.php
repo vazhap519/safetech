@@ -48,15 +48,7 @@ class CmsMediaUploadField extends SpatieMediaLibraryFileUpload
                         continue;
                     }
 
-                    try {
-                        if (! $file->exists()) {
-                            $fail($message);
-
-                            return;
-                        }
-
-                        $file->getSize();
-                    } catch (UnableToRetrieveMetadata|UnableToCheckFileExistence|UnableToReadFile) {
+                    if (! self::isReadableTemporaryUpload($file)) {
                         $fail($message);
 
                         return;
@@ -65,5 +57,30 @@ class CmsMediaUploadField extends SpatieMediaLibraryFileUpload
             },
             ...$rules,
         ];
+    }
+
+    private static function isReadableTemporaryUpload(TemporaryUploadedFile $file): bool
+    {
+        try {
+            if (! $file->exists() || $file->getSize() <= 0) {
+                return false;
+            }
+
+            $stream = $file->readStream();
+
+            if (! is_resource($stream)) {
+                return false;
+            }
+
+            try {
+                $firstByte = fread($stream, 1);
+
+                return $firstByte !== false && $firstByte !== '';
+            } finally {
+                fclose($stream);
+            }
+        } catch (UnableToRetrieveMetadata|UnableToCheckFileExistence|UnableToReadFile) {
+            return false;
+        }
     }
 }
