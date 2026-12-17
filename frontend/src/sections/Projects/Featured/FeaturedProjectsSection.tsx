@@ -1,16 +1,20 @@
 import FeaturedProjectCard from "@/components/Projects/FeaturedProjectCard";
 import ProjectsSectionHeader from "@/components/Projects/ProjectsSectionHeader";
-import { getLocalizedFeaturedProjects } from "@/lib/project-api";
+import { getLocalizedFeaturedProjects, getServiceProjects } from "@/lib/project-api";
 import { getSiteSettings } from "@/lib/site-settings";
 import { translateText } from "@/lib/translations";
 
 export default async function FeaturedProjectsSection({
     limit = 2,
+    serviceSlug,
 }: {
     limit?: number;
+    serviceSlug?: string;
 } = {}) {
     const [featuredProjects, { locale, translations }] = await Promise.all([
-        getLocalizedFeaturedProjects(undefined, false, limit),
+        serviceSlug
+            ? getServiceProjects(serviceSlug, limit)
+            : getLocalizedFeaturedProjects(undefined, false, limit),
         getSiteSettings(),
     ]);
     const visibleProjects =
@@ -42,7 +46,7 @@ export default async function FeaturedProjectsSection({
                         )}
                     />
                 </div>
-                <div className="grid grid-cols-1 gap-gutter md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-gutter md:grid-cols-2 xl:grid-cols-3">
                     {visibleProjects.map((project) => (
                         <FeaturedProjectCard key={project.slug} project={project} />
                     ))}
