@@ -75,8 +75,13 @@ export default function MarketingScriptsClient({
     googleAnalyticsId?: string;
     metaPixelId?: string;
 }) {
-    const gtmId = validId(googleTagManagerId, /^GTM-[A-Z0-9]+$/i);
+    const configuredContainer = validId(googleTagManagerId, /^GTM-[A-Z0-9]+$/i);
     const gaId = validId(googleAnalyticsId, /^G-[A-Z0-9]+$/i);
+    // The published SafeTech container has no GA tag. Use one delivery path
+    // until the container is configured and explicitly enabled at build time.
+    const directAnalytics = gaId && configuredContainer === "GTM-PHSJ3MHV" &&
+        process.env.NEXT_PUBLIC_ANALYTICS_VIA_GTM !== "true";
+    const gtmId = directAnalytics ? "" : configuredContainer;
     const pixelId = validId(metaPixelId, /^\d{5,30}$/);
 
     useEffect(() => {
@@ -101,7 +106,7 @@ export default function MarketingScriptsClient({
                         strategy="afterInteractive"
                     />
                     <Script id="google-analytics-consent" strategy="afterInteractive">
-                        {`window.dataLayer=window.dataLayer||[];window.gtag=window.gtag||function(){dataLayer.push(arguments)};gtag('js',new Date());gtag('consent','update',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});gtag('config','${gaId}',{anonymize_ip:true,send_page_view:true});`}
+                        {`window.dataLayer=window.dataLayer||[];window.gtag=window.gtag||function(){dataLayer.push(arguments)};gtag('js',new Date());gtag('consent','update',{analytics_storage:'granted'});gtag('config','${gaId}',{anonymize_ip:true,send_page_view:true});`}
                     </Script>
                 </>
             ) : null}
