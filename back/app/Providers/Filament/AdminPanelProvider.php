@@ -53,6 +53,14 @@ class AdminPanelProvider extends PanelProvider
             })
             ->databaseTransactions()
             ->unsavedChangesAlerts()
+            ->registerErrorNotification(
+                title: fn (): string => app()->getLocale() === 'ka'
+                    ? 'მოთხოვნის შესრულება ვერ მოხერხდა'
+                    : 'Unable to complete the request',
+                body: fn (): string => app()->getLocale() === 'ka'
+                    ? 'გადაამოწმეთ, შენახულია თუ არა ცვლილებები და სცადეთ ხელახლა. თუ პრობლემა განმეორდება, დაუკავშირდით ადმინისტრატორს.'
+                    : 'Check whether your changes were saved before trying again. If the problem persists, contact the administrator.',
+            )
             ->broadcasting(false)
             ->databaseNotifications()
             ->databaseNotificationsPolling('5s')

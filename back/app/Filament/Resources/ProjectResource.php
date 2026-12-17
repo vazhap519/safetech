@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\ProjectResource\Pages;
 use App\Filament\Support\AdminIconOptions;
+use App\Filament\Support\CmsMediaUploadField;
 use App\Filament\Support\GeneratedSchemaPreview;
 use App\Filament\Support\LocalizedContentFields;
 use App\Filament\Support\NavigationGroup;
@@ -20,7 +21,6 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
 use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -120,7 +120,7 @@ class ProjectResource extends Resource
                         ->unique(ignoreRecord: true)
                         ->readOnly()
                         ->helperText('ავტომატურად გენერირდება ქართული პროექტის სახელიდან.'),
-                    SpatieMediaLibraryFileUpload::make('cover')
+                    CmsMediaUploadField::make('cover')
                         ->label('Cover image')
                         ->collection('cover')
                         ->conversion('webp')
@@ -260,7 +260,7 @@ class ProjectResource extends Resource
                         'CreativeWork' => 'CreativeWork',
                         'WebPage' => 'WebPage',
                     ])->default('Article'),
-                    SpatieMediaLibraryFileUpload::make('og_image')
+                    CmsMediaUploadField::make('og_image')
                         ->label('Open Graph image')
                         ->helperText('რეკომენდებული ზომაა 1200×630. ატვირთვისას ავტომატურად იქმნება WebP ვერსია.')
                         ->collection('og_image')
@@ -313,7 +313,7 @@ class ProjectResource extends Resource
                             ...LocalizedContentFields::itemInputs('description', 'Description', textarea: true),
                         ])
                         ->columns(3),
-                    SpatieMediaLibraryFileUpload::make('media_gallery')
+                    CmsMediaUploadField::make('media_gallery')
                         ->label('Gallery')
                         ->collection('gallery')
                         ->conversion('webp')
