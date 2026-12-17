@@ -32,7 +32,7 @@ jobs:
             'symfony/mailer:7.4.27' \
             'symfony/mime:7.4.27' \
             'symfony/routing:7.4.27' \
-            --with-all-dependencies --minimal-changes --patch-only \
+            --with-all-dependencies --minimal-changes \
             --no-install --no-scripts --no-plugins --no-interaction --no-progress
       - name: Validate and audit resolved lockfile
         run: |
