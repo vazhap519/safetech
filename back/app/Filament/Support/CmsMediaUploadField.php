@@ -26,7 +26,7 @@ class CmsMediaUploadField extends SpatieMediaLibraryFileUpload
                 return static function (string $attribute, mixed $value, Closure $fail) use ($rule, $message): void {
                     try {
                         $rule($attribute, $value, $fail);
-                    } catch (UnableToRetrieveMetadata | UnableToCheckFileExistence | UnableToReadFile) {
+                    } catch (UnableToRetrieveMetadata|UnableToCheckFileExistence|UnableToReadFile) {
                         $fail($message);
                     }
                 };
@@ -56,7 +56,7 @@ class CmsMediaUploadField extends SpatieMediaLibraryFileUpload
                         }
 
                         $file->getSize();
-                    } catch (UnableToRetrieveMetadata | UnableToCheckFileExistence | UnableToReadFile) {
+                    } catch (UnableToRetrieveMetadata|UnableToCheckFileExistence|UnableToReadFile) {
                         $fail($message);
 
                         return;
