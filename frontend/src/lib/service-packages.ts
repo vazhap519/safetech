@@ -5,6 +5,8 @@ import { getCurrentLocale } from "@/lib/locale-server";
 
 export type ServicePackage = {
     id: number;
+    equipmentListing?: boolean;
+    bundle?: boolean;
     slug: string;
     title: string;
     description: string;
@@ -47,7 +49,7 @@ export async function getServicePackages(): Promise<ServicePackage[]> {
 
     try {
         const response = await fetch(
-            `${getServerApiBase()}/service-packages?locale=${locale}`,
+            `${getServerApiBase()}/service-packages?equipment=1&locale=${locale}`,
             {
                 next: { revalidate: 300, tags: ["cms"] },
                 signal: AbortSignal.timeout(7000),
@@ -56,7 +58,14 @@ export async function getServicePackages(): Promise<ServicePackage[]> {
 
         if (!response.ok) return [];
 
-        return ((await response.json()) as { data: ServicePackage[] }).data;
+        const rows = ((await response.json()) as { data: ServicePackage[] }).data;
+        // Keep custom requests without outdated supplier prices or stock claims.
+        return rows.filter(row => !row.items.some(part => part.key.startsWith("neotech-kit-")))
+            .map((row): ServicePackage => row.equipmentListing ? row : ({
+                ...row, availability: "",
+                price: { status: "quote", amount: null, currency: "GEL", hasLaborItems: row.price.hasLaborItems },
+                items: row.items.map(part => ({ ...part, unitPrice: null, lineTotal: null })),
+            }));
     } catch {
         return [];
     }
