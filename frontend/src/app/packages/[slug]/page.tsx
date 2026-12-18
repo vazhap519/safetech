@@ -14,7 +14,7 @@ import { buildWhatsAppUrl } from "@/lib/whatsapp";
 
 type Props = {params:Promise<{slug:string}>};
 const load = cache(async (slug:string) => {
-    if(!/^equipment-(?:\d{5}|(?:starter-2|standard-4|premium-8)(?:-archive)?)$/.test(slug)) notFound();
+    if(!/^equipment-(?:\d{5}|(?:starter-2|standard-4|premium-8|premium-16)(?:-archive)?)$/.test(slug)) notFound();
     const [locale,all] = await Promise.all([getCurrentLocale(),getServicePackages()]);
     if(!all.length) throw new Error("Equipment catalog unavailable");
     const products=all.filter(row=>row.equipmentListing);
@@ -36,6 +36,10 @@ export async function generateMetadata({params}:Props) {
 
 const gel=(amount:number)=>amount.toFixed(2).replace(/\.00$/,"")+" ₾";
 function guidance(item:ServicePackage):readonly [string,string,string] {
+    if(item.slug==="equipment-premium-16-archive") return [
+        "ჩამწერს 16 PoE პორტი აქვს. კაბელის რაოდენობა შეადარეთ 16 ხაზის ჯამურ სიგრძეს. დისკის შევსების დრო ბიტრეიტზეა დამოკიდებული, ხოლო UPS-ის მუშაობის დრო დატვირთვაზე.",
+        "The recorder has 16 PoE ports. Check total cable length across all 16 runs. Retention depends on bitrate and UPS runtime on load.",
+        "У регистратора 16 портов PoE. Сверьте суммарную длину линий. Глубина архива зависит от битрейта, а время работы ИБП от нагрузки."];
     if(item.bundle) return item.slug.endsWith("-archive")
         ? ["დისკი განკუთვნილია ადგილობრივი ჩანაწერისთვის. არქივის ხანგრძლივობა დამოკიდებულია ბიტრეიტსა და ჩაწერის რეჟიმზე. 305 მ კაბელი ერთი ხვეულია და რამდენიმე ხაზზე ნაწილდება.",
            "Recording time depends on bitrate and recording mode. The 305 m reel is for multiple cable runs.",
@@ -50,7 +54,9 @@ function guidance(item:ServicePackage):readonly [string,string,string] {
                 "Пришлите фото зоны наблюдения, расстояние до объекта и модель регистратора."] as const;
         case "21513":
             return ["დისკის შერჩევამდე შეამოწმეთ ჩამწერის მაქსიმალური ტევადობა და თავისუფალი SATA პორტი.","Check the recorder capacity limit and available SATA port.","Проверьте максимальный объём диска и свободный порт SATA."] as const;
-        case "14298": case "14811": case "15756": case "15758":
+        case "19050":
+            return ["მოგვწერეთ რომელი მოწყობილობების კვება გჭირდებათ და რამდენი წუთით. მუშაობის დრო დამოკიდებულია დატვირთვაზე.","Share the connected devices and required runtime. Backup duration depends on load.","Укажите устройства и требуемое время работы. Оно зависит от нагрузки."] as const;
+        case "19983": case "14298": case "14811": case "15756": case "15758":
             return ["მოგვწერეთ კამერების რაოდენობა და რეზოლუცია, ასევე რამდენი დღის ჩანაწერი გჭირდებათ. დისკი ცალკე შეირჩევა.","Tell us the camera count, resolution and days of recording required. Disk sold separately.","Укажите число камер, разрешение и срок хранения. Диск подбирается отдельно."] as const;
         case "11689": case "05099": case "05651":
             return ["ფასი მითითებულია სრულ ხვეულზე. კაბელის შესარჩევად მიუთითეთ თითოეული ხაზის სიგრძე და სად გადის ტრასა, შენობაში თუ გარეთ.","Priced per reel. Tell us the length of each run and whether it is indoors or outdoors.","Цена за бухту. Укажите длину каждой линии и место прокладки, в помещении или на улице."] as const;
@@ -73,7 +79,8 @@ export default async function Detail({params}:Props) {
     const wa=contact.whatsappEnabled?buildWhatsAppUrl(contact.whatsapp,t("გთხოვთ, გადამიმოწმოთ ფასი და მარაგი","Please confirm price and stock","Уточните цену и наличие")+" · "+item.title+" "+url):"";
     const related=products.filter(p=>p.slug!==item.slug && p.service.slug===item.service.slug);
     const alternatives=related.filter(p=>item.bundle ? p.bundle : p.items.some(i=>i.key===item.items[0].key));
-    const choices=[...new Set([...alternatives,...related])].slice(0,6);
+    const counterpart=related.find(p=>p.slug===item.slug.replace(/-archive$/,"") || p.slug===item.slug+"-archive");
+    const choices=[...new Set([...(counterpart?[counterpart]:[]),...alternatives,...related])].slice(0,6);
     const catalogUrl=absoluteLocalizedUrl("/packages",locale);
     const product={"@context":"https://schema.org","@type":"Product",name:item.title,url,
         sku:item.bundle?item.slug:item.items[0].key,description:item.description,
