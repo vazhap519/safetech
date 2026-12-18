@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Support\Packages;
+
+use Barryvdh\DomPDF\Facade\Pdf;
+
+final class EquipmentCatalog
+{
+    // Public prices in tetri, checked against the online filter on 2026-12-18.
+    // No physical stock count or branch availability is implied.
+    private const PARTS = [
+        '16121' => ['security-camera-installation', 'Hikvision DS-2CD1043G2-LIU 2.8 mm', 26100, '4 MP IP კამერა', '4 MP IP camera', 'IP-камера 4 Мп'],
+        '17842' => ['security-camera-installation', 'Hikvision DS-2CD1343G2-LIU 2.8 mm', 25500, '4 MP IP კამერა', '4 MP IP camera', 'IP-камера 4 Мп'],
+        '14378' => ['security-camera-installation', 'HiWatch DS-I200-L(C) 2.8 mm', 11800, '2 MP IP კამერა', '2 MP IP camera', 'IP-камера 2 Мп'],
+        '14298' => ['security-camera-installation', 'DS-N204P(C)', 29100, '4-არხიანი PoE ჩამწერი', '4-channel PoE NVR', 'PoE-регистратор на 4 канала'],
+        '14811' => ['security-camera-installation', 'HiWatch DS-N208P', 39500, '8-არხიანი PoE ჩამწერი', '8-channel PoE NVR', 'PoE-регистратор на 8 каналов'],
+        '15756' => ['security-camera-installation', 'Hikvision DS-7604NI-Q1/4P(D)', 52600, '4-არხიანი PoE ჩამწერი', '4-channel PoE NVR', 'PoE-регистратор на 4 канала'],
+        '15758' => ['security-camera-installation', 'Hikvision DS-7608NI-Q1/8P(D)', 69900, '8-არხიანი PoE ჩამწერი', '8-channel PoE NVR', 'PoE-регистратор на 8 каналов'],
+        '11689' => ['low-voltage-cabling', 'CAT 5e UTP DS-1LN5EO-UU/E', 156, 'გარე ქსელის კაბელი', 'Outdoor network cable', 'Уличный сетевой кабель'],
+        '05099' => ['low-voltage-cabling', 'CAT 5e UTP DS-1LN5E-E/E', 132, 'ქსელის კაბელი', 'Network cable', 'Сетевой кабель'],
+        '05651' => ['low-voltage-cabling', 'CAT 5e UTP DS-1LN5E-S', 163, 'ქსელის კაბელი', 'Network cable', 'Сетевой кабель'],
+        '15048' => ['network-installation-configuration', 'Hikvision DS-3E0108D-O', 3400, 'ქსელის კომუტატორი', 'Network switch', 'Коммутатор'],
+        '13918' => ['network-installation-configuration', 'DS-3E0508-E(B)', 11300, 'ქსელის კომუტატორი', 'Network switch', 'Коммутатор'],
+        '11247' => ['network-installation-configuration', 'DS-3E0109P-E (C)', 29600, 'PoE კომუტატორი', 'PoE switch', 'Коммутатор PoE'],
+        '17193' => ['barrier-gate-installation', 'Hikvision DS-TMG4B0-LA (6 m)', 310100, 'შლაგბაუმი', 'Barrier gate', 'Шлагбаум'],
+        '19313' => ['barrier-gate-installation', 'DS-TMG001-3D (3.6–6 m)', 28800, 'შლაგბაუმის ისარი', 'Barrier arm', 'Стрела шлагбаума'],
+        '15380' => ['intercom-access-control-installation', 'DS-KIS605-P(C)', 60800, 'IP ვიდეოდომოფონი', 'IP video intercom', 'IP-видеодомофон'],
+        '14285' => ['intercom-access-control-installation', 'DS-KIS203T', 39100, 'ვიდეოდომოფონი', 'Video intercom', 'Видеодомофон'],
+    ];
+
+    private const KITS = [
+        'starter-2' => ['2 × 2 MP · HiWatch', ['14378' => 2, '14298' => 1]],
+        'standard-4' => ['4 × 4 MP · Hikvision', ['16121' => 2, '17842' => 2, '15756' => 1]],
+        'premium-8' => ['8 × 4 MP · Hikvision', ['16121' => 4, '17842' => 4, '15758' => 1]],
+    ];
+
+    public static function listings(string $locale): array
+    {
+        $lang = ['ka' => 0, 'en' => 1, 'ru' => 2][$locale] ?? 0;
+        $offers = [];
+        $entries = self::KITS;
+        foreach (self::PARTS as $code => $part) {
+            $entries[$code] = ['', [$code => $part[0] === 'low-voltage-cabling' ? 305 : 1]];
+        }
+
+        foreach ($entries as $key => [$label, $quantities]) {
+            $first = self::PARTS[array_key_first($quantities)];
+            $kit = count($quantities) > 1;
+            $cable = $first[0] === 'low-voltage-cabling';
+            $items = [];
+            $total = 0;
+            foreach ($quantities as $code => $quantity) {
+                $part = self::PARTS[$code];
+                $line = $quantity * $part[2];
+                $total += $line;
+                $items[] = [
+                    'key' => (string) $code,
+                    'name' => $part[3 + $lang],
+                    'model' => $part[1],
+                    'category' => 'equipment',
+                    'quantity' => $quantity,
+                    'unit' => $cable ? ['მ', 'm', 'м'][$lang] : ['ც', 'pc', 'шт.'][$lang],
+                    'unitPrice' => $part[2] / 100,
+                    'lineTotal' => $line / 100,
+                ];
+            }
+
+            $title = $first[3 + $lang].' · '.$first[1];
+            $description = ['პროდუქტის კოდი ', 'Product code ', 'Код товара '][$lang].$key;
+            if ($kit) {
+                $title = $label.' · '.['კამერები და PoE ჩამწერი', 'Cameras and PoE NVR', 'Камеры и PoE-регистратор'][$lang];
+                $description = implode(' · ', array_map(fn ($item) => $item['quantity'].' × '.$item['model'], $items))
+                    .['. მყარი დისკი და კაბელი არ შედის.', '. HDD and cable excluded.', '. Диск и кабель не включены.'][$lang];
+            } elseif ($cable) {
+                $description = number_format($first[2] / 100, 2).[
+                    ' ₾/მ · მინიმუმ 305 მ. მითითებულია სრული ხვეულის ფასი.',
+                    ' ₾/m · Minimum 305 m. Price per reel.',
+                    ' ₾/м · Минимум 305 м. Цена за бухту.',
+                ][$lang];
+            }
+
+            $offers[] = [
+                'id' => -1 - count($offers),
+                'slug' => 'equipment-'.$key,
+                'title' => $title,
+                'description' => $description,
+                'service' => ['slug' => $first[0]],
+                'items' => $items,
+                'equipmentListing' => true,
+                'bundle' => $kit,
+                'availability' => ['ფასი გადამოწმებულია 18.12.2026', 'Price checked 18 Dec 2026', 'Цена проверена 18.12.2026'][$lang],
+                'warranty' => '',
+                'inclusions' => ['installation' => false, 'cabling' => false, 'transport' => false, 'tax' => false],
+                'price' => [
+                    'status' => 'fixed', 'amount' => $total / 100, 'currency' => 'GEL',
+                    'complete' => true, 'equipmentComplete' => true, 'equipmentAmount' => $total / 100, 'hasLaborItems' => false,
+                ],
+            ];
+        }
+
+        return $offers;
+    }
+
+    public static function render(array $offer, string $locale): string
+    {
+        $lang = ['ka' => 0, 'en' => 1, 'ru' => 2][$locale] ?? 0;
+        $notice = ['ინსტალაცია ამ ფასში არ შედის!', 'Installation is not included in this price!', 'Монтаж в эту цену не входит!'][$lang];
+        $contact = [
+            'ფასისა და მარაგის გადასამოწმებლად მოგვწერეთ ან დაგვიკავშირდით ნომერზე',
+            'Message us to check price and availability or call',
+            'Для уточнения цены и наличия напишите нам или позвоните',
+        ][$lang];
+        $html = '<html><head><meta charset="utf-8"><style>body{font-family:DejaVu Sans;color:#172b46;font-size:11pt}h1{font-size:16pt}h2{color:#006677}table{width:100%;border-collapse:collapse}td{padding:10px 5px;border-bottom:1px solid #bbd4df}p{line-height:1.6}a{color:#006677}</style></head><body>';
+        $html .= '<h2>SafeTech Georgia</h2><h1>'.e($offer['title']).'</h1><p>'.e($offer['description']).'</p><table>';
+        foreach ($offer['items'] as $item) {
+            $html .= '<tr><td>'.e($item['model']).'</td><td>'.e($item['quantity'].' '.$item['unit']).' × '.number_format($item['unitPrice'], 2).'</td><td>'.number_format($item['lineTotal'], 2).' GEL</td></tr>';
+        }
+        $html .= '</table><h2>'.number_format($offer['price']['amount'], 2).' GEL</h2><p>'.e($offer['availability']).'</p>';
+        $html .= '<p><strong>'.e($notice).'</strong></p><p>'.e($contact).' <a href="tel:+995571430169">571 43 01 69</a></p><p><a href="https://safetech.ge/packages">safetech.ge</a></p></body></html>';
+
+        return Pdf::loadHTML($html)->setPaper('a4')->output();
+    }
+}
