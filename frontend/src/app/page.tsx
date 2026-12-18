@@ -26,9 +26,9 @@ export default function HomePage() {
             <div className="overflow-x-hidden">
                 <Hero />
                 <Services />
+                <Projects />
                 <Trust />
                 <Infrastructure />
-                <Projects />
                 <LocalSeo />
                 <Testimonials />
                 <Why />
