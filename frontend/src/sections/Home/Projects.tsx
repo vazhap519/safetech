@@ -6,11 +6,13 @@ import { getSiteSettings } from "@/lib/site-settings";
 import { translateText } from "@/lib/translations";
 
 export default async function Projects() {
-    const [projects, { locale, translations }] = await Promise.all([
-        getLocalizedFeaturedProjects(undefined, true, 3),
+    const [published, { locale, translations }] = await Promise.all([
+        getLocalizedFeaturedProjects(undefined, true, 10),
         getSiteSettings(),
     ]);
 
+    const photos = published.filter(({ image, imageFit }) => image && !image.endsWith(".svg") && imageFit !== "contain");
+    const projects = photos.length ? photos.slice(0, 3) : published.slice(0, 3);
     if (!projects.length) return null;
 
     const eyebrow = translateText(
@@ -38,9 +40,9 @@ export default async function Projects() {
     );
 
     return (
-        <section className="relative mx-auto max-w-container-max overflow-hidden px-5 py-16 md:px-8 md:py-20 lg:py-24 xl:px-14">
+        <section id="project-gallery" className="relative mx-auto max-w-container-max scroll-mt-24 px-5 py-12 md:px-8 lg:py-16 xl:px-14">
             {eyebrow || title || description ? (
-                <div className="mb-10 text-center md:mb-14">
+                <div className="mb-7 border-l-2 border-cyan-300 pl-5">
                     {eyebrow ? (
                         <span className="mb-3 inline-block font-mono-sm text-mono-sm font-semibold uppercase text-primary">
                             {eyebrow}
@@ -54,14 +56,14 @@ export default async function Projects() {
                     ) : null}
 
                     {description ? (
-                        <p className="mx-auto mt-4 max-w-2xl text-base leading-[1.7] text-on-surface-variant md:text-[17px]">
+                        <p className="mt-3 max-w-2xl text-base leading-[1.7] text-on-surface-variant md:text-[17px]">
                             {description}
                         </p>
                     ) : null}
                 </div>
             ) : null}
 
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
                 {projects.map((project) => (
                     <FeaturedProjectCard key={project.slug} project={project} />
                 ))}
