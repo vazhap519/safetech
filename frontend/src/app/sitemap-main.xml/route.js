@@ -11,9 +11,10 @@ import { blogGuides } from "@/lib/blog-guides";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const [response, contentResponse] = await Promise.all([
+  const [response, contentResponse, catalog] = await Promise.all([
     safeFetchJson(buildSitemapApiUrl("/seo")),
     safeFetchJson(buildSitemapApiUrl("/content")),
+    safeFetchJson(buildSitemapApiUrl("/service-packages", { equipment: "1", locale: "ka" })),
   ]);
   const seoPages = Array.isArray(response?.data) ? response.data : [];
   const team = Array.isArray(contentResponse?.data?.team)
@@ -46,6 +47,11 @@ export async function GET() {
             priority: page.priority,
           });
         }),
+      ...(Array.isArray(catalog?.data) ? catalog.data : [])
+        .filter(item => item.equipmentListing && /^equipment-[a-z0-9-]+$/.test(item.slug))
+        .flatMap(item => localizedUrlEntries("/packages/" + item.slug, {
+          changefreq: "daily", priority: item.bundle ? "0.9" : "0.7",
+        })),
       ...team.flatMap((member) => {
         const id = String(member?.id ?? "").trim();
 
