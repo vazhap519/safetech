@@ -32,6 +32,7 @@ export default function RouteScrollManager() {
         }
 
         if (
+            !window.location.hash &&
             previousPath &&
             stripLocalePrefix(previousPath) !== stripLocalePrefix(pathname)
         ) {

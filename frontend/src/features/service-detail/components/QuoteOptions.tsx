@@ -44,12 +44,12 @@ const choices: Record<string, Record<Locale, string>> = {
     },
 };
 
-export default function QuoteOptions({ slug, title, locale, phone }: {
-    slug: string; title: string; locale: Locale; phone: string;
+export default function QuoteOptions({ slug, title, locale, phone, initialTown = "" }: {
+    slug: string; title: string; locale: Locale; phone: string; initialTown?: string;
 }) {
     const [selected, setSelected] = useState<string[]>([]);
     const [requirements, setRequirements] = useState("");
-    const [town, setTown] = useState("");
+    const [town, setTown] = useState(initialTown);
     const options = choices[slug]?.[locale].split("|") ?? [];
     const copy = {
         ka: ["რა გჭირდებათ?", "მაინტერესებს ფასი", "ფასის მოთხოვნა", "ფასის კალკულატორი"],
@@ -70,7 +70,7 @@ export default function QuoteOptions({ slug, title, locale, phone }: {
     const whatsapp = buildWhatsAppUrl(phone, message);
 
     return (
-        <section id="service-quote" className="mt-8 scroll-mt-28 rounded-2xl border border-primary/30 bg-primary/10 p-5 sm:p-7">
+        <section className="mt-8 scroll-mt-28 rounded-2xl border border-primary/30 bg-primary/10 p-5 sm:p-7">
             {slug === "barrier-gate-installation" && (
                 <div className="mb-5 max-w-3xl">
                     <h2 className="text-2xl font-bold text-white">

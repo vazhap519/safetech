@@ -67,7 +67,26 @@ export async function generateMetadata({
         };
     }
 
-    const configuredTitle = service.seo?.title || service.title || service.name;
+    const searchCopy: Record<string, [string, string]> = {
+        "barrier-gate-installation": [
+            "შლაგბაუმის მონტაჟი და ფასი | პულტი, GSM და ნომრის ამოცნობა",
+            "რა ღირს შლაგბაუმის დაყენება ეზოში ან პარკინგზე? მიუთითეთ გასასვლელის სიგანე და მანქანების რაოდენობა. შეადარეთ მართვის მეთოდები და მოითხოვეთ ფასი.",
+        ],
+        "low-voltage-cabling": [
+            "სტრუქტურირებული საკაბელო სისტემები და სუსტი დენების გაყვანა",
+            "ქსელის კაბელების გაყვანა, როზეტების მონტაჟი და ხაზების ტესტირება. მიუთითეთ ქსელური წერტილების რაოდენობა და მიიღეთ შეთავაზება.",
+        ],
+        "security-camera-installation": [
+            "კამერების მონტაჟი და ფასები სახლისა და ბიზნესისთვის",
+            "შეადარეთ კამერების კომპლექტების ფასები. მონტაჟის შესაფასებლად მიუთითეთ ქალაქი, კამერების რაოდენობა და ჩანაწერის შენახვის სასურველი ვადა.",
+        ],
+        "intercom-access-control-installation": [
+            "დომოფონის მონტაჟი, ფასები და დაშვების კონტროლი",
+            "შეადარეთ დომოფონის კომპლექტები და მოითხოვეთ მონტაჟის ფასი. აირჩიეთ ვიდეოზარი, კოდით ან ბარათით შესვლა და ელექტროსაკეტი.",
+        ],
+    };
+    const copy = locale === "ka" ? searchCopy[slug] : undefined;
+    const configuredTitle = copy?.[0] || service.seo?.title || service.title || service.name;
     const normalizedConfiguredTitle = normalizedSeoTitle(configuredTitle, siteName);
     const duplicatesLocalLanding = localLandings.some((landing) =>
         [landing.seo?.title, landing.title].some(
@@ -82,7 +101,7 @@ export async function generateMetadata({
     return createMetadata({
         title: metadataTitle,
         description:
-            service.seo?.description ||
+            copy?.[1] || service.seo?.description ||
             service.seoDescription ||
             service.description,
         path: `/services/${service.slug}`,

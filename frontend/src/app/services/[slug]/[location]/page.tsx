@@ -36,8 +36,16 @@ export async function generateMetadata({
         };
     }
 
+    const tbilisi = locale === "ka" && location === "tbilisi";
+    const titles: Record<string, string> = {
+        "barrier-gate-installation": "შლაგბაუმის მონტაჟი თბილისში — ფასი და მართვის გზები",
+        "security-camera-installation": "კამერების მონტაჟი თბილისში — კომპლექტები და ფასები",
+        "low-voltage-cabling": "სტრუქტურირებული საკაბელო სისტემები თბილისში | სუსტი დენები",
+        "intercom-access-control-installation": "დომოფონის მონტაჟი თბილისში — ფასები და დაშვების კონტროლი",
+    };
+    const localTitle = tbilisi ? titles[slug] : undefined;
     return createMetadata({
-        title: landing.seo?.title || landing.title,
+        title: localTitle || landing.seo?.title || landing.title,
         description: clampMetaDescription(
             landing.seo?.description || landing.excerpt || landing.content,
         ),

@@ -1,4 +1,5 @@
 import ConsultationTrigger from "@/components/consultation/ConsultationTrigger";
+import LocalizedLink from "@/components/ui/LocalizedLink";
 import ActionLink from "@/components/ui/ActionLink";
 import Image from "@/components/ui/Image";
 import Typography from "@/components/ui/Typography";
@@ -69,6 +70,11 @@ export default async function Hero() {
         locale,
         null,
     );
+    const shortcuts = [
+        ["security-camera-installation", { ka: "კამერების ფასები", en: "Camera prices", ru: "Цены на камеры" }],
+        ["barrier-gate-installation", { ka: "შლაგბაუმის ფასი", en: "Barrier quote", ru: "Цена шлагбаума" }],
+        ["intercom-access-control-installation", { ka: "დომოფონის ფასები", en: "Intercom prices", ru: "Цены на домофоны" }],
+    ] as const;
     const phoneHref = contact.phone ? toPhoneHref(contact.phone) : "";
 
     if (
@@ -149,6 +155,15 @@ export default async function Hero() {
                             ) : null}
                         </div>
                     ) : null}
+
+                    <div className="flex flex-wrap justify-center gap-2 lg:justify-start">
+                        {shortcuts.map(([slug, names]) => (
+                            <LocalizedLink key={slug} prefetch={false} href={`/services/${slug}#service-quote`}
+                                className="inline-flex min-h-11 items-center gap-2 rounded-full border border-primary/30 bg-primary/5 px-4 text-sm text-on-surface transition hover:bg-primary/15">
+                                {names[locale]} <span aria-hidden="true" className="text-primary">↗</span>
+                            </LocalizedLink>
+                        ))}
+                    </div>
 
                     {conversionHint || phoneHref ? (
                         <div
