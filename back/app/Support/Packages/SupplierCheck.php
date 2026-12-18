@@ -41,16 +41,17 @@ final class SupplierCheck
         }
         // Also run on installations without a scheduler. Never wait for the supplier
         // while rendering, never probe more than one SKU per half hour on traffic.
-        if (!app()->runningInConsole() && Cache::add('supplier:tick', 1, 1800)) {
+        if (! app()->runningInConsole() && Cache::add('supplier:tick', 1, 1800)) {
             app()->terminating(fn () => self::refresh(1));
         }
+
         return $result;
     }
 
     public static function refresh(int $limit = 18): void
     {
         foreach (self::PATHS as $code => $path) {
-            if (!Cache::add('supplier:attempt:'.$code, 1, 86400)) {
+            if (! Cache::add('supplier:attempt:'.$code, 1, 86400)) {
                 continue;
             }
             try {
@@ -81,15 +82,16 @@ final class SupplierCheck
         $plain = preg_replace('~<(script|style)\b[^>]*>.*?</\1>~is', '', $html);
         $plain = html_entity_decode(strip_tags(str_replace('<', ' <', $plain)), ENT_QUOTES | ENT_HTML5);
         $plain = preg_replace('/[\s\p{Z}]+/u', ' ', $plain);
-        if (!$plain || !preg_match('/კოდი\s*:\s*([0-9]+)\s+(.{1,160})/u', $plain, $match) || $match[1] !== $code) {
+        if (! $plain || ! preg_match('/კოდი\s*:\s*([0-9]+)\s+(.{1,160})/u', $plain, $match) || $match[1] !== $code) {
             return null;
         }
         if (preg_match('/^(?:[\d,. ]+₾\s*)?(შესაკვეთად დაგვიკავშირდით|არ არის მარაგში|არ არის გაყიდვაში)/u', $match[2])) {
             return ['available' => false, 'tetri' => null];
         }
-        if (!preg_match('/^(\d{1,3}(?:,\d{3})+|\d+)\s*\.?\s*(\d{2})\s*₾\s*გაყიდვაშია/u', $match[2], $price)) {
+        if (! preg_match('/^(\d{1,3}(?:,\d{3})+|\d+)\s*[. ]\s*(\d{2})\s*₾\s*გაყიდვაშია/u', $match[2], $price)) {
             return null;
         }
+
         return ['available' => true, 'tetri' => (int) str_replace(',', '', $price[1]) * 100 + (int) $price[2]];
     }
 }
