@@ -3,6 +3,9 @@
 import { useMemo, useState } from "react";
 
 import ConsultationTrigger from "@/components/consultation/ConsultationTrigger";
+import { ProductPhoto } from "@/components/packages/Equipment";
+import LocalizedLink from "@/components/ui/LocalizedLink";
+import Image from "@/components/ui/Image";
 import SocialIcon from "@/components/ui/SocialIcon";
 import { trackEvent } from "@/lib/analytics";
 import type { Locale } from "@/lib/locales";
@@ -344,6 +347,7 @@ function searchable(value: string) {
 }
 
 type PackageCatalogClientProps = {
+    examples?: Record<string, { image:string; title:string; slug:string } | null>;
     packages: ServicePackage[];
     locale: Locale;
     initialService?: string;
@@ -354,6 +358,7 @@ type PackageCatalogClientProps = {
 
 export default function PackageCatalogClient({
     packages,
+    examples = {},
     locale,
     initialService = "",
     initialTier = "",
@@ -404,7 +409,7 @@ export default function PackageCatalogClient({
     const [order, setOrder] = useState("default");
     const [copied, setCopied] = useState("");
     const [manualLink, setManualLink] = useState("");
-    const itemPath = (slug: string) => (locale === "ka" ? "" : "/" + locale) + "/packages#" + encodeURIComponent(slug);
+    const itemPath = (slug: string) => (locale === "ka" ? "" : "/" + locale) + "/packages/" + encodeURIComponent(slug);
 
     async function copyLink(slug: string) {
         setManualLink("");
@@ -412,6 +417,7 @@ export default function PackageCatalogClient({
         try {
             await navigator.clipboard.writeText(new URL(itemPath(slug), window.location.origin).href);
             setCopied(slug);
+            trackEvent("equipment_share",{package_slug:slug});
         } catch {
             setManualLink(slug);
         }
@@ -724,6 +730,7 @@ export default function PackageCatalogClient({
             ) : (
                 <div className="mt-8 grid min-w-0 gap-5 lg:grid-cols-2 lg:gap-6">
                     {visiblePackages.map(({ pkg: item, tier, pricing }) => {
+                        const example = examples[item.service.slug];
                         const currency = item.price.currency || "GEL";
                         const activeModeLabel = item.equipmentListing ? text.modeEquipmentOnly : requestedModeLabel;
                         const fullPriceLabel =
@@ -779,11 +786,27 @@ export default function PackageCatalogClient({
                                         <span
                                             className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${tierStyles[tier].badge}`}
                                         >
-                                            {text.tiers[tier]}
+                                            {item.equipmentListing && !item.bundle ? item.items[0].key : text.tiers[tier]}
                                         </span>
                                     </div>
                                 </div>
 
+                                {item.equipmentListing ? (
+                                    <LocalizedLink prefetch={false} href={"/packages/"+item.slug} className="group mt-4 block"
+                                        onClick={()=>trackEvent("equipment_select",{package_slug:item.slug,service_slug:item.service.slug})}>
+                                        <ProductPhoto item={item}/>
+                                        <span className="mt-3 inline-flex min-h-11 items-center font-semibold text-secondary group-hover:underline">
+                                            {{ka:"დეტალები და შედარება",en:"Details and comparison",ru:"Подробнее и сравнение"}[locale]} →
+                                        </span>
+                                    </LocalizedLink>
+                                ) : example ? (
+                                    <LocalizedLink prefetch={false} href={"/projects/"+example.slug} className="relative mt-4 block overflow-hidden rounded-xl">
+                                        <Image width={560} height={210} sizes="(max-width: 800px) 90vw, 40vw" src={example.image} alt={example.title} className="h-44 w-full object-cover"/>
+                                        <span className="absolute inset-x-0 bottom-0 bg-black/75 p-3 text-sm text-white">
+                                            {{ka:"შესრულებული პროექტი",en:"Completed project",ru:"Выполненный проект"}[locale]} → {example.title}
+                                        </span>
+                                    </LocalizedLink>
+                                ) : null}
                                 <h2 className="mt-3 text-xl font-bold leading-snug text-on-surface sm:text-2xl">
                                     {item.title}
                                 </h2>
@@ -922,7 +945,7 @@ export default function PackageCatalogClient({
                                         Object.keys(text.labels) as Array<
                                             keyof typeof text.labels
                                         >
-                                    ).map((key) => {
+                                    ).filter(key => key !== "tax" && !(item.equipmentListing && key === "cabling" && item.service.slug === "low-voltage-cabling")).map((key) => {
                                         const isIncluded =
                                             key === "installation"
                                                 ? includeInstallation &&
@@ -967,7 +990,7 @@ export default function PackageCatalogClient({
                                 <div className="mt-auto space-y-2.5 pt-6">
                                     <p className="text-sm leading-6 text-on-surface">
                                         {{ka: "ფასისა და მარაგის გადასამოწმებლად მოგვწერეთ ან დაგვიკავშირდით ნომერზე", en: "Message us to check price and availability or call", ru: "Для уточнения цены и наличия напишите нам или позвоните"}[locale]}{" "}
-                                        <a className="inline-flex min-h-11 items-center font-bold text-secondary underline" href={toPhoneHref(phone || "571 43 01 69")}>{phone || "571 43 01 69"}</a>
+                                        <a className="inline-flex min-h-11 items-center font-bold text-secondary underline" onClick={()=>trackEvent("equipment_call",{package_slug:item.slug})} href={toPhoneHref(phone || "571 43 01 69")}>{phone || "571 43 01 69"}</a>
                                     </p>
                                     <div
                                         className={`grid gap-2.5 ${
@@ -988,6 +1011,7 @@ export default function PackageCatalogClient({
                                         </ConsultationTrigger>
                                         {whatsappHref ? (
                                             <a
+                                                onClick={()=>trackEvent("equipment_whatsapp",{package_slug:item.slug})}
                                                 href={whatsappHref}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
@@ -1011,7 +1035,7 @@ export default function PackageCatalogClient({
                                         </button>
                                         {manualLink === item.slug && <a href={itemPath(item.slug)} className="text-sm text-white underline">{labels[8]}</a>}
                                     </div>}
-                                    {item.equipmentListing && <a
+                                    {item.equipmentListing && item.price.amount != null && <a
                                         href={pdfHref}
                                         target="_blank"
                                         rel="noopener noreferrer"
