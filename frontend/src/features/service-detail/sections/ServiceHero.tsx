@@ -1,5 +1,5 @@
 import ConsultationTrigger from "@/components/consultation/ConsultationTrigger";
-import QuoteOptions from "../components/QuoteOptions";
+import ServicePricing from "../components/ServicePricing";
 import Icon from "@/components/ui/Icon";
 import Image from "@/components/ui/Image";
 import { getSiteSettings } from "@/lib/site-settings";
@@ -14,7 +14,7 @@ export default async function ServiceHero({
 }: {
     service: ServiceDetail;
 }) {
-    const { locale, translations, contact } = await getSiteSettings();
+    const { locale, translations } = await getSiteSettings();
     const eyebrow = translateText(
         translations,
         `service.${service.slug}.eyebrow`,
@@ -138,11 +138,10 @@ export default async function ServiceHero({
                         </div>
                     </div>
                 </div>
-                <QuoteOptions key={service.slug}
+                <ServicePricing key={service.slug}
                     slug={service.slug}
                     title={service.name || service.title}
                     locale={locale}
-                    phone={contact.whatsappEnabled ? contact.whatsapp : ""}
                 />
             </div>
         </section>
