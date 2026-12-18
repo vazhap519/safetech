@@ -1,3 +1,4 @@
+import ServicePricing from "@/features/service-detail/components/ServicePricing";
 import ConsultationTrigger from "@/components/consultation/ConsultationTrigger";
 import JsonLd from "@/components/seo/JsonLd";
 import Icon from "@/components/ui/Icon";
@@ -144,7 +145,7 @@ export default function LocalServiceLandingView({
 
     return (
         <article className="pt-[76px]">
-            <ServiceViewTracker />
+            <ServiceViewTracker serviceSlug={landing.service.slug} />
             <JsonLd data={schemas} />
 
             <section className="relative overflow-hidden px-5 py-14 md:px-8 md:py-20 xl:px-14">
@@ -183,16 +184,12 @@ export default function LocalServiceLandingView({
                         <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
                             <ConsultationTrigger
                                 className="glow-button rounded-xl bg-primary-container px-6 py-4 text-center font-semibold text-on-primary-container"
-                                prefill={{ serviceSlug: landing.service.slug }}
+                                prefill={{ serviceSlug: landing.service.slug, message: landing.locationName + " — " + landing.service.name }}
                             >
                                 {copy.consultation}
                             </ConsultationTrigger>
-                            <ConsultationTrigger
-                                className="rounded-xl border border-outline-variant bg-white/5 px-6 py-4 text-center font-semibold text-white transition hover:bg-white/10"
-                                prefill={{ serviceSlug: landing.service.slug }}
-                            >
-                                {copy.quote}
-                            </ConsultationTrigger>
+                            <a
+                                className="rounded-xl border border-outline-variant bg-white/5 px-6 py-4 text-center font-semibold text-white transition hover:bg-white/10" href="#service-quote">{copy.quote}</a>
                             <LocalizedLink
                                 className="rounded-xl px-5 py-4 text-center font-medium text-primary hover:underline"
                                 href={`/services/${landing.service.slug}`}
@@ -232,6 +229,10 @@ export default function LocalServiceLandingView({
                     ) : null}
                 </div>
             </section>
+            <div className="mx-auto mb-10 max-w-container-max px-5 md:px-8 xl:px-14">
+                <ServicePricing slug={landing.service.slug} title={landing.service.name || landing.service.title}
+                    locale={locale} town={landing.locationName} />
+            </div>
 
             {landing.benefits.length ? (
                 <section className="border-y border-white/10 bg-surface-container-low/45 px-5 py-14 md:px-8 xl:px-14">
@@ -361,16 +362,12 @@ export default function LocalServiceLandingView({
                     <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
                         <ConsultationTrigger
                             className="rounded-xl bg-primary-container px-7 py-4 font-semibold text-on-primary-container"
-                            prefill={{ serviceSlug: landing.service.slug }}
+                            prefill={{ serviceSlug: landing.service.slug, message: landing.locationName + " — " + landing.service.name }}
                         >
                             {copy.consultation}
                         </ConsultationTrigger>
-                        <ConsultationTrigger
-                            className="rounded-xl border border-outline-variant bg-surface/40 px-7 py-4 font-semibold text-on-surface"
-                            prefill={{ serviceSlug: landing.service.slug }}
-                        >
-                            {copy.quote}
-                        </ConsultationTrigger>
+                        <a
+                            className="rounded-xl border border-outline-variant bg-surface/40 px-7 py-4 font-semibold text-on-surface" href="#service-quote">{copy.quote}</a>
                     </div>
                 </div>
             </section>
