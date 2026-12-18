@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import PackageCatalogClient from "@/components/packages/PackageCatalogClient";
 import PackageRequestWizard from "@/components/packages/PackageRequestWizard";
+import { getServiceProjects } from "@/lib/project-api";
 import JsonLd from "@/components/seo/JsonLd";
 import { getBackendContactServices } from "@/lib/backend";
 import { createBrandedPageMetadata } from "@/lib/cms-metadata";
@@ -68,6 +69,12 @@ export default async function PackagesPage({ searchParams }: PackagesPageProps) 
     getBackendContactServices(),
     getSiteSettings(),
   ]);
+  const categories = [...new Set(packages.filter(p => !p.equipmentListing).map(p => p.service.slug))];
+  const examples = Object.fromEntries(await Promise.all(categories.map(async slug => {
+    const photos = await getServiceProjects(slug, 5);
+    const example = photos.find(p => p.image && !p.image.endsWith(".svg") && p.imageFit !== "contain");
+    return [slug, example ? { image: example.image, title: example.title, slug: example.slug } : null];
+  })));
   const whatsappPhone = siteSettings.contact.whatsappEnabled
     ? siteSettings.contact.whatsapp
     : "";
@@ -93,7 +100,9 @@ export default async function PackagesPage({ searchParams }: PackagesPageProps) 
         itemListElement: packages.map((item, index) => ({
           "@type": "ListItem",
           position: index + 1,
-          url: pageUrl + "#" + encodeURIComponent(item.slug),
+          url: item.equipmentListing
+            ? absoluteLocalizedUrl("/packages/" + encodeURIComponent(item.slug), locale)
+            : pageUrl + "#" + encodeURIComponent(item.slug),
           name: item.title,
           description: item.description,
         })),
@@ -113,6 +122,7 @@ export default async function PackagesPage({ searchParams }: PackagesPageProps) 
         </p>
       </header>
       <PackageCatalogClient
+        examples={examples}
         packages={packages}
         locale={locale}
         initialService={initialService}
