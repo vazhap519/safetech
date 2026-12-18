@@ -19,3 +19,12 @@ Schedule::command('outreach:send --limit='.(int) config('outreach.daily_limit', 
     ->at('10:30')
     ->timezone('Asia/Tbilisi')
     ->withoutOverlapping();
+
+Artisan::command('catalog:check-supplier', function () {
+    \App\Support\Packages\SupplierCheck::refresh();
+})->purpose('Validate the approved equipment list against public supplier listings');
+
+Schedule::command('catalog:check-supplier')
+    ->dailyAt('07:15')
+    ->timezone('Asia/Tbilisi')
+    ->withoutOverlapping(15);
