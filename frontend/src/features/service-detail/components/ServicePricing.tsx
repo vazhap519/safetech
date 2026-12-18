@@ -1,6 +1,8 @@
 import type { Locale } from "@/lib/locales";
 import { getServicePackages } from "@/lib/service-packages";
 import { getSiteSettings } from "@/lib/site-settings";
+import { buildWhatsAppUrl } from "@/lib/whatsapp";
+import { toPhoneHref } from "@/lib/contact-links";
 import LocalizedLink from "@/components/ui/LocalizedLink";
 import QuoteOptions from "./QuoteOptions";
 
@@ -27,7 +29,7 @@ const costFactors: Record<string, string[]> = {
     ],
 };
 
-const equipmentSlugs = new Set(["security-camera-installation", "intercom-access-control-installation"]);
+const equipmentSlugs = new Set(["security-camera-installation", "intercom-access-control-installation", "low-voltage-cabling", "network-installation-configuration", "barrier-gate-installation"]);
 
 export default async function ServicePricing({ slug, title, locale, town = "" }: {
     slug: string; title: string; locale: Locale; town?: string;
@@ -42,7 +44,8 @@ export default async function ServicePricing({ slug, title, locale, town = "" }:
         item.price.currency === "GEL" && item.inclusions?.installation === false &&
         item.inclusions.cabling === false && item.inclusions.transport === false &&
         item.inclusions.tax === false && !item.price.hasLaborItems
-    ).sort((a, b) => Number(a.price.amount) - Number(b.price.amount));
+    ).sort((a, b) => Number(Boolean(b.bundle)) - Number(Boolean(a.bundle)) || Number(a.price.amount) - Number(b.price.amount));
+    const phone = contact.phone || "571 43 01 69";
     const lang = { ka: 0, en: 1, ru: 2 }[locale];
     const factor = costFactors[slug]?.[lang];
     return (
@@ -50,22 +53,37 @@ export default async function ServicePricing({ slug, title, locale, town = "" }:
             {offers.length > 0 && (
                 <section className="rounded-3xl border border-outline-variant/40 bg-surface-container-low p-5 md:p-8">
                     <h2 className="text-2xl font-bold text-white">
-                        {["რა ღირს აღჭურვილობა?", "Equipment prices", "Цены на оборудование"][lang]}
+                        {["აღჭურვილობის საორიენტაციო ფასები", "Estimated equipment prices", "Ориентировочные цены на оборудование"][lang]}
                     </h2>
                     <p className="mt-2 max-w-3xl leading-7 text-on-surface-variant">
-                        {["მითითებულია მხოლოდ კომპლექტის ფასი. მონტაჟი, კაბელის გაყვანა, ტრანსპორტი და გადასახადები არ შედის.",
-                        "Kit prices exclude installation, cabling, transport and taxes.",
-                        "В цену комплекта не входят монтаж, прокладка кабеля, транспорт и налоги."][lang]}
+                        {["ფასები გადამოწმებულია 18.12.2026. მითითებულია მხოლოდ აღჭურვილობის ფასი. შეკვეთამდე დააზუსტეთ ფასი და ხელმისაწვდომი რაოდენობა.",
+                        "Equipment prices checked 18 Dec 2026. Confirm price and quantity before ordering.",
+                        "Цены на оборудование проверены 18.12.2026. Уточните цену и количество перед заказом."][lang]}
                     </p>
                     <ul className="my-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                        {offers.map(({ slug: key, title: name, price }) => {
+                        {offers.map(({ slug: key, title: name, price, description }) => {
                             const amount = price.amount + " ₾";
+                            const message = ["გთხოვთ, გადამიმოწმოთ ფასი და მარაგი", "Please confirm price and availability", "Уточните цену и наличие"][lang];
+                            const whatsapp = contact.whatsappEnabled ? buildWhatsAppUrl(contact.whatsapp, [message, name, town].filter(Boolean).join(" — ")) : "";
                             return (
                                 <li className="flex flex-col justify-between gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-4" key={key}>
-                                    <span className="break-words text-sm leading-6 text-white">{name}</span>
+                                    <h3 className="break-words text-base font-semibold leading-6 text-white">{name}</h3>
+                                    <p className="break-words text-sm leading-6 text-on-surface-variant">{description}</p>
                                     <strong className="text-2xl text-primary">
                                         {price.status === "from" ? [amount + "-დან", "From " + amount, "От " + amount][lang] : amount}
                                     </strong>
+                                    <span className="text-sm font-semibold leading-6 text-amber-200">
+                                        {["ინსტალაცია ამ ფასში არ შედის!",
+                                            "Installation is not included in this price!",
+                                            "Монтаж в эту цену не входит!"][lang]}
+                                    </span>
+                                    <div className="mt-auto border-t border-white/10 pt-3 text-sm leading-6">
+                                        <p>{["ფასისა და მარაგის გადასამოწმებლად მოგვწერეთ ან დაგვიკავშირდით ნომერზე", "Message us to check price and availability or call", "Для уточнения цены и наличия напишите нам или позвоните"][lang]}</p>
+                                        <div className="mt-2 flex flex-wrap gap-2">
+                                            <a href={toPhoneHref(phone)} className="inline-flex min-h-11 items-center rounded-xl bg-cyan-300 px-3 font-bold text-slate-950">{phone}</a>
+                                            {whatsapp && <a href={whatsapp} data-analytics-service={slug} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-xl border border-emerald-300/50 px-3 font-bold text-emerald-200">WhatsApp ↗</a>}
+                                        </div>
+                                    </div>
                                 </li>
                             );
                         })}
