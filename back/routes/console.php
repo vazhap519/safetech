@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Packages\SupplierCheck;
 use Illuminate\Console\Scheduling\Schedule as ConsoleSchedule;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -21,7 +22,7 @@ Schedule::command('outreach:send --limit='.(int) config('outreach.daily_limit', 
     ->withoutOverlapping();
 
 Artisan::command('catalog:check-supplier', function () {
-    \App\Support\Packages\SupplierCheck::refresh();
+    SupplierCheck::refresh();
 })->purpose('Validate the approved equipment list against public supplier listings');
 
 Schedule::command('catalog:check-supplier')
