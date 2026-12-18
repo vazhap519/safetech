@@ -61,7 +61,7 @@ final class EquipmentCatalog
                 $part = self::PARTS[$code];
                 $check = $checks[$code] ?? null;
                 $checked[] = $check['date'] ?? '2026-12-18';
-                if ($check && (!$check['available'] || $check['tetri'] !== $part[2])) {
+                if ($check && (! $check['available'] || $check['tetri'] !== $part[2])) {
                     $current = false;
                 }
                 $line = $quantity * $part[2];
@@ -97,7 +97,7 @@ final class EquipmentCatalog
 
             $date = min($checked);
             $current = $current && $date >= now('Asia/Tbilisi')->subDays(7)->toDateString();
-            if (!$current) {
+            if (! $current) {
                 foreach ($items as &$item) {
                     $item['unitPrice'] = $item['lineTotal'] = null;
                 }
@@ -120,7 +120,7 @@ final class EquipmentCatalog
                     : ['ფასი და მარაგი დასაზუსტებელია', 'Please confirm price and stock', 'Уточните цену и наличие'][$lang],
                 'warranty' => '',
                 'inclusions' => ['installation' => false, 'cabling' => $archive, 'transport' => false, 'tax' => null],
-                'price' => !$current ? ['status' => 'quote', 'amount' => null, 'currency' => 'GEL', 'complete' => false] : [
+                'price' => ! $current ? ['status' => 'quote', 'amount' => null, 'currency' => 'GEL', 'complete' => false] : [
                     'status' => 'fixed', 'amount' => $total / 100, 'currency' => 'GEL',
                     'complete' => true, 'equipmentComplete' => true, 'equipmentAmount' => $total / 100, 'hasLaborItems' => false,
                 ],
