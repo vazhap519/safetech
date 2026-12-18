@@ -50,10 +50,10 @@ export default async function ServicePricing({ slug, title, locale, town = "" }:
             {offers.length > 0 && (
                 <section className="rounded-3xl border border-outline-variant/40 bg-surface-container-low p-5 md:p-8">
                     <h2 className="text-2xl font-bold text-white">
-                        {["რა ღირს აღჭურვილობა?", "Equipment prices", "Цены на оборудование"][lang]}
+                        {["აღჭურვილობის საორიენტაციო ფასები", "Estimated equipment prices", "Ориентировочные цены на оборудование"][lang]}
                     </h2>
                     <p className="mt-2 max-w-3xl leading-7 text-on-surface-variant">
-                        {["მითითებულია მხოლოდ კომპლექტის ფასი. მონტაჟი, კაბელის გაყვანა, ტრანსპორტი და გადასახადები არ შედის.",
+                        {["მითითებულია მხოლოდ აღჭურვილობის ფასი. ინსტალაციისთვის მოითხოვეთ ცალკე შეთავაზება. ფასში ასევე არ შედის კაბელის გაყვანა, ტრანსპორტი და გადასახადები.",
                         "Kit prices exclude installation, cabling, transport and taxes.",
                         "В цену комплекта не входят монтаж, прокладка кабеля, транспорт и налоги."][lang]}
                     </p>
@@ -66,6 +66,11 @@ export default async function ServicePricing({ slug, title, locale, town = "" }:
                                     <strong className="text-2xl text-primary">
                                         {price.status === "from" ? [amount + "-დან", "From " + amount, "От " + amount][lang] : amount}
                                     </strong>
+                                    <span className="text-sm font-semibold leading-6 text-amber-200">
+                                        {["ინსტალაცია ფასში არ შედის. მონტაჟი ცალკე ფასდება.",
+                                            "Installation is not included. Request a separate quote.",
+                                            "Монтаж не входит в цену и рассчитывается отдельно."][lang]}
+                                    </span>
                                 </li>
                             );
                         })}
