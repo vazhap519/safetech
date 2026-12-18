@@ -58,7 +58,7 @@ const copy = {
         onRequestShort: "მოთხოვნით",
         equipmentSubtotalLabel: "აპარატურა (წინასწარი ჯამი)",
         equipmentPlusLaborNote: "+ მონტაჟი და დამატებითი პოზიციები შეთავაზებით",
-        equipmentOnlyNote: "მონტაჟის გარეშე · მხოლოდ აპარატურის ღირებულება",
+        equipmentOnlyNote: "აღჭურვილობის საორიენტაციო ფასი. ინსტალაცია ფასში არ შედის. მონტაჟი ცალკე ფასდება.",
         readyKitBadge: "მზა კომპლექტი · ფასი დადასტურებულია",
         breakdownSubtotal: "დათვლილი კომპონენტების ჯამი",
         request: "შეთავაზების მოთხოვნა",
@@ -105,7 +105,7 @@ const copy = {
         onRequestShort: "on request",
         equipmentSubtotalLabel: "Equipment subtotal",
         equipmentPlusLaborNote: "+ installation & remaining items by quote",
-        equipmentOnlyNote: "Without installation · equipment cost only",
+        equipmentOnlyNote: "Estimated equipment price. Installation is not included and is quoted separately.",
         readyKitBadge: "Ready kit · Verified price",
         breakdownSubtotal: "Priced components subtotal",
         request: "Request a quote",
@@ -151,7 +151,7 @@ const copy = {
         onRequestShort: "по запросу",
         equipmentSubtotalLabel: "Оборудование (предварительно)",
         equipmentPlusLaborNote: "+ монтаж и доп. позиции по смете",
-        equipmentOnlyNote: "Без монтажа · только стоимость оборудования",
+        equipmentOnlyNote: "Ориентировочная цена оборудования. Монтаж не входит в цену и рассчитывается отдельно.",
         readyKitBadge: "Готовый комплект · Цена подтверждена",
         breakdownSubtotal: "Сумма рассчитанных позиций",
         request: "Запросить предложение",
@@ -671,8 +671,12 @@ export default function PackageCatalogClient({
                             pricing.pricedItemsSubtotal > 0
                                 ? `${text.equipmentSubtotalLabel}: ${formatPackageAmount(pricing.pricedItemsSubtotal)} ${currency}`
                                 : null;
+                        const installationIncluded =
+                            includeInstallation && item.inclusions.installation;
                         const priceSummary =
-                            fullPriceLabel ?? equipmentPriceLabel ?? text.quote;
+                            fullPriceLabel && !installationIncluded
+                                ? `${fullPriceLabel} · ${text.equipmentOnlyNote}`
+                                : fullPriceLabel ?? equipmentPriceLabel ?? text.quote;
                         const whatsappHref = buildWhatsAppUrl(
                             whatsappPhone,
                             buildPackageWhatsAppMessage(
@@ -739,15 +743,14 @@ export default function PackageCatalogClient({
                                                     {fullPriceLabel}
                                                 </p>
                                                 {item.price.complete &&
-                                                includeInstallation ? (
+                                                installationIncluded ? (
                                                     <span className="inline-flex items-center rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
                                                         {text.readyKitBadge}
                                                     </span>
                                                 ) : null}
                                             </div>
-                                            {!includeInstallation &&
-                                            pricing.hasLaborItems ? (
-                                                <p className="mt-1 text-xs text-emerald-300/90 sm:text-sm">
+                                            {!installationIncluded ? (
+                                                <p className="mt-2 text-sm font-semibold leading-6 text-amber-200">
                                                     {text.equipmentOnlyNote}
                                                 </p>
                                             ) : null}
