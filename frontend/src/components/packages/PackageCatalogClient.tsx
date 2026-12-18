@@ -7,6 +7,7 @@ import SocialIcon from "@/components/ui/SocialIcon";
 import { trackEvent } from "@/lib/analytics";
 import type { Locale } from "@/lib/locales";
 import type { ServicePackage } from "@/lib/service-packages";
+import { toPhoneHref } from "@/lib/contact-links";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
 
 export type PackageTier = "starter" | "standard" | "premium";
@@ -58,7 +59,7 @@ const copy = {
         onRequestShort: "მოთხოვნით",
         equipmentSubtotalLabel: "აპარატურა (წინასწარი ჯამი)",
         equipmentPlusLaborNote: "+ მონტაჟი და დამატებითი პოზიციები შეთავაზებით",
-        equipmentOnlyNote: "აღჭურვილობის საორიენტაციო ფასი. ინსტალაცია ფასში არ შედის. მონტაჟი ცალკე ფასდება.",
+        equipmentOnlyNote: "ინსტალაცია ამ ფასში არ შედის!",
         readyKitBadge: "მზა კომპლექტი · ფასი დადასტურებულია",
         breakdownSubtotal: "დათვლილი კომპონენტების ჯამი",
         request: "შეთავაზების მოთხოვნა",
@@ -105,7 +106,7 @@ const copy = {
         onRequestShort: "on request",
         equipmentSubtotalLabel: "Equipment subtotal",
         equipmentPlusLaborNote: "+ installation & remaining items by quote",
-        equipmentOnlyNote: "Estimated equipment price. Installation is not included and is quoted separately.",
+        equipmentOnlyNote: "Installation is not included in this price!",
         readyKitBadge: "Ready kit · Verified price",
         breakdownSubtotal: "Priced components subtotal",
         request: "Request a quote",
@@ -151,7 +152,7 @@ const copy = {
         onRequestShort: "по запросу",
         equipmentSubtotalLabel: "Оборудование (предварительно)",
         equipmentPlusLaborNote: "+ монтаж и доп. позиции по смете",
-        equipmentOnlyNote: "Ориентировочная цена оборудования. Монтаж не входит в цену и рассчитывается отдельно.",
+        equipmentOnlyNote: "Монтаж в эту цену не входит!",
         readyKitBadge: "Готовый комплект · Цена подтверждена",
         breakdownSubtotal: "Сумма рассчитанных позиций",
         request: "Запросить предложение",
@@ -338,6 +339,7 @@ type PackageCatalogClientProps = {
     initialService?: string;
     initialTier?: string;
     whatsappPhone?: string;
+    phone?: string;
 };
 
 export default function PackageCatalogClient({
@@ -346,6 +348,7 @@ export default function PackageCatalogClient({
     initialService = "",
     initialTier = "",
     whatsappPhone = "",
+    phone = "",
 }: PackageCatalogClientProps) {
     const text = copy[locale];
 
@@ -388,7 +391,7 @@ export default function PackageCatalogClient({
     );
     const [pricedOnly, setPricedOnly] = useState(false);
     const [promoOnly, setPromoOnly] = useState(false);
-    const [includeInstallation, setIncludeInstallation] = useState(true);
+    const [includeInstallation, setIncludeInstallation] = useState(false);
 
     const enrichedPackages = useMemo(
         () =>
@@ -461,7 +464,7 @@ export default function PackageCatalogClient({
         setPromoOnly(false);
     };
 
-    const activeModeLabel = includeInstallation
+    const requestedModeLabel = includeInstallation
         ? text.modeWithInstall
         : text.modeEquipmentOnly;
 
@@ -662,6 +665,7 @@ export default function PackageCatalogClient({
                 <div className="mt-8 grid min-w-0 gap-5 lg:grid-cols-2 lg:gap-6">
                     {visiblePackages.map(({ pkg: item, tier, pricing }) => {
                         const currency = item.price.currency || "GEL";
+                        const activeModeLabel = item.equipmentListing ? text.modeEquipmentOnly : requestedModeLabel;
                         const fullPriceLabel =
                             pricing.hasFullPrice && pricing.activeAmount !== null
                                 ? `${item.price.status === "from" ? `${text.from} ` : ""}${formatPackageAmount(pricing.activeAmount)} ${currency}`
@@ -687,7 +691,7 @@ export default function PackageCatalogClient({
                                 pricing.visibleItems,
                             ),
                         );
-                        const pdfHref = `/api/service-packages/${encodeURIComponent(item.slug)}/pdf?locale=${locale}&installation=${includeInstallation ? "1" : "0"}`;
+                        const pdfHref = `/api/service-packages/${encodeURIComponent(item.slug)}/pdf?locale=${locale}&installation=0`;
                         const promoParts = [
                             pricing.discountPercent
                                 ? `-${pricing.discountPercent}%`
@@ -900,6 +904,10 @@ export default function PackageCatalogClient({
                                 ) : null}
 
                                 <div className="mt-auto space-y-2.5 pt-6">
+                                    <p className="text-sm leading-6 text-on-surface">
+                                        {{ka: "ფასისა და მარაგის გადასამოწმებლად მოგვწერეთ ან დაგვიკავშირდით ნომერზე", en: "Message us to check price and availability or call", ru: "Для уточнения цены и наличия напишите нам или позвоните"}[locale]}{" "}
+                                        <a className="inline-flex min-h-11 items-center font-bold text-secondary underline" href={toPhoneHref(phone || "571 43 01 69")}>{phone || "571 43 01 69"}</a>
+                                    </p>
                                     <div
                                         className={`grid gap-2.5 ${
                                             whatsappHref
@@ -911,7 +919,7 @@ export default function PackageCatalogClient({
                                             className="min-h-12 w-full rounded-xl bg-primary-container px-5 py-3 text-sm font-semibold text-on-primary-container transition hover:brightness-110 sm:text-base"
                                             prefill={{
                                                 serviceSlug: item.service.slug,
-                                                servicePackageSlug: item.slug,
+                                                servicePackageSlug: item.equipmentListing ? undefined : item.slug,
                                                 message: `${text.request}: ${item.title} (${activeModeLabel} · ${priceSummary})`,
                                             }}
                                         >
@@ -935,7 +943,7 @@ export default function PackageCatalogClient({
                                             </a>
                                         ) : null}
                                     </div>
-                                    <a
+                                    {item.equipmentListing && <a
                                         href={pdfHref}
                                         target="_blank"
                                         rel="noopener noreferrer"
@@ -944,7 +952,7 @@ export default function PackageCatalogClient({
                                             trackEvent("package_pdf_download", {
                                                 package_slug: item.slug,
                                                 service_slug: item.service.slug,
-                                                include_installation: includeInstallation ? 1 : 0,
+                                                include_installation: 0,
                                             })
                                         }
                                         className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-outline-variant/35 bg-surface-container-high/70 px-4 py-2.5 text-sm font-medium text-on-surface transition hover:border-primary/50 hover:text-primary"
@@ -964,7 +972,7 @@ export default function PackageCatalogClient({
                                             />
                                         </svg>
                                         <span>{text.pdfQuote}</span>
-                                    </a>
+                                    </a>}
                                 </div>
                             </article>
                         );
