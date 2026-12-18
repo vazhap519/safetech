@@ -15,10 +15,10 @@ import { buildBreadcrumbSchema } from "@/lib/structured-data";
 
 const copy = {
   ka: {
-    title: "მზა კომპლექტაციები და სისტემები",
+    title: "კამერების კომპლექტები, ქსელის კაბელები და მოწყობილობები",
     description:
       "კამერების, ქსელის, კაბელირების, დომოფონის, შლაგბაუმისა და IT მხარდაჭერის დამწყები, საშუალო და უმაღლესი კომპლექტაციები.",
-    heading: "მზა კომპლექტაციების კატალოგი",
+    heading: "პროდუქტები და კომპლექტები",
     intro:
       "აირჩიეთ სერვისი და კომპლექტაციის დონე. ფასები საორიენტაციოა და საბოლოოდ ზუსტდება ობიექტის, კაბელის სიგრძისა და არჩეული მოწყობილობების მიხედვით.",
   },
@@ -26,7 +26,7 @@ const copy = {
     title: "Ready-made system packages",
     description:
       "Starter, Standard and Premium packages for CCTV, networking, cabling, intercom, barriers and IT support.",
-    heading: "System package catalog",
+    heading: "Products and system packages",
     intro:
       "Filter by service and tier. Prices are indicative and are confirmed according to the site, cable length and selected equipment.",
   },
@@ -34,7 +34,7 @@ const copy = {
     title: "Готовые комплекты систем",
     description:
       "Стартовые, стандартные и премиум комплекты видеонаблюдения, сетей, СКС, домофонов, шлагбаумов и IT-поддержки.",
-    heading: "Каталог готовых комплектов",
+    heading: "Товары и комплекты",
     intro:
       "Выберите услугу и уровень комплекта. Цены ориентировочные и уточняются с учётом объекта, длины кабеля и выбранного оборудования.",
   },
@@ -117,10 +117,11 @@ export default async function PackagesPage({ searchParams }: PackagesPageProps) 
         initialService={initialService}
         initialTier={initialTier}
         whatsappPhone={whatsappPhone}
+        phone={siteSettings.contact.phone}
       />
       <PackageRequestWizard
         services={services}
-        packages={packages.map((item) => ({
+        packages={packages.filter((item) => !item.equipmentListing).map((item) => ({
           slug: item.slug,
           title: item.title,
           serviceSlug: item.service.slug,
