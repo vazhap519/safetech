@@ -17,10 +17,10 @@ const copy = {
   ka: {
     title: "კამერების კომპლექტები, ქსელის კაბელები და მოწყობილობები",
     description:
-      "კამერების, ქსელის, კაბელირების, დომოფონის, შლაგბაუმისა და IT მხარდაჭერის დამწყები, საშუალო და უმაღლესი კომპლექტაციები.",
+      "შეადარეთ 2, 4 და 8 კამერის კომპლექტები, PoE ჩამწერები, ქსელის კაბელები და დომოფონები. შეამოწმეთ ფასი და მარაგი SafeTech-თან.",
     heading: "პროდუქტები და კომპლექტები",
     intro:
-      "აირჩიეთ სერვისი და კომპლექტაციის დონე. ფასები საორიენტაციოა და საბოლოოდ ზუსტდება ობიექტის, კაბელის სიგრძისა და არჩეული მოწყობილობების მიხედვით.",
+      "შეადარეთ აღჭურვილობის ფასები. ინსტალაცია ამ ფასში არ შედის! ფასისა და მარაგის გადასამოწმებლად მოგვწერეთ ან დაგვირეკეთ.",
   },
   en: {
     title: "Ready-made system packages",
@@ -28,7 +28,7 @@ const copy = {
       "Starter, Standard and Premium packages for CCTV, networking, cabling, intercom, barriers and IT support.",
     heading: "Products and system packages",
     intro:
-      "Filter by service and tier. Prices are indicative and are confirmed according to the site, cable length and selected equipment.",
+      "Compare equipment prices. Installation is not included. Contact us to confirm price and availability.",
   },
   ru: {
     title: "Готовые комплекты систем",
@@ -36,7 +36,7 @@ const copy = {
       "Стартовые, стандартные и премиум комплекты видеонаблюдения, сетей, СКС, домофонов, шлагбаумов и IT-поддержки.",
     heading: "Товары и комплекты",
     intro:
-      "Выберите услугу и уровень комплекта. Цены ориентировочные и уточняются с учётом объекта, длины кабеля и выбранного оборудования.",
+      "Сравните цены на оборудование. Монтаж в цену не входит. Уточните цену и наличие у нас.",
   },
 } as const;
 
@@ -93,6 +93,7 @@ export default async function PackagesPage({ searchParams }: PackagesPageProps) 
         itemListElement: packages.map((item, index) => ({
           "@type": "ListItem",
           position: index + 1,
+          url: pageUrl + "#" + encodeURIComponent(item.slug),
           name: item.title,
           description: item.description,
         })),

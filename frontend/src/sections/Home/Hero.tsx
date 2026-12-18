@@ -110,6 +110,9 @@ export default async function Hero() {
                             <Icon aria-hidden="true" name="call" /> <span className="sr-only">{callCta}</span>{contact.phone}
                         </a>}
                     </div>
+                    <LocalizedLink prefetch={false} href="/packages" className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold text-cyan-200 underline underline-offset-4 hover:text-white">
+                        {{ka: "პროდუქტები და ფასები", en: "Products and prices", ru: "Товары и цены"}[locale]} <span aria-hidden="true">↗</span>
+                    </LocalizedLink>
                 </div>
                 <div className="mt-7 grid overflow-hidden rounded-2xl border border-white/15 bg-[#111e32]/95 md:mt-12 md:grid-cols-2 xl:grid-cols-4">
                     {shortcuts.map(([slug, names]) => (

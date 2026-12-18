@@ -51,7 +51,7 @@ const copy = {
         },
         serviceFilterLabel: "ფილტრი სერვისის მიხედვით",
         tierFilterLabel: "ფილტრი კომპლექტაციის დონის მიხედვით",
-        showing: (count: number) => `ნაჩვენებია ${count} კომპლექტაცია`,
+        showing: (count: number) => `ნაპოვნია ${count} შედეგი`,
         reset: "ფილტრის გასუფთავება",
         empty: "არჩეული ფილტრით კომპლექტაცია ვერ მოიძებნა.",
         from: "დან",
@@ -144,7 +144,7 @@ const copy = {
         },
         serviceFilterLabel: "Фильтр по услуге",
         tierFilterLabel: "Фильтр по уровню комплекта",
-        showing: (count: number) => `Показано комплектов: ${count}`,
+        showing: (count: number) => `Найдено: ${count}`,
         reset: "Сбросить фильтры",
         empty: "По выбранным фильтрам комплекты не найдены.",
         from: "От",
@@ -333,6 +333,16 @@ export function inferPackageTier(pkg: ServicePackage): PackageTier {
     return "standard";
 }
 
+const catalogLabels = {
+    ka: ["მოძებნეთ პროდუქტი", "მოდელი, კოდი ან დასახელება", "დალაგება", "საწყისი რიგი", "ჯერ იაფი", "ჯერ ძვირი", "ბმულის კოპირება", "ბმული დაკოპირდა", "გახსენით ბმული"],
+    en: ["Find a product", "Model, code or name", "Sort by", "Default order", "Lowest price first", "Highest price first", "Copy link", "Link copied", "Open link"],
+    ru: ["Поиск товара", "Модель, код или название", "Сортировка", "По умолчанию", "Сначала дешевле", "Сначала дороже", "Копировать ссылку", "Ссылка скопирована", "Открыть ссылку"],
+};
+
+function searchable(value: string) {
+    return value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+}
+
 type PackageCatalogClientProps = {
     packages: ServicePackage[];
     locale: Locale;
@@ -389,6 +399,24 @@ export default function PackageCatalogClient({
     const [selectedTier, setSelectedTier] = useState<"all" | PackageTier>(
         normalizedInitialTier,
     );
+    const labels = catalogLabels[locale];
+    const [query, setQuery] = useState("");
+    const [order, setOrder] = useState("default");
+    const [copied, setCopied] = useState("");
+    const [manualLink, setManualLink] = useState("");
+    const itemPath = (slug: string) => (locale === "ka" ? "" : "/" + locale) + "/packages#" + encodeURIComponent(slug);
+
+    async function copyLink(slug: string) {
+        setManualLink("");
+        setCopied("");
+        try {
+            await navigator.clipboard.writeText(new URL(itemPath(slug), window.location.origin).href);
+            setCopied(slug);
+        } catch {
+            setManualLink(slug);
+        }
+    }
+
     const [pricedOnly, setPricedOnly] = useState(false);
     const [promoOnly, setPromoOnly] = useState(false);
     const [includeInstallation, setIncludeInstallation] = useState(false);
@@ -399,6 +427,10 @@ export default function PackageCatalogClient({
                 pkg,
                 tier: inferPackageTier(pkg),
                 pricing: summarizePackagePricing(pkg, includeInstallation),
+                index: searchable([
+                    pkg.title, pkg.slug, pkg.description, pkg.service.name,
+                    ...pkg.items.flatMap(part => [part.key, part.name, part.brand, part.model]),
+                ].join(" ")),
             })),
         [packages, includeInstallation],
     );
@@ -446,18 +478,30 @@ export default function PackageCatalogClient({
             ? tierFiltered.filter(({ pricing }) => pricing.hasFullPrice)
             : tierFiltered;
 
-        return promoOnly
-            ? pricedFiltered.filter(({ pricing }) => pricing.hasPromo)
-            : pricedFiltered;
-    }, [serviceScoped, selectedTier, pricedOnly, promoOnly]);
+        const words = query.trim().split(/\s+/).map(searchable).filter(Boolean);
+        const matches = pricedFiltered.filter(({ pricing, index }) =>
+            (!promoOnly || pricing.hasPromo) && words.every(word => index.includes(word))
+        );
+        if (order === "default") return matches;
+        return matches.sort((a, b) => {
+            const left = a.pricing.activeAmount;
+            const right = b.pricing.activeAmount;
+            if (left == null) return right == null ? 0 : 1;
+            if (right == null) return -1;
+            return order === "asc" ? left - right : right - left;
+        });
+    }, [serviceScoped, selectedTier, pricedOnly, promoOnly, query, order]);
 
     const isFiltered =
+        query !== "" || order !== "default" ||
         selectedService !== "all" ||
         selectedTier !== "all" ||
         pricedOnly ||
         promoOnly;
 
     const resetFilters = () => {
+        setQuery("");
+        setOrder("default");
         setSelectedService("all");
         setSelectedTier("all");
         setPricedOnly(false);
@@ -472,10 +516,26 @@ export default function PackageCatalogClient({
         <section className="mt-10 sm:mt-12" aria-label={text.serviceFilterLabel}>
             {/* Service, Tier, Promo & Installation Scope controls */}
             <div className="space-y-4 rounded-2xl border border-outline-variant/25 bg-surface-container/70 p-4 sm:rounded-3xl sm:p-5">
+                <div className="grid min-w-0 gap-3 sm:grid-cols-[1fr_14rem]">
+                    <label className="min-w-0 text-sm font-semibold text-white">
+                        {labels[0]}
+                        <input type="search" value={query} maxLength={100} onChange={event => setQuery(event.target.value)}
+                            placeholder={labels[1]} className="mt-2 block min-h-12 w-full min-w-0 rounded-xl border border-outline-variant/60 bg-slate-950 px-3 text-base font-normal text-white placeholder:text-slate-400 focus:border-cyan-300" />
+                    </label>
+                    <label className="min-w-0 text-sm font-semibold text-white">
+                        {labels[2]}
+                        <select value={order} onChange={event => setOrder(event.target.value)}
+                            className="mt-2 block min-h-12 w-full min-w-0 rounded-xl border border-outline-variant/60 bg-slate-950 px-3 text-base font-normal text-white">
+                            <option value="default">{labels[3]}</option>
+                            <option value="asc">{labels[4]}</option>
+                            <option value="desc">{labels[5]}</option>
+                        </select>
+                    </label>
+                </div>
                 <div
                     role="tablist"
                     aria-label={text.serviceFilterLabel}
-                    className="flex flex-wrap gap-2"
+                    className="flex gap-2 overflow-x-auto pb-2 [&>button]:shrink-0 [&>button]:max-w-full lg:flex-wrap"
                 >
                     <button
                         type="button"
@@ -634,7 +694,7 @@ export default function PackageCatalogClient({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-3 text-xs text-on-surface-variant sm:text-sm">
-                            <span>{text.showing(visiblePackages.length)}</span>
+                            <span aria-live="polite">{text.showing(visiblePackages.length)}</span>
                             {isFiltered ? (
                                 <button
                                     type="button"
@@ -703,7 +763,8 @@ export default function PackageCatalogClient({
                         return (
                             <article
                                 key={item.id}
-                                className={`flex min-w-0 flex-col overflow-hidden rounded-2xl border ${tierStyles[tier].cardAccent} bg-surface-container p-5 shadow-sm transition hover:border-primary/40 sm:rounded-3xl sm:p-6 md:p-8`}
+                                id={item.slug}
+                                className={`scroll-mt-28 target:ring-2 target:ring-cyan-300 flex min-w-0 flex-col overflow-hidden rounded-2xl border ${tierStyles[tier].cardAccent} bg-surface-container p-5 shadow-sm transition hover:border-primary/40 sm:rounded-3xl sm:p-6 md:p-8`}
                             >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <p className="text-xs font-semibold text-primary sm:text-sm">
@@ -943,6 +1004,13 @@ export default function PackageCatalogClient({
                                             </a>
                                         ) : null}
                                     </div>
+                                    {item.equipmentListing && <div className="flex flex-wrap items-center justify-center gap-2">
+                                        <button type="button" className="min-h-11 text-sm font-semibold text-secondary underline underline-offset-4"
+                                            onClick={() => copyLink(item.slug)}>
+                                            <span aria-live="polite">{copied === item.slug ? labels[7] : labels[6]}</span>
+                                        </button>
+                                        {manualLink === item.slug && <a href={itemPath(item.slug)} className="text-sm text-white underline">{labels[8]}</a>}
+                                    </div>}
                                     {item.equipmentListing && <a
                                         href={pdfHref}
                                         target="_blank"

@@ -84,6 +84,9 @@ export default async function ServicePricing({ slug, title, locale, town = "" }:
                                             {whatsapp && <a href={whatsapp} data-analytics-service={slug} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-xl border border-emerald-300/50 px-3 font-bold text-emerald-200">WhatsApp ↗</a>}
                                         </div>
                                     </div>
+                                    <LocalizedLink prefetch={false} href={`/packages#${key}`} className="inline-flex min-h-11 items-center font-semibold text-secondary underline underline-offset-4">
+                                        {["დეტალები და PDF", "Details and PDF", "Подробнее и PDF"][lang]} →
+                                    </LocalizedLink>
                                 </li>
                             );
                         })}
