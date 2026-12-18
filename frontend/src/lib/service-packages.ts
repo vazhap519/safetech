@@ -25,9 +25,9 @@ export type ServicePackage = {
         complete?: boolean;
     };
     inclusions: Record<
-        "installation" | "cabling" | "transport" | "tax",
+        "installation" | "cabling" | "transport",
         boolean
-    >;
+    > & { tax: boolean | null };
     warranty: string;
     availability: string;
     items: Array<{
