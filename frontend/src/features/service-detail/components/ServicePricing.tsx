@@ -42,8 +42,7 @@ export default async function ServicePricing({ slug, title, locale, town = "" }:
         ["fixed", "from"].includes(item.price.status) &&
         typeof item.price.amount === "number" && item.price.amount > 0 &&
         item.price.currency === "GEL" && item.inclusions?.installation === false &&
-        item.inclusions.cabling === false && item.inclusions.transport === false &&
-        item.inclusions.tax === false && !item.price.hasLaborItems
+        item.equipmentListing && item.inclusions.transport === false && !item.price.hasLaborItems
     ).sort((a, b) => Number(Boolean(b.bundle)) - Number(Boolean(a.bundle)) || Number(a.price.amount) - Number(b.price.amount));
     const phone = contact.phone || "571 43 01 69";
     const lang = { ka: 0, en: 1, ru: 2 }[locale];
@@ -56,9 +55,9 @@ export default async function ServicePricing({ slug, title, locale, town = "" }:
                         {["აღჭურვილობის საორიენტაციო ფასები", "Estimated equipment prices", "Ориентировочные цены на оборудование"][lang]}
                     </h2>
                     <p className="mt-2 max-w-3xl leading-7 text-on-surface-variant">
-                        {["ფასები გადამოწმებულია 18.12.2026. მითითებულია მხოლოდ აღჭურვილობის ფასი. შეკვეთამდე დააზუსტეთ ფასი და ხელმისაწვდომი რაოდენობა.",
-                        "Equipment prices checked 18 Dec 2026. Confirm price and quantity before ordering.",
-                        "Цены на оборудование проверены 18.12.2026. Уточните цену и количество перед заказом."][lang]}
+                        {["მითითებულია მხოლოდ აღჭურვილობის ფასი. შეკვეთამდე დააზუსტეთ ფასი და ხელმისაწვდომი რაოდენობა.",
+                        "Confirm price and quantity before ordering.",
+                        "Уточните цену и количество перед заказом."][lang]}
                     </p>
                     <ul className="my-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                         {offers.map(({ slug: key, title: name, price, description }) => {
@@ -84,7 +83,7 @@ export default async function ServicePricing({ slug, title, locale, town = "" }:
                                             {whatsapp && <a href={whatsapp} data-analytics-service={slug} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-xl border border-emerald-300/50 px-3 font-bold text-emerald-200">WhatsApp ↗</a>}
                                         </div>
                                     </div>
-                                    <LocalizedLink prefetch={false} href={`/packages#${key}`} className="inline-flex min-h-11 items-center font-semibold text-secondary underline underline-offset-4">
+                                    <LocalizedLink prefetch={false} href={`/packages/${key}`} className="inline-flex min-h-11 items-center font-semibold text-secondary underline underline-offset-4">
                                         {["დეტალები და PDF", "Details and PDF", "Подробнее и PDF"][lang]} →
                                     </LocalizedLink>
                                 </li>
