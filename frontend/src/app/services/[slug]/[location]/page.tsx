@@ -43,11 +43,21 @@ export async function generateMetadata({
         "low-voltage-cabling": "სტრუქტურირებული საკაბელო სისტემები თბილისში | სუსტი დენები",
         "intercom-access-control-installation": "დომოფონის მონტაჟი თბილისში — ფასები და დაშვების კონტროლი",
     };
+    const descriptions: Record<string, string> = {
+        "barrier-gate-installation": "შლაგბაუმის მონტაჟი თბილისში ეზოსა და პარკინგისთვის. ნახეთ მექანიზმისა და ისრის ფასები ცალ-ცალკე. მონტაჟის შესაფასებლად მოგვწერეთ გასასვლელის სიგანე.",
+        "security-camera-installation": "კამერების მონტაჟი თბილისში სახლისა და ბიზნესისთვის. შეადარეთ 2, 4, 8 და 16 კამერის კომპლექტები. ტექნიკის ფასში ინსტალაცია არ შედის.",
+        "low-voltage-cabling": "სტრუქტურირებული საკაბელო სისტემები თბილისში. შეადარეთ CAT 5e კაბელის მეტრისა და ხვეულის ფასები. ქსელის მოსაწყობად მოგვწერეთ წერტილების რაოდენობა.",
+        "intercom-access-control-installation": "ვიდეოდომოფონის მონტაჟი და დაშვების კონტროლი თბილისში. შეადარეთ დომოფონები და მოგვწერეთ კარის ტიპი, რომ შევამოწმოთ საკეტთან თავსებადობა.",
+        "business-it-support": "IT მხარდაჭერა თბილისში ერთჯერადი დახმარებით ან ყოველთვიური მომსახურებით. მოგვწერეთ კომპიუტერების რაოდენობა და რა უშლის ხელს თქვენს გუნდს მუშაობაში.",
+        "network-installation-configuration": "Wi-Fi და კომპიუტერული ქსელის მოწყობა თბილისში. სუსტი სიგნალის ან კავშირის წყვეტისას მიუთითეთ სივრცის ფართობი და პრობლემური ოთახები.",
+        "operating-system-installation": "Windows-ის გადაყენება თბილისში. მოგვწერეთ კომპიუტერის მოდელი, ირთვება თუ არა სისტემა და გჭირდებათ თუ არა ფაილების გადატანა.",
+    };
+    const localDescription = tbilisi ? descriptions[slug] : undefined;
     const localTitle = tbilisi ? titles[slug] : undefined;
     return createMetadata({
         title: localTitle || landing.seo?.title || landing.title,
         description: clampMetaDescription(
-            landing.seo?.description || landing.excerpt || landing.content,
+            localDescription || landing.seo?.description || landing.excerpt || landing.content,
         ),
         path: `/services/${landing.service.slug}/${landing.locationSlug}`,
         locale,
@@ -66,7 +76,7 @@ export async function generateMetadata({
             ? landing.availableLocales
             : [locale],
         ogTitle: landing.seo?.og?.title,
-        ogDescription: landing.seo?.og?.description,
+        ogDescription: localDescription || landing.seo?.og?.description,
     });
 }
 
