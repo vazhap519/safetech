@@ -11,6 +11,8 @@ final class SupplierCheck
 {
     // The approved price list stays authoritative. A changed offer requires review.
     private const PATHS = [
+        '19983' => 'cctv-ka/ka/nvr-ka/nvr-hikvision-ds-7616ni-q2-16p-e-2sata-16ch-poe/',
+        '19050' => 'ka-10/ka/hikvision-ups-ds-ups1000-eu-1000-va-600-w/',
         '11247' => 'ka-9/ka/ka/poe-ds-3e0109p-e-c-ka/',
         '11689' => 'ka-7/ka/utp-cat-5e-outdoor-ds-1ln5eo-uu-e-ka/',
         '13918' => 'ka-9/ka/ka/ds-3e0508-e-b-ka/',
@@ -48,7 +50,7 @@ final class SupplierCheck
         return $result;
     }
 
-    public static function refresh(int $limit = 18): void
+    public static function refresh(int $limit = 20): void
     {
         foreach (self::PATHS as $code => $path) {
             if (! Cache::add('supplier:attempt:'.$code, 1, 86400)) {
