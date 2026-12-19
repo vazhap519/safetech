@@ -24,7 +24,8 @@ final class EquipmentCheckTest extends TestCase
         $this->travelTo(now()->setDate(2026, 12, 19));
         $offers = fn () => collect(EquipmentCatalog::listings('ka'))->keyBy('slug');
         $archive = 'equipment-standard-4-archive';
-        $this->assertCount(24, $offers());
+        $this->assertCount(27, $offers());
+        $this->assertEquals(6800.60, $offers()['equipment-premium-16-archive']['price']['amount']);
         $this->assertEquals(2906.60, $offers()[$archive]['price']['amount']);
         $this->assertSame('მ', $offers()[$archive]['items'][4]['unit']);
         Cache::put('supplier:v1:05099', ['tetri' => 142, 'available' => true, 'date' => '2026-12-19']);
