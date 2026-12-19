@@ -2,6 +2,7 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import { ProductPhoto, ProductActions } from "@/components/packages/Equipment";
 import FeaturedProjectCard from "@/components/Projects/FeaturedProjectCard";
+import LocalServiceLinks from "@/components/seo/LocalServiceLinks";
 import JsonLd from "@/components/seo/JsonLd";
 import LocalizedLink from "@/components/ui/LocalizedLink";
 import { getCurrentLocale } from "@/lib/locale-server";
@@ -97,10 +98,15 @@ export default async function Detail({params}:Props) {
                 <ProductPhoto item={item} large/>
                 <p className="text-xs font-bold uppercase tracking-widest text-primary">SafeTech Georgia · {item.bundle?item.slug.slice(10):item.items[0].key}</p>
                 <h1 className="text-2xl font-bold leading-snug md:text-4xl">{item.title}</h1>
+                <a href="#offer" className="flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/40 bg-primary/10 p-4 font-bold text-primary lg:hidden">
+                    <span className="text-xl">{item.price.amount!=null?gel(item.price.amount):t("ფასი მოთხოვნით","Request price","Цена по запросу")}</span>
+                    <span className="text-sm">{t("ფასისა და მარაგის დაზუსტება","Check price and stock","Уточнить цену и наличие")} ↓</span>
+                    <span className="w-full text-xs text-amber-200">{t("ინსტალაცია ამ ფასში არ შედის!","Installation is not included in this price!","Монтаж в эту цену не входит!")}</span>
+                </a>
                 <p className="leading-7 text-on-surface-variant">{item.description}</p>
                 <p className="rounded-xl border-l-4 border-primary bg-surface-container p-4 leading-7">{t(...guidance(item))}</p>
             </section>
-            <section className="rounded-3xl border border-white/10 bg-surface-container p-5 sm:p-7">
+            <section id="offer" className="scroll-mt-28 rounded-3xl border border-white/10 bg-surface-container p-5 sm:p-7">
                 <h2 className="text-lg font-semibold">{t("შემადგენლობა და ფასი","Contents and price","Состав и цена")}</h2>
                 {item.items.map(part=><div key={part.key} className="my-4 flex flex-wrap justify-between gap-2 border-b border-white/10 pb-4">
                     <div className="min-w-0">
@@ -124,5 +130,6 @@ export default async function Detail({params}:Props) {
         {gallery.length>0 && <section className="mt-12"><h2 className="mb-5 text-2xl font-bold">{t("ამ მიმართულებით შესრულებული პროექტები","Projects for this service","Проекты по этому направлению")}</h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{gallery.map(project=><FeaturedProjectCard key={project.slug} project={project}/>)}</div>
         </section>}
+        <div className="mt-12"><LocalServiceLinks serviceSlug={item.service.slug} locale={locale}/></div>
     </div>;
 }
