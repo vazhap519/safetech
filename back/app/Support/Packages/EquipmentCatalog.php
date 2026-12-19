@@ -9,6 +9,8 @@ final class EquipmentCatalog
     // Public prices in tetri, checked against the online filter on 2026-12-18.
     // No physical stock count or branch availability is implied.
     private const PARTS = [
+        '19983' => ['security-camera-installation', 'Hikvision DS-7616NI-Q2/16P(E)', 107600, '16-არხიანი PoE ჩამწერი', '16-channel PoE NVR', 'PoE-регистратор на 16 каналов'],
+        '19050' => ['security-camera-installation', 'Hikvision DS-UPS1000 EU', 24800, 'უწყვეტი კვების წყარო 1000 VA / 600 W', 'UPS 1000 VA / 600 W', 'ИБП 1000 ВА / 600 Вт'],
         '21513' => ['security-camera-installation', 'Toshiba HDWT860UZSVA', 94600, 'მყარი დისკი 6 TB', '6 TB hard drive', 'Жёсткий диск 6 ТБ'],
         '16121' => ['security-camera-installation', 'Hikvision DS-2CD1043G2-LIU 2.8 mm', 26100, '4 MP IP კამერა', '4 MP IP camera', 'IP-камера 4 Мп'],
         '17842' => ['security-camera-installation', 'Hikvision DS-2CD1343G2-LIU 2.8 mm', 25500, '4 MP IP კამერა', '4 MP IP camera', 'IP-камера 4 Мп'],
@@ -43,6 +45,9 @@ final class EquipmentCatalog
         foreach (self::KITS as $key => [$label, $parts]) {
             $entries[$key.'-archive'] = [$label, $parts + ['21513' => 1, '05099' => 305]];
         }
+        $entries['premium-16-archive'] = ['16 × 4 MP · Hikvision + UPS', [
+            '16121' => 8, '17842' => 8, '19983' => 1, '21513' => 1, '05099' => 305, '19050' => 1,
+        ]];
         $checks = SupplierCheck::latest();
         foreach (self::PARTS as $code => $part) {
             $entries[$code] = ['', [$code => $part[0] === 'low-voltage-cabling' ? 305 : 1]];
