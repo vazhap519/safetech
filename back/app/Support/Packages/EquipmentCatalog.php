@@ -9,6 +9,9 @@ final class EquipmentCatalog
     // Public prices in tetri, checked against the online filter on 2026-12-18.
     // No physical stock count or branch availability is implied.
     private const PARTS = [
+        '19983' => ['security-camera-installation', 'Hikvision DS-7616NI-Q2/16P(E)', 107600, '16-არხიანი PoE ჩამწერი', '16-channel PoE NVR', 'PoE-регистратор на 16 каналов'],
+        '19050' => ['security-camera-installation', 'Hikvision DS-UPS1000 EU', 24800, 'უწყვეტი კვების წყარო 1000 VA / 600 W', 'UPS 1000 VA / 600 W', 'ИБП 1000 ВА / 600 Вт'],
+        '21513' => ['security-camera-installation', 'Toshiba HDWT860UZSVA', 94600, 'მყარი დისკი 6 TB', '6 TB hard drive', 'Жёсткий диск 6 ТБ'],
         '16121' => ['security-camera-installation', 'Hikvision DS-2CD1043G2-LIU 2.8 mm', 26100, '4 MP IP კამერა', '4 MP IP camera', 'IP-камера 4 Мп'],
         '17842' => ['security-camera-installation', 'Hikvision DS-2CD1343G2-LIU 2.8 mm', 25500, '4 MP IP კამერა', '4 MP IP camera', 'IP-камера 4 Мп'],
         '14378' => ['security-camera-installation', 'HiWatch DS-I200-L(C) 2.8 mm', 11800, '2 MP IP კამერა', '2 MP IP camera', 'IP-камера 2 Мп'],
@@ -39,6 +42,13 @@ final class EquipmentCatalog
         $lang = ['ka' => 0, 'en' => 1, 'ru' => 2][$locale] ?? 0;
         $offers = [];
         $entries = self::KITS;
+        foreach (self::KITS as $key => [$label, $parts]) {
+            $entries[$key.'-archive'] = [$label, $parts + ['21513' => 1, '05099' => 305]];
+        }
+        $entries['premium-16-archive'] = ['16 × 4 MP · Hikvision + UPS', [
+            '16121' => 8, '17842' => 8, '19983' => 1, '21513' => 1, '05099' => 305, '19050' => 1,
+        ]];
+        $checks = SupplierCheck::latest();
         foreach (self::PARTS as $code => $part) {
             $entries[$code] = ['', [$code => $part[0] === 'low-voltage-cabling' ? 305 : 1]];
         }
@@ -49,8 +59,16 @@ final class EquipmentCatalog
             $cable = $first[0] === 'low-voltage-cabling';
             $items = [];
             $total = 0;
+            $archive = isset($quantities['21513']) && $kit;
+            $checked = [];
+            $current = true;
             foreach ($quantities as $code => $quantity) {
                 $part = self::PARTS[$code];
+                $check = $checks[$code] ?? null;
+                $checked[] = $check['date'] ?? '2026-12-18';
+                if ($check && (! $check['available'] || $check['tetri'] !== $part[2])) {
+                    $current = false;
+                }
                 $line = $quantity * $part[2];
                 $total += $line;
                 $items[] = [
@@ -59,7 +77,7 @@ final class EquipmentCatalog
                     'model' => $part[1],
                     'category' => 'equipment',
                     'quantity' => $quantity,
-                    'unit' => $cable ? ['მ', 'm', 'м'][$lang] : ['ც', 'pc', 'шт.'][$lang],
+                    'unit' => $part[0] === 'low-voltage-cabling' ? ['მ', 'm', 'м'][$lang] : ['ც', 'pc', 'шт.'][$lang],
                     'unitPrice' => $part[2] / 100,
                     'lineTotal' => $line / 100,
                 ];
@@ -69,8 +87,11 @@ final class EquipmentCatalog
             $description = ['პროდუქტის კოდი ', 'Product code ', 'Код товара '][$lang].$key;
             if ($kit) {
                 $title = $label.' · '.['კამერები და PoE ჩამწერი', 'Cameras and PoE NVR', 'Камеры и PoE-регистратор'][$lang];
-                $description = implode(' · ', array_map(fn ($item) => $item['quantity'].' × '.$item['model'], $items))
-                    .['. მყარი დისკი და კაბელი არ შედის.', '. HDD and cable excluded.', '. Диск и кабель не включены.'][$lang];
+                if ($archive) {
+                    $title .= [' + 6 TB დისკი და 305 მ CAT 5e', ' + 6 TB HDD and 305 m CAT 5e', ' + диск 6 ТБ и 305 м CAT 5e'][$lang];
+                }
+                $description = implode(' · ', array_map(fn ($item) => $item['quantity'].($item['quantity'] === 305 ? ' m · ' : ' × ').$item['model'], $items))
+                    .($archive ? '.' : ['. მყარი დისკი და კაბელი არ შედის.', '. HDD and cable excluded.', '. Диск и кабель не включены.'][$lang]);
             } elseif ($cable) {
                 $description = number_format($first[2] / 100, 2).[
                     ' ₾/მ · მინიმუმ 305 მ. მითითებულია სრული ხვეულის ფასი.',
@@ -79,6 +100,17 @@ final class EquipmentCatalog
                 ][$lang];
             }
 
+            $date = min($checked);
+            $current = $current && $date >= now('Asia/Tbilisi')->subDays(7)->toDateString();
+            if (! $current) {
+                foreach ($items as &$item) {
+                    $item['unitPrice'] = $item['lineTotal'] = null;
+                }
+                unset($item);
+                if ($cable) {
+                    $description = ['სრული ხვეული · 305 მ', 'Full reel · 305 m', 'Бухта · 305 м'][$lang];
+                }
+            }
             $offers[] = [
                 'id' => -1 - count($offers),
                 'slug' => 'equipment-'.$key,
@@ -88,10 +120,12 @@ final class EquipmentCatalog
                 'items' => $items,
                 'equipmentListing' => true,
                 'bundle' => $kit,
-                'availability' => ['ფასი გადამოწმებულია 18.12.2026', 'Price checked 18 Dec 2026', 'Цена проверена 18.12.2026'][$lang],
+                'availability' => $current
+                    ? ['ფასის შემოწმების თარიღი · ', 'Price checked · ', 'Цена проверена · '][$lang].implode('.', array_reverse(explode('-', $date)))
+                    : ['ფასი და მარაგი დასაზუსტებელია', 'Please confirm price and stock', 'Уточните цену и наличие'][$lang],
                 'warranty' => '',
-                'inclusions' => ['installation' => false, 'cabling' => false, 'transport' => false, 'tax' => false],
-                'price' => [
+                'inclusions' => ['installation' => false, 'cabling' => $archive, 'transport' => false, 'tax' => null],
+                'price' => ! $current ? ['status' => 'quote', 'amount' => null, 'currency' => 'GEL', 'complete' => false] : [
                     'status' => 'fixed', 'amount' => $total / 100, 'currency' => 'GEL',
                     'complete' => true, 'equipmentComplete' => true, 'equipmentAmount' => $total / 100, 'hasLaborItems' => false,
                 ],
@@ -104,6 +138,7 @@ final class EquipmentCatalog
     public static function render(array $offer, string $locale): string
     {
         $lang = ['ka' => 0, 'en' => 1, 'ru' => 2][$locale] ?? 0;
+        abort_if($offer['price']['amount'] === null, 404);
         $notice = ['ინსტალაცია ამ ფასში არ შედის!', 'Installation is not included in this price!', 'Монтаж в эту цену не входит!'][$lang];
         $contact = [
             'ფასისა და მარაგის გადასამოწმებლად მოგვწერეთ ან დაგვიკავშირდით ნომერზე',

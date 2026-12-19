@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Packages\SupplierCheck;
 use Illuminate\Console\Scheduling\Schedule as ConsoleSchedule;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -19,3 +20,12 @@ Schedule::command('outreach:send --limit='.(int) config('outreach.daily_limit', 
     ->at('10:30')
     ->timezone('Asia/Tbilisi')
     ->withoutOverlapping();
+
+Artisan::command('catalog:check-supplier', function () {
+    SupplierCheck::refresh();
+})->purpose('Validate the approved equipment list against public supplier listings');
+
+Schedule::command('catalog:check-supplier')
+    ->dailyAt('07:15')
+    ->timezone('Asia/Tbilisi')
+    ->withoutOverlapping(15);

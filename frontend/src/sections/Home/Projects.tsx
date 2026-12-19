@@ -12,7 +12,7 @@ export default async function Projects() {
     ]);
 
     const photos = published.filter(({ image, imageFit }) => image && !image.endsWith(".svg") && imageFit !== "contain");
-    const projects = photos.length ? photos.slice(0, 3) : published.slice(0, 3);
+    const projects = photos.length ? photos.slice(0, 6) : published.slice(0, 3);
     if (!projects.length) return null;
 
     const eyebrow = translateText(
