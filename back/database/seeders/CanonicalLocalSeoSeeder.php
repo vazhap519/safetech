@@ -9,7 +9,7 @@ use Illuminate\Database\Seeder;
 
 /**
  * Build Local SEO pages only for the canonical SafeTech service catalogue
- * across the six confirmed priority areas. Every generated EN/RU page comes
+ * across confirmed priority areas, plus selected Gudauri services. Every generated EN/RU page comes
  * from explicit localized service and city copy; Georgian fallback is never
  * published on localized URLs.
  */
@@ -17,20 +17,39 @@ final class CanonicalLocalSeoSeeder extends Seeder
 {
     private const LOCALES = ['ka', 'en', 'ru'];
 
+    public const GUDAURI_SERVICES = [
+        'security-camera-installation',
+        'intercom-access-control-installation',
+        'network-installation-configuration',
+    ];
+
     public function run(): void
     {
         CanonicalLocalSeo::prune();
+        $this->seedLocations(PriorityLocalSeoCopy::CITY_ORDER, CanonicalLocalSeo::serviceSlugs());
+        $this->seedGudauri();
+    }
 
+    public function seedGudauri(): void
+    {
+        $this->seedLocations(['gudauri'], self::GUDAURI_SERVICES);
+    }
+
+    /**
+     * @param  array<int, string>  $locations
+     * @param  array<int, string>  $allowedSlugs
+     */
+    private function seedLocations(array $locations, array $allowedSlugs): void
+    {
         $cities = PriorityLocalSeoCopy::cities();
         $technical = PriorityLocalSeoCopy::technical();
-        $allowedSlugs = CanonicalLocalSeo::serviceSlugs();
 
         Service::query()
             ->publiclyVisible()
             ->whereIn('slug', $allowedSlugs)
             ->with(['category', 'faqs'])
             ->get()
-            ->each(function (Service $service) use ($cities, $technical): void {
+            ->each(function (Service $service) use ($cities, $technical, $locations): void {
                 $names = ['ka' => trim((string) $service->name)];
                 $descriptions = ['ka' => trim((string) $service->description)];
 
@@ -54,7 +73,7 @@ final class CanonicalLocalSeoSeeder extends Seeder
 
                 $serviceIndexable = ! (bool) data_get($service->seo, 'noindex', false);
 
-                foreach (PriorityLocalSeoCopy::CITY_ORDER as $priority => $slug) {
+                foreach ($locations as $priority => $slug) {
                     if (LocalServiceLanding::query()
                         ->where('service_id', $service->getKey())
                         ->where('location_slug', $slug)
@@ -65,7 +84,7 @@ final class CanonicalLocalSeoSeeder extends Seeder
                     }
 
                     $city = $cities[$slug];
-                    $copyCategory = $slug === 'tbilisi' && $service->slug === 'security-camera-installation'
+                    $copyCategory = in_array($slug, ['tbilisi', 'gudauri'], true) && $service->slug === 'security-camera-installation'
                         ? 'tbilisi-cctv'
                         : $category;
                     $copy = $this->copy($service, $city, $technical[$copyCategory], $copyCategory, $names, $descriptions);
@@ -110,7 +129,7 @@ final class CanonicalLocalSeoSeeder extends Seeder
                         'is_published' => $serviceIndexable,
                         'noindex' => ! $serviceIndexable,
                         'published_at' => $serviceIndexable ? now() : null,
-                        'sort_order' => ($priority + 1) * 100 + $service->sort_order,
+                        'sort_order' => ($slug === 'gudauri' ? 700 : ($priority + 1) * 100) + $service->sort_order,
                     ]);
                 }
             });
@@ -177,6 +196,27 @@ final class CanonicalLocalSeoSeeder extends Seeder
                     'en' => ["security camera installation {$city['name'][$locale]}", "CCTV installation {$city['name'][$locale]}", $title],
                     default => ["установка камер {$city['name'][$locale]}", "монтаж камер {$city['name'][$locale]}", $title],
                 };
+            }
+
+            if ($locale === 'ka' && $city['name']['ka'] === 'გუდაური') {
+                [$seoTitle, $seo, $localKeyword] = match ($service->slug) {
+                    'security-camera-installation' => [
+                        'კამერების მონტაჟი გუდაურში — კოტეჯები და სასტუმროები',
+                        'სათვალთვალო კამერების მონტაჟი გუდაურში: კოტეჯები, სასტუმროები და აპარტამენტები. ღამის ხედვა, ჩანაწერი და დისტანციური წვდომა. მოითხოვეთ შეთავაზება.',
+                        'კამერების მონტაჟი გუდაურში',
+                    ],
+                    'intercom-access-control-installation' => [
+                        'დომოფონის მონტაჟი და დაშვების კონტროლი გუდაურში',
+                        'დომოფონისა და დაშვების კონტროლის მონტაჟი გუდაურში — სასტუმროებისა და აპარტამენტებისთვის. საკეტი, სტუმრის წვდომა და ინდივიდუალური შეთავაზება.',
+                        'დომოფონის მონტაჟი გუდაურში',
+                    ],
+                    default => [
+                        'ქსელური სისტემების მონტაჟი და Wi-Fi გუდაურში',
+                        'ქსელური სისტემების მონტაჟი გუდაურში: სასტუმროსა და აპარტამენტის Wi-Fi დაფარვა, სტუმრების ქსელი და როუტერის გამართვა. მოითხოვეთ შეთავაზება.',
+                        'ქსელური სისტემების მონტაჟი გუდაურში',
+                    ],
+                };
+                $keywords = array_values(array_unique([$localKeyword, ...$keywords]));
             }
 
             $copy[$locale] = [

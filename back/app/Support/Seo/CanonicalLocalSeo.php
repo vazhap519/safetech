@@ -15,6 +15,7 @@ final class CanonicalLocalSeo
         'borjomi',
         'khashuri',
         'abastumani',
+        'gudauri',
     ];
 
     /** @return array<int, string> */
