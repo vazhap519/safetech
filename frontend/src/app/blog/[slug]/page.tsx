@@ -41,6 +41,18 @@ export default async function GuidePage({ params }: Props) {
                     <p className="mt-3 leading-relaxed text-on-surface-variant">{body}</p>
                 </section>
             ))}
+            <section className="rounded-2xl border border-outline-variant/40 bg-surface-container p-6">
+                <h2 className="text-2xl font-semibold">შესაბამისი მომსახურებები და შეთავაზება</h2>
+                <ul className="mt-4 space-y-3">
+                    {guide.relatedServices.map(([label, href]) => (
+                        <li key={href}><Link className="text-primary underline" href={href}>{label}</Link></li>
+                    ))}
+                </ul>
+                <div className="mt-6 flex flex-wrap items-center gap-4">
+                    <Link className="rounded-lg bg-primary-container px-5 py-3 font-semibold text-on-primary-container" href="/contact">მოითხოვეთ ინდივიდუალური შეთავაზება</Link>
+                    <a className="text-primary underline" href="tel:+995571430169">დაგვიკავშირდით: 571 430 169</a>
+                </div>
+            </section>
             <div className="flex flex-wrap gap-4">
                 <Link className="text-primary underline" href="/calculators">საორიენტაციო ფასის დათვლა</Link>
                 <Link className="text-primary underline" href="/packages">მზა კომპლექტაციების ნახვა</Link>
