@@ -4,7 +4,7 @@ import { blogMetadata } from "@/lib/blog-metadata";
 import { absoluteSiteUrl } from "@/lib/seo";
 
 const title = "SafeTech-ის ტექნიკური გზამკვლევები";
-const description = "პრაქტიკული რჩევები კამერების მონტაჟის ხარჯზე, IP და ანალოგურ კამერებზე და ოფისის Wi-Fi ქსელის დაგეგმვაზე.";
+const description = "პრაქტიკული რჩევები კამერების მონტაჟის ხარჯზე, IP და ანალოგურ კამერებზე, ოფისის Wi-Fi ქსელის დაგეგმვაზე და სასტუმროებისა და კოტეჯების უსაფრთხოების სისტემებზე.";
 
 export async function generateMetadata() {
     return blogMetadata(title, description, "/blog");
