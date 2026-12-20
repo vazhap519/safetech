@@ -1,3 +1,5 @@
+import PriorityServiceQuote from "@/components/seo/PriorityServiceQuote";
+import { tbilisiCameraSeo } from "@/lib/priority-service-seo";
 import ServicePricing from "@/features/service-detail/components/ServicePricing";
 import ConsultationTrigger from "@/components/consultation/ConsultationTrigger";
 import JsonLd from "@/components/seo/JsonLd";
@@ -59,6 +61,7 @@ export default function LocalServiceLandingView({
     locale: Locale;
 }) {
     const copy = labels[locale];
+    const isTbilisiCamera = locale === "ka" && landing.locationSlug === "tbilisi" && landing.service.slug === "security-camera-installation";
     const pagePath = `/services/${landing.service.slug}/${landing.locationSlug}`;
     const pageUrl = absoluteLocalizedUrl(pagePath, locale);
     const organizationId = `${absoluteSiteUrl("/")}#organization`;
@@ -173,7 +176,7 @@ export default function LocalServiceLandingView({
                             </p>
                         ) : null}
                         <h1 className="max-w-4xl text-[34px] font-semibold leading-[1.14] text-white sm:text-[42px] md:text-[50px] xl:text-[56px]">
-                            {landing.title}
+                            {isTbilisiCamera ? tbilisiCameraSeo.heading : landing.title}
                         </h1>
                         {landing.excerpt ? (
                             <p className="mt-6 max-w-3xl text-base leading-8 text-on-surface-variant md:text-lg">
@@ -233,6 +236,8 @@ export default function LocalServiceLandingView({
                 <ServicePricing slug={landing.service.slug} title={landing.service.name || landing.service.title}
                     locale={locale} town={landing.locationName} />
             </div>
+
+            {isTbilisiCamera && <PriorityServiceQuote slug={landing.service.slug} locale={locale} tbilisi />}
 
             {landing.benefits.length ? (
                 <section className="border-y border-white/10 bg-surface-container-low/45 px-5 py-14 md:px-8 xl:px-14">
