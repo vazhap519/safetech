@@ -1,3 +1,4 @@
+import PriorityServiceQuote from "@/components/seo/PriorityServiceQuote";
 import ContentShareButtons from "@/components/social/ContentShareButtons";
 import type { Locale } from "@/lib/locales";
 import type { SiteSocialSharing } from "@/lib/site-settings";
@@ -31,6 +32,7 @@ export default function ServiceDetailView({
             <ServiceViewTracker serviceSlug={service.slug} />
             <ServiceHero service={service} />
             <ServiceOverview service={service} />
+            <PriorityServiceQuote slug={service.slug} locale={locale} />
             {sharing.enabled &&
             sharing.showOnServices &&
             sharing.buttons.length ? (
