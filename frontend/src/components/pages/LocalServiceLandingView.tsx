@@ -1,5 +1,4 @@
 import PriorityServiceQuote from "@/components/seo/PriorityServiceQuote";
-import { tbilisiCameraSeo } from "@/lib/priority-service-seo";
 import ServicePricing from "@/features/service-detail/components/ServicePricing";
 import ConsultationTrigger from "@/components/consultation/ConsultationTrigger";
 import JsonLd from "@/components/seo/JsonLd";
@@ -176,7 +175,7 @@ export default function LocalServiceLandingView({
                             </p>
                         ) : null}
                         <h1 className="max-w-4xl text-[34px] font-semibold leading-[1.14] text-white sm:text-[42px] md:text-[50px] xl:text-[56px]">
-                            {isTbilisiCamera ? tbilisiCameraSeo.heading : landing.title}
+                            {landing.title}
                         </h1>
                         {landing.excerpt ? (
                             <p className="mt-6 max-w-3xl text-base leading-8 text-on-surface-variant md:text-lg">
