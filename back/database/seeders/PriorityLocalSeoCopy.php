@@ -56,6 +56,20 @@ final class PriorityLocalSeoCopy
                     'telecommunications-contractor' => self::t('კოტეჯისა და სასტუმროს კომუნიკაციები დაიგეგმოს სართულების, ნომრებისა და გარე კამერების საკაბელო მარშრუტებით.', 'Plan cottage or hotel low-voltage routes across floors, rooms and any outdoor camera locations.', 'Слаботочные трассы коттеджа или гостиницы планируют между этажами, номерами и наружными камерами.'),
                 ],
             ],
+            'gudauri' => [
+                'name' => ['ka' => 'გუდაური', 'en' => 'Gudauri', 'ru' => 'Гудаури'],
+                'in' => ['ka' => 'გუდაურში', 'en' => 'in Gudauri', 'ru' => 'в Гудаури'],
+                'context' => self::t(
+                    'გუდაურში ვიზიტი და სამუშაოს ვადა წინასწარ შეთანხმდება მისასვლელი გზის, ამინდის, შენობაში დაშვებისა და სასტუმროს ან აპარტამენტის დატვირთვის მიხედვით.',
+                    'For Gudauri, the visit and installation schedule are agreed in advance according to road access, weather, building access and hotel or apartment occupancy.',
+                    'В Гудаури выезд и сроки согласуются заранее с учётом дороги, погоды, доступа в здание и загрузки отеля или апартаментов.',
+                ),
+                'use' => [
+                    'tbilisi-cctv' => self::t('სათვალთვალო კამერები გუდაურის სასტუმროებისთვის, კოტეჯებისა და გასაქირავებელი აპარტამენტებისთვის: შესასვლელები, პარკინგი და საერთო სივრცეები. გარე კამერებისთვის მოწმდება ტემპერატურის დიაპაზონი, თოვლისა და ქარის ზემოქმედება, ღამის ხედვა და სარეზერვო კვება. კერძო სივრცეები არ უნდა მოხვდეს ხედვის ზონაში.', 'CCTV for hotels, cottages and rental apartments in Gudauri: entrances, parking and common areas. Check outdoor camera temperature ratings, snow and wind exposure, night visibility and backup power; avoid private spaces in camera views.', 'Видеонаблюдение для отелей, коттеджей и арендуемых апартаментов в Гудаури: входы, парковки и общие зоны. Для наружных камер проверяем рабочую температуру, воздействие снега и ветра, ночной обзор и резервное питание; исключаем частные зоны из обзора.'),
+                    'security-access-automation' => self::t('გუდაურის აპარტამენტსა და სასტუმროში დომოფონისა და დაშვების კონტროლის დაგეგმვისას შეაფასეთ სტუმრის დროებითი წვდომა, საერთო შესასვლელი, კარის საკეტის ტიპი, გათიშვისას მოქმედება და ადმინისტრატორის უფლებები.', 'For Gudauri apartments and hotels, plan intercom and access control around temporary guest access, shared entrances, lock compatibility, behaviour during outages and administrator permissions.', 'При планировании домофона и контроля доступа в апартаментах и отелях Гудаури учитываем временный доступ гостей, общие входы, совместимость замка, поведение при отключении питания и права администратора.'),
+                    'network-infrastructure' => self::t('გუდაურში სასტუმროსა და აპარტამენტების Wi-Fi ქსელი შეაფასეთ ოთახების განლაგების, სართულების, სტუმრების ერთდროული დატვირთვისა და ინტერნეტის წყაროს მიხედვით. საჭიროების შემთხვევაში გამოიყოფა სტუმრების ქსელი ადმინისტრაციისა და IP კამერების ქსელისგან.', 'Plan hotel and apartment Wi-Fi in Gudauri around room layouts, floors, peak guest demand and available internet. Separate guest, administration and IP camera networks where appropriate.', 'Планируем Wi-Fi в отелях и апартаментах Гудаури по расположению комнат, этажам, пиковой нагрузке гостей и доступному интернету. При необходимости разделяем гостевую, административную сеть и сеть IP-камер.'),
+                ],
+            ],
             'surami' => [
                 'name' => ['ka' => 'სურამი', 'en' => 'Surami', 'ru' => 'Сурами'],
                 'in' => ['ka' => 'სურამში', 'en' => 'in Surami', 'ru' => 'в Сурами'],
