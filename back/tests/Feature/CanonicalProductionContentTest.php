@@ -72,6 +72,46 @@ class CanonicalProductionContentTest extends TestCase
         );
     }
 
+    public function test_gudauri_priority_landings_are_localized_and_preserve_editorial_content(): void
+    {
+        $this->seed(ProductionContentSeeder::class);
+
+        $landings = LocalServiceLanding::query()
+            ->canonical()
+            ->where('location_slug', 'gudauri')
+            ->where('is_published', true)
+            ->where('noindex', false)
+            ->with('service')
+            ->get();
+
+        $this->assertEqualsCanonicalizing(
+            CanonicalLocalSeoSeeder::GUDAURI_SERVICES,
+            $landings->pluck('service.slug')->all(),
+        );
+
+        foreach ($landings as $landing) {
+            $this->assertStringContainsString('გუდაურში', $landing->seo_title);
+            foreach (['en', 'ru'] as $locale) {
+                $this->assertNotEmpty(data_get($landing->translations, "fields.seoDescription.{$locale}"));
+                $this->assertDoesNotMatchRegularExpression('/[\x{10A0}-\x{10FF}]/u', data_get($landing->translations, "fields.content.{$locale}"));
+                $this->getJson("/api/local-service-landings/{$landing->service->slug}/gudauri?locale={$locale}")
+                    ->assertOk()
+                    ->assertJsonPath('data.locationSlug', 'gudauri')
+                    ->assertJsonPath('data.seo.noindex', false);
+            }
+        }
+
+        $landing = $landings->first();
+        $landing->content = 'Verified editorial content.';
+        $landing->save();
+        $count = LocalServiceLanding::query()->count();
+
+        $migration = require database_path('migrations/2026_12_21_000001_create_gudauri_priority_service_landings.php');
+        $migration->up();
+        $this->assertDatabaseCount('local_service_landings', $count);
+        $this->assertSame('Verified editorial content.', $landing->fresh()->content);
+    }
+
     public function test_canonical_local_seeder_is_idempotent(): void
     {
         $this->seed(ProductionContentSeeder::class);
