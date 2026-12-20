@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { priorityServiceSeo } from "@/lib/priority-service-seo";
 import LocalServiceLinks from "@/components/seo/LocalServiceLinks";
 import ServiceDetailView from "@/features/service-detail/ServiceDetailView";
 import ServiceStructuredData from "@/features/service-detail/components/ServiceStructuredData";
@@ -76,16 +77,9 @@ export async function generateMetadata({
             "სტრუქტურირებული საკაბელო სისტემები და სუსტი დენების გაყვანა",
             "ქსელის კაბელების გაყვანა, როზეტების მონტაჟი და ხაზების ტესტირება. მიუთითეთ ქსელური წერტილების რაოდენობა და მიიღეთ შეთავაზება.",
         ],
-        "security-camera-installation": [
-            "კამერების მონტაჟი და ფასები სახლისა და ბიზნესისთვის",
-            "შეადარეთ კამერების კომპლექტების ფასები. მონტაჟის შესაფასებლად მიუთითეთ ქალაქი, კამერების რაოდენობა და ჩანაწერის შენახვის სასურველი ვადა.",
-        ],
-        "intercom-access-control-installation": [
-            "დომოფონის მონტაჟი, ფასები და დაშვების კონტროლი",
-            "შეადარეთ დომოფონის კომპლექტები და მოითხოვეთ მონტაჟის ფასი. აირჩიეთ ვიდეოზარი, კოდით ან ბარათით შესვლა და ელექტროსაკეტი.",
-        ],
     };
-    const copy = locale === "ka" ? searchCopy[slug] : undefined;
+    const priority = locale === "ka" ? priorityServiceSeo[slug] : undefined;
+    const copy = priority ? [priority.title, priority.description] : locale === "ka" ? searchCopy[slug] : undefined;
     const configuredTitle = copy?.[0] || service.seo?.title || service.title || service.name;
     const normalizedConfiguredTitle = normalizedSeoTitle(configuredTitle, siteName);
     const duplicatesLocalLanding = localLandings.some((landing) =>
@@ -117,8 +111,8 @@ export async function generateMetadata({
         siteName,
         noindex: Boolean(service.seo?.noindex),
         canonical: service.seo?.canonical,
-        ogTitle: service.seo?.og?.title,
-        ogDescription: service.seo?.og?.description,
+        ogTitle: priority?.title || service.seo?.og?.title,
+        ogDescription: priority?.description || service.seo?.og?.description,
     });
 }
 
