@@ -43,6 +43,26 @@ export default async function LocalSeo() {
         cities.set(landing.locationSlug, group);
     }
 
+    const resorts = [
+        { slug: "gudauri", label: "გუდაურში" },
+        { slug: "bakuriani", label: "ბაკურიანში" },
+        { slug: "borjomi", label: "ბორჯომში" },
+        { slug: "abastumani", label: "აბასთუმანში" },
+        { slug: "surami", label: "სურამში" },
+    ];
+    const resortServices = [
+        { slug: "security-camera-installation", label: "კამერების მონტაჟი" },
+        { slug: "intercom-access-control-installation", label: "დომოფონი და დაშვების კონტროლი" },
+        { slug: "network-installation-configuration", label: "ქსელური სისტემების მონტაჟი" },
+    ];
+    const resortLinks = resorts.flatMap((resort) =>
+        resortServices.flatMap((service) =>
+            unique.some((landing) =>
+                landing.locationSlug === resort.slug && landing.service.slug === service.slug && !landing.seo?.noindex,
+            ) ? [{ href: `/services/${service.slug}/${resort.slug}`, label: `${service.label} ${resort.label}` }] : [],
+        ),
+    );
+
     return (
         <section className="mx-auto max-w-container-max px-5 py-14 sm:px-6 lg:px-14 lg:py-20">
             <div className="rounded-3xl border border-outline-variant/30 bg-surface-container/40 p-6 sm:p-8 lg:p-10">
@@ -66,6 +86,20 @@ export default async function LocalSeo() {
                         )}
                         <ActionLink href="/services/intercom-access-control-installation" variant="glass">დომოფონი და დაშვების კონტროლი</ActionLink>
                         <ActionLink href="/services/network-installation-configuration" variant="glass">ქსელური სისტემების მონტაჟი</ActionLink>
+                    </div>
+                )}
+                {locale === "ka" && resortLinks.length > 0 && (
+                    <div className="mt-10 border-t border-outline-variant/30 pt-8">
+                        <h3 className="text-xl font-semibold text-on-surface">უსაფრთხოების სისტემები და ქსელები საკურორტო ზონებში</h3>
+                        <p className="mt-3 max-w-3xl text-on-surface-variant">
+                            სასტუმროს, კოტეჯისა და გასაქირავებელი აპარტამენტისთვის შეირჩევა ვიდეოსამეთვალყურეო სისტემა,
+                            დაშვების კონტროლი და Wi-Fi ქსელი. ადგილზე ვიზიტის დრო და მონტაჟის პირობები წინასწარ შეთანხმდება.
+                        </p>
+                        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                            {resortLinks.map((link) => (
+                                <ActionLink key={link.href} href={link.href} variant="glass">{link.label}</ActionLink>
+                            ))}
+                        </div>
                     </div>
                 )}
                 <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
