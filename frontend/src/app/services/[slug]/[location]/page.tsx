@@ -49,7 +49,7 @@ export async function generateMetadata({
     return createMetadata({
         title: localTitle || landing.seo?.title || landing.title,
         description: clampMetaDescription(
-            cameraCopy?.description || landing.seo?.description || landing.excerpt || landing.content,
+            landing.seo?.description || landing.excerpt || landing.content,
         ),
         path: `/services/${landing.service.slug}/${landing.locationSlug}`,
         locale,
@@ -68,7 +68,7 @@ export async function generateMetadata({
             ? landing.availableLocales
             : [locale],
         ogTitle: cameraCopy?.title || landing.seo?.og?.title,
-        ogDescription: cameraCopy?.description || landing.seo?.og?.description,
+        ogDescription: landing.seo?.og?.description,
     });
 }
 
