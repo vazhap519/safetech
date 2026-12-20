@@ -95,6 +95,7 @@ export default async function LocalSeo() {
                             სასტუმროს, კოტეჯისა და გასაქირავებელი აპარტამენტისთვის შეირჩევა ვიდეოსამეთვალყურეო სისტემა,
                             დაშვების კონტროლი და Wi-Fi ქსელი. ადგილზე ვიზიტის დრო და მონტაჟის პირობები წინასწარ შეთანხმდება.
                         </p>
+                        <ActionLink className="mt-4" href="/blog/resort-hotel-cottage-security" variant="glass">სასტუმროსა და კოტეჯის უსაფრთხოების სისტემების დაგეგმვის გზამკვლევი</ActionLink>
                         <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                             {resortLinks.map((link) => (
                                 <ActionLink key={link.href} href={link.href} variant="glass">{link.label}</ActionLink>
