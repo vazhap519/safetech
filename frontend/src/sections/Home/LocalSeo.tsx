@@ -58,6 +58,16 @@ export default async function LocalSeo() {
                     </Typography>
                 </div>
 
+                {locale === "ka" && (
+                    <div className="mt-8 grid gap-3 sm:grid-cols-2">
+                        <ActionLink href="/services/security-camera-installation" variant="glass">სათვალთვალო კამერები და მონტაჟი</ActionLink>
+                        {landings.some((landing) => landing.service.slug === "security-camera-installation" && landing.locationSlug === "tbilisi" && !landing.seo?.noindex) && (
+                            <ActionLink href="/services/security-camera-installation/tbilisi" variant="glass">კამერების მონტაჟი თბილისში</ActionLink>
+                        )}
+                        <ActionLink href="/services/intercom-access-control-installation" variant="glass">დომოფონი და დაშვების კონტროლი</ActionLink>
+                        <ActionLink href="/services/network-installation-configuration" variant="glass">ქსელური სისტემების მონტაჟი</ActionLink>
+                    </div>
+                )}
                 <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {Array.from(cities, ([slug, group]) => (
                         <details key={slug} className="self-start rounded-xl border border-outline-variant/40 p-4">

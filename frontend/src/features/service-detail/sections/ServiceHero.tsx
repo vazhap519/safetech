@@ -1,3 +1,4 @@
+import { priorityServiceSeo } from "@/lib/priority-service-seo";
 import ConsultationTrigger from "@/components/consultation/ConsultationTrigger";
 import ServicePricing from "../components/ServicePricing";
 import Icon from "@/components/ui/Icon";
@@ -15,6 +16,7 @@ export default async function ServiceHero({
     service: ServiceDetail;
 }) {
     const { locale, translations } = await getSiteSettings();
+    const heading = (locale === "ka" ? priorityServiceSeo[service.slug]?.heading : undefined) || service.title;
     const eyebrow = translateText(
         translations,
         `service.${service.slug}.eyebrow`,
@@ -71,9 +73,9 @@ export default async function ServiceHero({
                                 {eyebrow}
                             </p>
                         ) : null}
-                        {service.title ? (
+                        {heading ? (
                             <h1 className="max-w-4xl font-display-lg text-[34px] font-semibold leading-[1.16] text-white sm:text-[40px] md:text-[48px] lg:text-[50px] xl:text-[54px]">
-                                {service.title}
+                                {heading}
                             </h1>
                         ) : null}
                         {service.description ? (
