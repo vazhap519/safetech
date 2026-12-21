@@ -1,5 +1,5 @@
 import SocialIcon from "@/components/ui/SocialIcon";
-import Image from "@/components/ui/Image";
+import Brand from "@/components/Navbar/Brand";
 import TranslatedText from "@/components/i18n/TranslatedText";
 import LocalizedLink from "@/components/ui/LocalizedLink";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
@@ -61,21 +61,7 @@ export default function FooterDescription({
                         href="/"
                         prefetch={false}
                     >
-                        {logo ? (
-                            <Image
-                                alt={siteName}
-                                className="h-32 w-32 max-w-full rounded-xl object-contain sm:h-36 sm:w-36"
-                                height={144}
-                                sizes="(min-width: 640px) 144px, 128px"
-                                src={logo}
-                                variant="plain"
-                                width={144}
-                            />
-                        ) : (
-                            <span className="font-headline-md text-[22px] font-bold text-primary">
-                                {siteName}
-                            </span>
-                        )}
+                        <Brand stacked />
                     </LocalizedLink>
                 ) : null}
                 {branding.tagline ? (

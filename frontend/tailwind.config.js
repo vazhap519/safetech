@@ -12,56 +12,56 @@ module.exports = {
     theme: {
         extend: {
             colors: {
-                background: "#070B14",
+                background: "rgb(var(--st-background, 7 11 20) / <alpha-value>)",
 
-                surface: "#11131b",
-                "surface-dim": "#11131b",
-                "surface-bright": "#373942",
+                surface: "rgb(var(--st-surface, 17 19 27) / <alpha-value>)",
+                "surface-dim": "rgb(var(--st-surface-dim, 17 19 27) / <alpha-value>)",
+                "surface-bright": "rgb(var(--st-surface-bright, 55 57 66) / <alpha-value>)",
 
-                "surface-container-lowest": "#0c0e16",
-                "surface-container-low": "#191b23",
-                "surface-container": "#1d1f27",
-                "surface-container-high": "#282a32",
-                "surface-container-highest": "#32343d",
+                "surface-container-lowest": "rgb(var(--st-surface-container-lowest, 12 14 22) / <alpha-value>)",
+                "surface-container-low": "rgb(var(--st-surface-container-low, 25 27 35) / <alpha-value>)",
+                "surface-container": "rgb(var(--st-surface-container, 29 31 39) / <alpha-value>)",
+                "surface-container-high": "rgb(var(--st-surface-container-high, 40 42 50) / <alpha-value>)",
+                "surface-container-highest": "rgb(var(--st-surface-container-highest, 50 52 61) / <alpha-value>)",
 
-                "surface-variant": "#32343d",
-                "surface-tint": "#b4c5ff",
+                "surface-variant": "rgb(var(--st-surface-variant, 50 52 61) / <alpha-value>)",
+                "surface-tint": "rgb(var(--st-surface-tint, 180 197 255) / <alpha-value>)",
 
-                primary: "#b4c5ff",
-                "primary-container": "#2563eb",
+                primary: "rgb(var(--st-primary, 180 197 255) / <alpha-value>)",
+                "primary-container": "rgb(var(--st-primary-container, 37 99 235) / <alpha-value>)",
                 "primary-fixed": "#dbe1ff",
-                "primary-fixed-dim": "#b4c5ff",
+                "primary-fixed-dim": "rgb(var(--st-primary-fixed-dim, 180 197 255) / <alpha-value>)",
 
-                secondary: "#4cd7f6",
-                "secondary-container": "#03b5d3",
+                secondary: "rgb(var(--st-secondary, 76 215 246) / <alpha-value>)",
+                "secondary-container": "rgb(var(--st-secondary-container, 3 181 211) / <alpha-value>)",
                 "secondary-fixed": "#acedff",
-                "secondary-fixed-dim": "#4cd7f6",
+                "secondary-fixed-dim": "rgb(var(--st-secondary-fixed-dim, 76 215 246) / <alpha-value>)",
 
-                tertiary: "#ffb596",
+                tertiary: "rgb(var(--st-tertiary, 255 181 150) / <alpha-value>)",
                 "tertiary-container": "#bc4800",
                 "tertiary-fixed": "#ffdbcd",
                 "tertiary-fixed-dim": "#ffb596",
 
-                error: "#ffb4ab",
+                error: "rgb(var(--st-error, 255 180 171) / <alpha-value>)",
                 "error-container": "#93000a",
 
                 success: "#22c55e",
                 warning: "#f59e0b",
                 info: "#3b82f6",
 
-                outline: "#8d90a0",
-                "outline-variant": "#434655",
+                outline: "rgb(var(--st-outline, 141 144 160) / <alpha-value>)",
+                "outline-variant": "rgb(var(--st-outline-variant, 67 70 85) / <alpha-value>)",
 
-                "on-background": "#e1e2ed",
-                "on-surface": "#e1e2ed",
-                "on-surface-variant": "#c3c6d7",
+                "on-background": "rgb(var(--st-on-background, 225 226 237) / <alpha-value>)",
+                "on-surface": "rgb(var(--st-on-surface, 225 226 237) / <alpha-value>)",
+                "on-surface-variant": "rgb(var(--st-on-surface-variant, 195 198 215) / <alpha-value>)",
 
-                "on-primary": "#002a78",
-                "on-primary-container": "#eeefff",
+                "on-primary": "rgb(var(--st-on-primary, 0 42 120) / <alpha-value>)",
+                "on-primary-container": "rgb(var(--st-on-primary-container, 238 239 255) / <alpha-value>)",
                 "on-primary-fixed": "#00174b",
                 "on-primary-fixed-variant": "#003ea8",
 
-                "on-secondary": "#003640",
+                "on-secondary": "rgb(var(--st-on-secondary, 0 54 64) / <alpha-value>)",
                 "on-secondary-container": "#00424e",
                 "on-secondary-fixed": "#001f26",
                 "on-secondary-fixed-variant": "#004e5c",

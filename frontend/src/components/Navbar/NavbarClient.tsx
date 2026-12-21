@@ -6,17 +6,16 @@ import { usePathname } from "next/navigation";
 import LocaleSwitcher from "@/components/LocaleSwitcher";
 import ConsultationTrigger from "@/components/consultation/ConsultationTrigger";
 import { useLocalization } from "@/components/providers/LocalizationProvider";
-import Image from "@/components/ui/Image";
+import Brand from "./Brand";
 import LocalizedLink from "@/components/ui/LocalizedLink";
 import { localizePath } from "@/lib/locales";
 import { buildPrimaryNavigation, primaryNavigation } from "@/lib/navigation";
 
 type NavbarClientProps = {
-  logo: string | null;
   siteName: string;
 };
 
-export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
+export default function NavbarClient({ siteName }: NavbarClientProps) {
   const { locale, t } = useLocalization();
   const pathname = usePathname() || "/";
   const navRef = useRef<HTMLElement>(null);
@@ -43,8 +42,22 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
       label: t(item.key, item.fallback),
     }))
     .filter((item) => item.label);
-  const headerLogo = logo?.trim() || null;
-  const hasBrand = Boolean(headerLogo || siteName);
+  const modeLabel = {
+    ka: "დღის და ღამის რეჟიმის გადართვა",
+    en: "Switch between day and night mode",
+    ru: "Переключить дневной и ночной режим",
+  }[locale];
+
+  function toggleTheme() {
+    const root = document.documentElement;
+    const night = root.classList.toggle("dark");
+    try {
+      localStorage.setItem("safetech-theme", night ? "dark" : "light");
+    } catch {
+      // Storage may be unavailable in private browsing.
+    }
+  }
+
 
   const groups = [
     { label: t("nav.services", { ka: "სერვისები", en: "Services", ru: "Услуги" }), paths: ["/services", "/solutions", "/packages", "/calculators"] },
@@ -129,8 +142,7 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
       aria-label={navigationLabel || undefined}
       className="fixed top-0 z-[95] w-full border-b border-outline-variant/20 bg-surface/95 shadow-lg shadow-black/20 backdrop-blur-xl"
     >
-      <div className="mx-auto flex h-[76px] max-w-container-max items-center justify-between gap-4 px-5 md:px-8 xl:px-10 2xl:px-14">
-        {hasBrand ? (
+      <div className="mx-auto flex h-[76px] max-w-container-max items-center justify-between gap-2 px-4 md:px-8 xl:px-10 2xl:px-14">
           <LocalizedLink
             aria-label={[siteName, homeLabel].filter(Boolean).join(" - ")}
             className="group flex min-h-11 min-w-0 cursor-pointer items-center gap-3 text-primary"
@@ -139,30 +151,24 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
             prefetch={false}
             title={homeLabel}
           >
-            {headerLogo ? (
-              <Image
-                alt={siteName || homeLabel}
-                className="h-8 w-32 shrink-0 object-contain transition-transform duration-200 group-hover:scale-105 sm:h-10 sm:w-40"
-                height={40}
-                sizes="(min-width: 640px) 160px, 128px"
-                src={headerLogo}
-                variant="plain"
-                width={160}
-              />
-            ) : null}
-            {!headerLogo && siteName ? (
-              <span className="truncate font-headline-md text-[22px] font-bold leading-none">
-                {siteName}
-              </span>
-            ) : null}
+            <Brand />
           </LocalizedLink>
-        ) : (
-          <span aria-hidden="true" />
-        )}
 
         <ul key={`desktop-${pathname}`} className="ml-auto hidden items-center gap-2 min-[1280px]:flex">
           {renderNavigation()}
         </ul>
+
+        <button type="button" aria-label={modeLabel} title={modeLabel}
+          onClick={toggleTheme}
+          className="ml-auto grid size-11 shrink-0 place-items-center rounded-full border border-outline-variant/40 bg-surface-container text-primary hover:bg-surface-container-high min-[1280px]:ml-0">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none">
+            <path className="dark:hidden" d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z" />
+            <g className="hidden dark:block">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+            </g>
+          </svg>
+        </button>
 
         <div className="hidden shrink-0 items-center gap-2 min-[1280px]:flex">
           <LocaleSwitcher variant="header" />
@@ -175,7 +181,7 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
 
         <details
           key={`mobile-${pathname}`}
-          className="group/mobile relative ml-auto shrink-0 min-[1280px]:hidden"
+          className="group/mobile relative shrink-0 min-[1280px]:hidden"
         >
           <summary
             aria-label={mobileMenuLabel || undefined}
@@ -205,7 +211,7 @@ export default function NavbarClient({ logo, siteName }: NavbarClientProps) {
               <path d="M6 18 18 6M6 6l12 12" strokeLinecap="round" />
             </svg>
           </summary>
-          <div className="absolute right-0 top-14 max-h-[calc(100dvh-6.5rem)] w-[min(20rem,calc(100vw-2.5rem))] overflow-y-auto rounded-lg border border-white/10 bg-[#0b111c] p-4 text-white shadow-2xl shadow-black/50">
+          <div className="absolute right-0 top-14 max-h-[calc(100dvh-6.5rem)] w-[min(20rem,calc(100vw-2.5rem))] overflow-y-auto rounded-lg border border-white/10 bg-surface p-4 text-on-surface shadow-2xl shadow-black/50">
             <ul className="flex flex-col gap-1">
               {renderNavigation()}
               <li className="pt-2">
