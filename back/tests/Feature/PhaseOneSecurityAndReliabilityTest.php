@@ -73,6 +73,14 @@ class PhaseOneSecurityAndReliabilityTest extends TestCase
             ->get(route('admin.estimates.pdf', $estimate))
             ->assertForbidden();
 
+        $this->actingAs($admin)
+            ->get(route('admin.estimates.pdf', $estimate))
+            ->assertStatus(422);
+
+        $estimate->update(['calculation' => ['line_items' => [[
+            'quantity' => 1, 'sell_unit' => 500, 'sell_total' => 500,
+        ]]]]);
+
         $response = $this->actingAs($admin)
             ->get(route('admin.estimates.pdf', $estimate));
 

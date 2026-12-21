@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\EstimateResource;
 use App\Models\Estimate;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -18,7 +19,7 @@ class EstimatePdfTest extends TestCase
         $estimate = Estimate::query()->create([
             'client_name' => 'ქართული კომპანია',
             'project_type' => 'cctv',
-            'final_total' => 1250.50,
+            'final_total' => 1475.59,
             'vat_included' => true,
             'vat_rate' => 18,
             'vat_amount' => 225.09,
@@ -37,6 +38,11 @@ class EstimatePdfTest extends TestCase
                 ]],
             ],
         ]);
+
+        $this->assertFalse($estimate->hasInvalidInvoice());
+        $estimate->vat_amount = 225.08;
+        $this->assertTrue($estimate->hasInvalidInvoice());
+        $estimate->refresh();
 
         $response = $this->actingAs($admin)
             ->get(route('admin.estimates.pdf', $estimate));
@@ -100,6 +106,22 @@ class EstimatePdfTest extends TestCase
         $this->assertStringNotContainsString('შიდა თვითღირებულება', $html);
         $this->assertStringContainsString('ხელობის საფასური', $html);
         $this->assertStringContainsString('სრული ღირებულება', $html);
+    }
+
+    public function test_recalculating_an_estimate_does_not_subtract_prior_vat(): void
+    {
+        $fields = [
+            'project_type' => 'service',
+            'manual_items' => [['label' => 'Cable', 'quantity' => 2, 'unit_cost' => 40]],
+            'markup_rate' => 0.25,
+            'vat_included' => true,
+            'vat_rate' => 18,
+            'vat_amount' => 10,
+        ];
+        $updated = EstimateResource::hydrateCalculatedFields($fields);
+        $this->assertSame(18.0, $updated['vat_amount']);
+        $this->assertSame(118.0, $updated['final_total']);
+        $this->assertSame(118.0, EstimateResource::hydrateCalculatedFields($updated)['final_total']);
     }
 
     public function test_non_admin_cannot_download_an_estimate_pdf(): void
