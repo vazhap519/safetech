@@ -71,9 +71,13 @@ export default async function TeamSection() {
     const title =
         translateText(translations, "about.team.title", locale, null) ||
         fallback.title;
-    const description =
-        translateText(translations, "about.team.description", locale, null) ||
-        fallback.description;
+    const teamCopy = translateText(translations, "about.team.description", locale, null)?.trim();
+    const internalHints = [
+        "გუნდის წევრები და პასუხისმგებლობები იმართება ადმინისტრაციული პანელიდან.",
+        "Team members and roles are managed from the administration panel.",
+        "Состав команды и роли управляются из административной панели.",
+    ];
+    const description = teamCopy && !internalHints.includes(teamCopy) ? teamCopy : fallback.description;
     const regionLabel =
         translateText(translations, "about.team.regionLabel", locale, null) ||
         fallback.regionLabel;
