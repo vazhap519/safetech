@@ -96,3 +96,17 @@ html:not(.dark) .hover\:bg-primary-fixed-dim:hover { background-color:#064674; }
 html:not(.dark) .hover\:bg-primary:hover { color:white; }
 html:not(.dark) .bg-white\/5.text-white:hover { background:#e7f5fd; }
 .dark .st-word { filter: invert(1) hue-rotate(180deg) brightness(1.55); }
+
+/* Daylight contrast on the planning workspace, quote fields and package status. */
+html:not(.dark) :is(.text-success, .text-teal-300) { color: #006044; }
+html:not(.dark) :is(.bg-slate-800, .bg-slate-800\/80) {
+  background: #e4f1fa;
+  color: #102740;
+}
+html:not(.dark) header.from-slate-900.via-slate-800 {
+  background: linear-gradient(130deg, #fff, #dceffb);
+  color: #102740;
+}
+html:not(.dark) :is(input, textarea, select, legend, .bg-primary\/10).text-white {
+  color: #102740;
+}
