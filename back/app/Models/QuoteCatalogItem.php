@@ -101,11 +101,11 @@ class QuoteCatalogItem extends Model
         }
 
         if (is_numeric($this->purchase_price) && (float) $this->purchase_price > 0) {
-            return round(
-                (float) $this->purchase_price * max(0.000001, (float) ($this->exchange_rate ?: 1))
-                    * (1 + max(0, (float) $this->markup_percentage) / 100),
-                2,
-            );
+            $cost = (float) $this->purchase_price * max(0.000001, (float) ($this->exchange_rate ?: 1));
+            $retail = round($cost * (1 + max(0, (float) $this->markup_percentage) / 100), 2);
+
+            // Never turn an unpriced supplier offer into a public price.
+            return $retail > round($cost, 2) ? $retail : 0.0;
         }
 
         return round(max(0, $fallback), 2);
