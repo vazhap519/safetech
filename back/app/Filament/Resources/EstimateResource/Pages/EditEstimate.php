@@ -4,6 +4,7 @@ namespace App\Filament\Resources\EstimateResource\Pages;
 
 use App\Filament\Resources\EstimateResource;
 use App\Jobs\SendEstimateInvoiceEmail;
+use App\Models\Estimate;
 use App\Models\EstimateEmailDelivery;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -36,6 +37,12 @@ class EditEstimate extends EditRecord
                 ])
                 ->fillForm(fn (): array => ['recipient_email' => $this->record->email])
                 ->action(function (array $data): void {
+                    if (Estimate::hasUnverifiedPrices($this->record->calculation ?? [])) {
+                        Notification::make()->title(Estimate::RETAIL_WARNING)->danger()->send();
+
+                        return;
+                    }
+
                     $delivery = EstimateEmailDelivery::query()->create([
                         'estimate_id' => $this->record->getKey(),
                         'recipient_email' => $data['recipient_email'],

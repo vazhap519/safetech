@@ -263,16 +263,29 @@ final class ServiceQuoteCalculator
                 ? $this->markupPercentage($override['markup_percentage'])
                 : $this->markupPercentage($catalogItem?->markup_percentage ?? 60);
 
+            // Changes to supplier cost or margin must not silently change the customer price.
+            $retailPrice = $catalogItem
+                ? $catalogItem->effectiveSalePrice($this->money($component['unit_price'] ?? 0))
+                : $this->money($component['unit_price'] ?? 0);
+
             if (array_key_exists('sale_price', $override)) {
                 $salePrice = $this->money($override['sale_price']);
             } elseif ($catalogItem && is_numeric($catalogItem->sale_price) && (float) $catalogItem->sale_price > 0) {
                 $salePrice = $this->money($catalogItem->sale_price);
             } elseif ($purchasePrice !== null && $purchasePrice > 0) {
                 $salePrice = round($purchasePrice * (1 + $markupPercentage / 100), 2);
+                if ($salePrice <= $purchasePrice) {
+                    $salePrice = 0.0;
+                }
             } else {
                 $salePrice = $this->money($component['unit_price'] ?? 0);
             }
 
+            if ($retailPrice <= 0 && array_key_exists('sale_price', $override) && $salePrice > ($purchasePrice ?? 0)) {
+                $retailPrice = $salePrice;
+            }
+
+            $quantity = round($quantity, 2);
             $saleTotal = round($quantity * $salePrice, 2);
             $costTotal = $purchasePrice === null ? null : round($quantity * $purchasePrice, 2);
             $category = trim((string) ($component['category'] ?? 'other')) ?: 'other';
@@ -305,6 +318,7 @@ final class ServiceQuoteCalculator
                 'purchase_price' => $purchasePrice,
                 'markup_percentage' => $markupPercentage,
                 'sale_price' => $salePrice,
+                'retail_price' => $retailPrice,
                 'sale_total' => $saleTotal,
                 'cost_total' => $costTotal,
                 'supplier' => $catalogItem?->supplier,
@@ -370,6 +384,7 @@ final class ServiceQuoteCalculator
                 'unit' => $component['category'] === 'cabling' ? 'm' : 'pcs',
                 'unit_cost' => $component['purchase_price'] ?? 0,
                 'sell_unit' => $component['sale_price'],
+                'retail_price' => $component['retail_price'],
                 'cost_total' => $component['cost_total'] ?? 0,
                 'sell_total' => $component['sale_total'],
             ];

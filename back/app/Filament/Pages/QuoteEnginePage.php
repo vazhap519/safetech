@@ -379,7 +379,7 @@ class QuoteEnginePage extends Page
     {
         return collect($this->manualItems)
             ->map(function (array $item): array {
-                $quantity = max(0, (float) ($item['quantity'] ?? 0));
+                $quantity = round(max(0, (float) ($item['quantity'] ?? 0)), 2);
                 $purchase = max(0, (float) ($item['purchase_price'] ?? 0));
                 $markup = min(1000, max(0, (float) ($item['markup_percentage'] ?? 0)));
                 $sale = round($purchase * (1 + $markup / 100), 2);
@@ -442,6 +442,12 @@ class QuoteEnginePage extends Page
 
         $quote = $this->quote();
         $calculation = $quote['calculation'];
+        if (Estimate::hasUnverifiedPrices($calculation)) {
+            Notification::make()->title(Estimate::RETAIL_WARNING)->danger()->send();
+
+            return null;
+        }
+
         $calculation['client_note'] = trim($this->clientNote);
         $calculation['project_title'] = trim($this->projectTitle);
         $calculation['location'] = trim($this->location);
@@ -494,6 +500,10 @@ class QuoteEnginePage extends Page
     public function clientText(): string
     {
         $quote = $this->quote();
+        if (Estimate::hasUnverifiedPrices($quote['calculation'])) {
+            return Estimate::RETAIL_WARNING;
+        }
+
         $lines = [
             'SafeTech — კომერციული შეთავაზება',
         ];

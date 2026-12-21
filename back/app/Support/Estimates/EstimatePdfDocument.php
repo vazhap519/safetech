@@ -12,6 +12,8 @@ class EstimatePdfDocument
 {
     public function render(Estimate $estimate): string
     {
+        abort_if(Estimate::hasUnverifiedPrices($estimate->calculation ?? []), 422, Estimate::RETAIL_WARNING);
+
         $estimate->loadMissing(['payments.creator', 'creditNotes.creator']);
         $branding = SiteSetting::query()->where('key', 'branding')->first()?->value ?? [];
         $contact = SiteSetting::query()->where('key', 'contact')->first()?->value ?? [];

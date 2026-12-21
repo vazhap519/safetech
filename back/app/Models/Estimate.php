@@ -45,6 +45,44 @@ class Estimate extends Model
         ];
     }
 
+    public const RETAIL_WARNING = 'შეამოწმეთ სავიტრინო ფასი. დაუდასტურებელი ფასით შეთავაზების გაცემა შეჩერებულია.';
+
+    public static function hasUnverifiedPrices(array $calculation): bool
+    {
+        foreach ($calculation['line_items'] ?? [] as $line) {
+            if (! is_array($line) || ! is_numeric($line['sell_unit'] ?? null) || ! is_numeric($line['sell_total'] ?? null)) {
+                return true;
+            }
+
+            $cost = round((float) ($line['unit_cost'] ?? 0), 2);
+            $sale = round((float) $line['sell_unit'], 2);
+            $total = round((float) $line['sell_total'], 2);
+            $quantity = (float) ($line['quantity'] ?? 0);
+            if ($quantity <= 0 || $total !== round($quantity * $sale, 2)) {
+                return true;
+            }
+
+            if (($line['key'] ?? '') === 'discount' && $sale < 0 && $cost <= 0) {
+                continue;
+            }
+
+            if ($sale <= 0 || $total <= 0) {
+                return true;
+            }
+
+            if (array_key_exists('retail_price', $line)) {
+                if (! is_numeric($line['retail_price']) || $sale !== round((float) $line['retail_price'], 2)) {
+                    return true;
+                }
+            } elseif ($cost > 0 && $sale <= $cost) {
+                // Older documents have no retail snapshot. Do not infer a price from cost.
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function service(): BelongsTo
     {
         return $this->belongsTo(Service::class);

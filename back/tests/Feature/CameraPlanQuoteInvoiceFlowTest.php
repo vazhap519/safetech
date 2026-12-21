@@ -11,6 +11,7 @@ use App\Models\ContactLead;
 use App\Models\Estimate;
 use App\Models\EstimateEmailDelivery;
 use App\Models\EstimatePayment;
+use App\Models\QuoteCatalogItem;
 use App\Models\Service;
 use App\Models\User;
 use App\Support\Calculators\CanonicalServiceCalculator;
@@ -42,6 +43,18 @@ class CameraPlanQuoteInvoiceFlowTest extends TestCase
             'is_published' => true,
             'lead_form' => CanonicalServiceCalculator::for('security-camera-installation', 'CCTV'),
         ]);
+        foreach ($service->lead_form['components'] as $component) {
+            QuoteCatalogItem::query()->create([
+                'service_id' => $service->getKey(),
+                'component_key' => $component['key'],
+                'name' => $component['title_ka'],
+                'category' => $component['category'],
+                'purchase_price' => 85,
+                'sale_price' => 100,
+                'is_active' => true,
+            ]);
+        }
+
         $plan = CameraPlan::query()->create([
             'title' => 'Warehouse camera plan',
             'contact_name' => 'Test Client',
@@ -82,6 +95,10 @@ class CameraPlanQuoteInvoiceFlowTest extends TestCase
         $this->assertSame('Test Client', $estimate->client_name);
         $this->assertGreaterThan(0, (float) data_get($estimate->configuration, 'values.required_storage_tb'));
         $this->assertNotEmpty(data_get($estimate->calculation, 'line_items'));
+        $this->assertFalse(Estimate::hasUnverifiedPrices($estimate->calculation));
+        $this->assertTrue(collect($estimate->calculation['line_items'])->contains(
+            fn (array $line): bool => (float) ($line['unit_cost'] ?? 0) === 85.0 && (float) $line['sell_unit'] === 100.0
+        ));
 
         Livewire::test(EditEstimate::class, ['record' => $estimate->getRouteKey()])
             ->fillForm([
