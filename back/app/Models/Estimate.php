@@ -47,6 +47,17 @@ class Estimate extends Model
 
     public const RETAIL_WARNING = 'შეამოწმეთ სავიტრინო ფასი. დაუდასტურებელი ფასით შეთავაზების გაცემა შეჩერებულია.';
 
+    public function hasInvalidInvoice(): bool
+    {
+        $tax = (float) $this->vat_amount;
+        $base = round((float) $this->final_total - $tax, 2);
+        $rate = (float) $this->vat_rate;
+        $expectedTax = $this->vat_included ? round($base * $rate / 100, 2) : 0.0;
+
+        return $rate < 0 || $rate > 100 || $tax !== $expectedTax
+            || self::hasUnverifiedPrices($this->calculation ?? [], $base);
+    }
+
     public static function hasUnverifiedPrices(array $calculation, ?float $expectedTotal = null): bool
     {
         $lines = $calculation['line_items'] ?? null;
