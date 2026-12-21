@@ -334,9 +334,9 @@
         </table>
     @endif
 
-    @if($isQuoteEngine ? $clientNote !== '' : filled($estimate->notes))
+    @if($clientNote !== '')
         <h2>შენიშვნები</h2>
-        <div>{{ $isQuoteEngine ? $clientNote : $estimate->notes }}</div>
+        <div>{{ $clientNote }}</div>
     @endif
 </div>
 </body>
