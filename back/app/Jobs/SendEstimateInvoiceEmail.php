@@ -26,7 +26,13 @@ class SendEstimateInvoiceEmail implements ShouldQueue
     {
         $delivery = EstimateEmailDelivery::query()->with('estimate')->findOrFail($this->deliveryId);
 
+        if ($delivery->sent_at !== null || $delivery->status === 'sent') {
+            return;
+        }
+
         try {
+            abort_if($delivery->estimate->payment_status === 'cancelled', 422, 'გაუქმებული ინვოისი ვერ გაიგზავნება.');
+
             Mail::to($delivery->recipient_email)->send(new EstimateInvoiceMail(
                 $delivery->estimate,
                 $document->render($delivery->estimate),
