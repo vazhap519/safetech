@@ -38,7 +38,7 @@ class EditEstimate extends EditRecord
                 ])
                 ->fillForm(fn (): array => ['recipient_email' => $this->record->email])
                 ->action(function (array $data): void {
-                    if (Estimate::hasUnverifiedPrices($this->record->calculation ?? [], (float) $this->record->final_total)) {
+                    if ($this->record->hasInvalidInvoice()) {
                         Notification::make()->title(Estimate::RETAIL_WARNING)->danger()->send();
 
                         return;
