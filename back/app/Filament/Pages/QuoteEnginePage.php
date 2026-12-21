@@ -442,7 +442,7 @@ class QuoteEnginePage extends Page
 
         $quote = $this->quote();
         $calculation = $quote['calculation'];
-        if (Estimate::hasUnverifiedPrices($calculation)) {
+        if (Estimate::hasUnverifiedPrices($calculation, (float) $quote['final_total'])) {
             Notification::make()->title(Estimate::RETAIL_WARNING)->danger()->send();
 
             return null;
@@ -500,7 +500,7 @@ class QuoteEnginePage extends Page
     public function clientText(): string
     {
         $quote = $this->quote();
-        if (Estimate::hasUnverifiedPrices($quote['calculation'])) {
+        if (Estimate::hasUnverifiedPrices($quote['calculation'], (float) $quote['final_total'])) {
             return Estimate::RETAIL_WARNING;
         }
 

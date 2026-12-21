@@ -23,6 +23,9 @@ class SendEstimateInvoiceEmailTest extends TestCase
             'client_name' => 'Test Client',
             'email' => 'client@example.com',
             'final_total' => 500,
+            'calculation' => ['line_items' => [[
+                'quantity' => 2, 'unit_cost' => 180, 'retail_price' => 250, 'sell_unit' => 250, 'sell_total' => 500,
+            ]]],
             'payment_status' => 'unpaid',
         ]);
         $delivery = EstimateEmailDelivery::query()->create([
@@ -39,5 +42,8 @@ class SendEstimateInvoiceEmailTest extends TestCase
         $this->assertSame('sent', $delivery->status);
         $this->assertNotNull($delivery->sent_at);
         $this->assertNull($delivery->error_message);
+
+        (new SendEstimateInvoiceEmail($delivery->getKey()))->handle(app(EstimatePdfDocument::class));
+        Mail::assertSent(EstimateInvoiceMail::class, 1);
     }
 }

@@ -12,6 +12,7 @@ import {
 type FormStatus = "idle" | "submitting" | "success" | "error";
 
 type LeadResponse = {
+    data?: { id?: number; replayed?: boolean };
     message?: string;
     errors?: Record<string, string[]>;
 };
@@ -211,23 +212,40 @@ export function useLeadForm(source: string) {
                 );
             }
 
+            // A proxy can return an HTML page with HTTP 200. Keep the form and
+            // the retry key until the backend confirms a stored lead.
+            const leadId = result?.data?.id;
+            if (typeof leadId !== "number" || !Number.isSafeInteger(leadId) || leadId < 1) {
+                throw new Error(t("forms.error.network", null));
+            }
+
             pendingSubmission.current = null;
             writeSubmissionKey(storageKey, null);
             form.reset();
             setStatus("success");
-            setMessage(result?.message || t("forms.success.submit", null));
+            setMessage(
+                typeof result?.message === "string" && result.message.trim()
+                    ? result.message
+                    : t("forms.success.submit", null),
+            );
+
+            if (result?.data?.replayed) return;
 
             const formId =
                 form.id?.trim() ||
                 form.getAttribute("name")?.trim() ||
                 source;
 
-            trackEvent("generate_lead", {
-                form_id: formId,
-                form_source: source,
-                service_slug: serviceSlug || undefined,
-            });
-            trackLeadCreated(source, serviceSlug || undefined);
+            try {
+                trackEvent("generate_lead", {
+                    form_id: formId,
+                    form_source: source,
+                    service_slug: serviceSlug || undefined,
+                });
+                trackLeadCreated(source, serviceSlug || undefined);
+            } catch {
+                // Analytics failures must never turn an accepted lead into a retry.
+            }
         } catch (error) {
             setStatus("error");
 

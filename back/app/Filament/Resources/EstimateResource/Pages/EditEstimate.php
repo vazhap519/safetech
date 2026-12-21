@@ -29,6 +29,7 @@ class EditEstimate extends EditRecord
             Action::make('sendInvoice')
                 ->label('ინვოისის ელფოსტით გაგზავნა')
                 ->icon('heroicon-o-envelope')
+                ->visible(fn (): bool => $this->record->payment_status !== 'cancelled')
                 ->schema([
                     TextInput::make('recipient_email')
                         ->label('მიმღების ელფოსტა')
@@ -37,7 +38,7 @@ class EditEstimate extends EditRecord
                 ])
                 ->fillForm(fn (): array => ['recipient_email' => $this->record->email])
                 ->action(function (array $data): void {
-                    if (Estimate::hasUnverifiedPrices($this->record->calculation ?? [])) {
+                    if ($this->record->hasInvalidInvoice()) {
                         Notification::make()->title(Estimate::RETAIL_WARNING)->danger()->send();
 
                         return;

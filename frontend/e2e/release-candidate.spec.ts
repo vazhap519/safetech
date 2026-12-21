@@ -471,6 +471,33 @@ test.describe("release candidate public matrix", () => {
         await expect(form.getByRole("alert")).toHaveText("მიუთითეთ სახელი.");
     });
 
+    test("an unconfirmed 200 preserves contact details and the same retry key", async ({ page }) => {
+        const keys: string[] = [];
+        await page.route("**/api/contact-leads", async (route) => {
+            keys.push(route.request().headers()["idempotency-key"]);
+            if (keys.length === 1) {
+                await route.fulfill({ status: 200, contentType: "text/html", body: "<html>Proxy</html>" });
+                return;
+            }
+            await route.fulfill({ status: 200, json: { message: "Confirmed", data: { id: 15, replayed: true } } });
+        });
+        await page.goto("/contact");
+        await page.locator('a[href="#contact-form"]').first().click();
+        const form = page.locator("#contact-form form");
+        const phone = form.locator('input[name="phone"]');
+        await form.locator('input[name="firstName"]').fill("Test");
+        await phone.fill("+995555000222");
+        const submit = form.locator('button[type="submit"]');
+        await submit.click();
+        await expect(form.getByRole("alert")).not.toBeEmpty();
+        await expect(phone).toHaveValue("+995555000222");
+        await submit.click();
+        await expect(form.getByRole("status")).toHaveText("Confirmed");
+        await expect(phone).toHaveValue("");
+        expect(keys[0]).toBeTruthy();
+        expect(keys).toEqual([keys[0], keys[0]]);
+    });
+
     test("consultation shows a safe message for a simulated gateway failure", async ({ page }) => {
         await page.route("**/api/contact-leads", async (route) => {
             await route.fulfill({

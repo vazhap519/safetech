@@ -444,6 +444,9 @@ class EstimateResource extends Resource
     {
         $data = array_merge($data, app(EstimateCalculator::class)->calculate($data));
 
+        // The calculator returns fresh line totals before VAT, even on edits.
+        $data['vat_amount'] = 0;
+
         return self::applyInvoiceFields($data);
     }
 
