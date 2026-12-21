@@ -47,9 +47,15 @@ class Estimate extends Model
 
     public const RETAIL_WARNING = 'შეამოწმეთ სავიტრინო ფასი. დაუდასტურებელი ფასით შეთავაზების გაცემა შეჩერებულია.';
 
-    public static function hasUnverifiedPrices(array $calculation): bool
+    public static function hasUnverifiedPrices(array $calculation, ?float $expectedTotal = null): bool
     {
-        foreach ($calculation['line_items'] ?? [] as $line) {
+        $lines = $calculation['line_items'] ?? null;
+        if (! is_array($lines) || ! array_is_list($lines) || $lines === []) {
+            return true;
+        }
+
+        $totalCents = 0;
+        foreach ($lines as $line) {
             if (! is_array($line) || ! is_numeric($line['sell_unit'] ?? null) || ! is_numeric($line['sell_total'] ?? null)) {
                 return true;
             }
@@ -57,7 +63,12 @@ class Estimate extends Model
             $cost = round((float) ($line['unit_cost'] ?? 0), 2);
             $sale = round((float) $line['sell_unit'], 2);
             $total = round((float) $line['sell_total'], 2);
-            $quantity = (float) ($line['quantity'] ?? 0);
+            if (! is_numeric($line['quantity'] ?? null)) {
+                return true;
+            }
+
+            $totalCents += (int) round($total * 100);
+            $quantity = (float) $line['quantity'];
             if ($quantity <= 0 || $total !== round($quantity * $sale, 2)) {
                 return true;
             }
@@ -80,7 +91,7 @@ class Estimate extends Model
             }
         }
 
-        return false;
+        return $totalCents < 0 || ($expectedTotal !== null && $totalCents !== (int) round($expectedTotal * 100));
     }
 
     public function service(): BelongsTo
