@@ -33,7 +33,7 @@ export default async function FooterBottom({
     const topGeSiteId = extractTopGeSiteId(footerCounterCode);
 
     return (
-        <div className="mx-auto mt-10 flex max-w-container-max flex-col items-center gap-unit-sm border-t border-outline-variant/10 px-5 pt-6 text-center font-label-md text-sm text-on-surface-variant/60 sm:flex-row sm:justify-between sm:text-left md:px-8 xl:px-14">
+        <div className="mx-auto mt-10 flex max-w-container-max flex-col items-center gap-unit-sm border-t border-outline-variant/10 px-5 pt-6 text-center font-label-md text-sm text-on-surface-variant sm:flex-row sm:justify-between sm:text-left md:px-8 xl:px-14">
             <div className="flex flex-col items-center gap-2 sm:flex-row sm:items-center">
                 <FooterCopy />
                 {topGeSiteId ? (
@@ -51,7 +51,7 @@ export default async function FooterBottom({
             </div>
             <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 sm:justify-end">
                 <LocalizedLink
-                    className="transition-colors hover:text-on-surface"
+                    className="underline-offset-4 transition-colors hover:text-on-surface hover:underline focus-visible:underline"
                     href="/privacy"
                 >
                     <TranslatedText
@@ -64,7 +64,7 @@ export default async function FooterBottom({
                     />
                 </LocalizedLink>
                 <LocalizedLink
-                    className="transition-colors hover:text-on-surface"
+                    className="underline-offset-4 transition-colors hover:text-on-surface hover:underline focus-visible:underline"
                     href="/terms"
                 >
                     <TranslatedText
