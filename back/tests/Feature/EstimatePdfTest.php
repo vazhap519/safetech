@@ -108,6 +108,50 @@ class EstimatePdfTest extends TestCase
         $this->assertStringContainsString('სრული ღირებულება', $html);
     }
 
+    public function test_pdf_uses_final_quantities_after_component_changes_and_keeps_cost_private(): void
+    {
+        $estimate = new Estimate([
+            'client_name' => 'TEST',
+            'project_type' => 'service',
+            'payment_status' => 'unpaid',
+            'final_total' => 151,
+        ]);
+        $calculation = [
+            'quote_engine' => true,
+            'summary' => ['სერვისი' => 'CCTV', 'პარამეტრები' => 'კამერების რაოდენობა: 4'],
+            'financial' => ['component_subtotal' => 151, 'final_total' => 151],
+            'line_items' => [[
+                'label' => 'IP კამერა',
+                'quantity' => 1,
+                'unit' => 'pcs',
+                'unit_cost' => 128.35,
+                'sell_unit' => 151,
+                'sell_total' => 151,
+            ]],
+        ];
+        $render = fn () => view('estimates.pdf', [
+            'estimate' => $estimate,
+            'calculation' => $calculation,
+            'branding' => [],
+            'contact' => [],
+        ])->render();
+
+        $estimate->component_overrides = ['camera' => ['purchase_price' => 128.35]];
+        $this->assertStringContainsString('კამერების რაოდენობა: 4', $render());
+
+        foreach ([['quantity' => 1], ['quantity' => 0], ['selected' => false]] as $change) {
+            $estimate->component_overrides = ['camera' => $change];
+            $html = $render();
+            $this->assertStringNotContainsString('კამერების რაოდენობა: 4', $html);
+            $this->assertStringContainsString('კომპლექტაცია შეცვლილია', $html);
+            $this->assertStringContainsString('₾151.00', $html);
+            $this->assertStringContainsString('გადაუხდელი', $html);
+            $this->assertStringContainsString('ცალი', $html);
+            $this->assertStringNotContainsString('128.35', $html);
+            $this->assertStringNotContainsString('ხელობის საფასური', $html);
+        }
+    }
+
     public function test_recalculating_an_estimate_does_not_subtract_prior_vat(): void
     {
         $fields = [
