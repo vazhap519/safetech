@@ -115,8 +115,28 @@ jobs:
         working-directory: back
         run: php artisan cms:upload-smoke
 
+      - name: Seed isolated fresh and expired PDF price fixtures
+        working-directory: back
+        env:
+          CACHE_STORE: file
+        run: |
+          test "$APP_ENV" = testing
+          test "$DB_DATABASE" = /tmp/safetech-e2e.sqlite
+          php artisan tinker --execute='
+            throw_unless(app()->environment("testing") && config("cache.default") === "file");
+            $today = now("Asia/Tbilisi");
+            cache()->put("supplier:tick", 1, 3600);
+            foreach ([14378 => 11800, 14298 => 29100, 19983 => 107600] as $sku => $price) {
+                cache()->put("supplier:v1:".$sku, [
+                    "available" => true, "tetri" => $price,
+                    "date" => $sku === 19983 ? $today->copy()->subDays(9)->toDateString() : $today->toDateString(),
+                ], 3600);
+            }'
+
       - name: Start Laravel API
         working-directory: back
+        env:
+          CACHE_STORE: file
         run: |
           php artisan serve --host=127.0.0.1 --port=8000 > /tmp/safetech-laravel.log 2>&1 &
           echo $! > /tmp/safetech-laravel.pid
@@ -128,6 +148,14 @@ jobs:
           done
           cat /tmp/safetech-laravel.log
           exit 1
+
+      - name: Verify fresh equipment PDF and reject expired equipment PDF
+        run: |
+          api=http://127.0.0.1:8000/api/service-packages
+          curl --fail --silent --show-error "$api/equipment-starter-2/pdf?locale=ka&installation=0" -o /tmp/qa-kit.pdf
+          test "$(head -c 5 /tmp/qa-kit.pdf)" = "%PDF-"
+          status=$(curl --silent --show-error -o /dev/null -w '%{http_code}' "$api/equipment-19983/pdf?locale=ka&installation=0")
+          test "$status" = 404
 
       - name: Install frontend dependencies
         working-directory: frontend
