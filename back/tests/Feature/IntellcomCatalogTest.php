@@ -1,0 +1,155 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Filament\Pages\IntellcomCatalogPage;
+use App\Models\User;
+use App\Support\Catalog\IntellcomCatalog;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Livewire\Livewire;
+use RuntimeException;
+use Tests\TestCase;
+
+class IntellcomCatalogTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private string $key;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->key = Str::random(24);
+        config(['intellcom.enabled' => true, 'intellcom.key' => $this->key, 'intellcom.contragent' => 'demo']);
+        Http::preventStrayRequests();
+    }
+
+    protected function tearDown(): void
+    {
+        foreach (['demo', ''] as $partner) {
+            File::delete(storage_path('app/intellcom/'.hash('sha256', $this->key.'|'.$partner).'.enc'));
+        }
+
+        parent::tearDown();
+    }
+
+    private function row(string $code): array
+    {
+        return [
+            'code_id' => $code, 'title' => ['ka' => 'კაბელი'], 'name' => 'Demo', 'brand' => 'Test',
+            'category_ids' => [16], 'price' => null, 'price_partner' => '0.67', 'qty' => '10+',
+            'in_stock' => true, 'by_order' => false, 'pack_qty' => 5, 'images' => [['url' => 'temporary']],
+            'warehouses' => [['code' => 'tb', 'qty' => '10+', 'in_stock' => true]],
+        ];
+    }
+
+    private function response(int $page, string $code): array
+    {
+        return [
+            'data' => [$this->row($code)],
+            'meta' => ['page' => $page, 'total' => 2, 'has_next' => $page === 1, 'generated_at' => now()->toIso8601String()],
+        ];
+    }
+
+    private function sequence(): void
+    {
+        $time = now()->toIso8601String();
+        $one = $this->response(1, '01407');
+        $two = $this->response(2, '01408');
+        $one['meta']['generated_at'] = $two['meta']['generated_at'] = $time;
+        $two['data'][0]['price'] = '1.01';
+        $two['data'][0]['by_order'] = true;
+        Http::fakeSequence()
+            ->push(['data' => [['code' => 'tb', 'name' => ['ka' => 'თბილისი']]]])
+            ->push(['data' => [['id' => 16, 'name' => ['ka' => 'ქსელი']]]])
+            ->push($one)->push($two)
+            ->push(['data' => []])->push(['data' => []])->push($one)->push($one);
+    }
+
+    public function test_private_snapshot_is_complete_and_cannot_replace_retail_with_cost(): void
+    {
+        $this->sequence();
+        $catalog = app(IntellcomCatalog::class);
+        $this->assertSame(2, $catalog->refresh());
+        $snapshot = $catalog->snapshot();
+        $item = $snapshot['products']['01407'];
+        $this->assertSame('01407', $item['code']);
+        $this->assertSame('10+', $item['stock']['tb']['qty']);
+        $this->assertSame(5, $item['pack']);
+        $this->assertSame('0.67', $item['cost']);
+        $this->assertNull($item['retail']);
+        $this->assertArrayNotHasKey('images', $item);
+        $this->assertSame('1.01', $snapshot['products']['01408']['retail']);
+        Http::assertSentCount(4);
+        Http::assertNotSent(fn (Request $request) => $request->method() !== 'GET'
+            || ! $request->hasHeader('Authorization', 'Bearer '.$this->key)
+            || str_contains($request->url(), $this->key));
+
+        Cache::forget('intellcom:paused-until');
+        $this->artisan('catalog:sync-intellcom')->assertFailed();
+        $this->assertSame($snapshot, $catalog->snapshot());
+    }
+
+    public function test_without_contragent_no_partner_price_is_stored(): void
+    {
+        config(['intellcom.contragent' => null]);
+        $this->sequence();
+        $catalog = app(IntellcomCatalog::class);
+        $catalog->refresh();
+        $this->assertNull($catalog->snapshot()['products']['01407']['cost']);
+        Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'contragent'));
+    }
+
+    public function test_disabled_integration_and_missing_credentials_make_no_requests(): void
+    {
+        Http::fake();
+        config(['intellcom.enabled' => false]);
+        $this->artisan('catalog:sync-intellcom')->assertFailed();
+        config(['intellcom.enabled' => true, 'intellcom.key' => null]);
+        $this->artisan('catalog:sync-intellcom')->assertFailed();
+        Http::assertNothingSent();
+    }
+
+    public function test_quota_pause_prevents_immediate_retries(): void
+    {
+        Http::fake(['*' => Http::response([], 429, ['Retry-After' => '3600'])]);
+        $this->artisan('catalog:sync-intellcom')->assertFailed();
+        $this->assertGreaterThan(time() + 3500, Cache::get('intellcom:paused-until'));
+        $this->artisan('catalog:sync-intellcom')->assertFailed();
+        Http::assertSentCount(1);
+    }
+
+    public function test_invalid_credentials_stop_at_the_first_request(): void
+    {
+        Http::fake(['*' => Http::response([], 401)]);
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionCode(401);
+        try {
+            app(IntellcomCatalog::class)->refresh();
+        } finally {
+            Http::assertSentCount(1);
+        }
+    }
+
+    public function test_only_panel_owner_can_read_cached_catalog_and_filter_stock(): void
+    {
+        $this->sequence();
+        app(IntellcomCatalog::class)->refresh();
+        $this->assertFalse(IntellcomCatalogPage::canAccess());
+        $this->actingAs(User::factory()->create(['is_admin' => false]));
+        $this->assertFalse(IntellcomCatalogPage::canAccess());
+        $owner = User::factory()->create(['is_admin' => true]);
+        config(['cms.admin.email' => $owner->email]);
+        $this->actingAs($owner);
+        Livewire::test(IntellcomCatalogPage::class)
+            ->assertSee('01407')->assertSee('01408')->assertSee('მოთხოვნით')
+            ->set('onlyAvailable', true)->assertSee('01407')->assertDontSee('01408')
+            ->set('warehouse', 'tb')->assertSee('10+');
+        Http::assertSentCount(4);
+    }
+}
