@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Catalog\IntellcomCatalog;
 use App\Support\Packages\SupplierCheck;
 use Illuminate\Console\Scheduling\Schedule as ConsoleSchedule;
 use Illuminate\Foundation\Inspiring;
@@ -29,3 +30,23 @@ Schedule::command('catalog:check-supplier')
     ->dailyAt('07:15')
     ->timezone('Asia/Tbilisi')
     ->withoutOverlapping(15);
+
+Artisan::command('catalog:sync-intellcom', function (IntellcomCatalog $catalog) {
+    try {
+        $count = $catalog->refresh();
+        $this->info("Intellcom: {$count} პროდუქტი. საჯარო ფასები უცვლელია.");
+
+        return 0;
+    } catch (Throwable $error) {
+        $status = $error->getCode();
+        $this->error(in_array($status, [401, 403, 429, 503], true)
+            ? "Intellcom HTTP {$status}. შეამოწმეთ წვდომა ან ლიმიტი."
+            : 'Intellcom ვერ განახლდა. შეამოწმეთ ჩართვა, ინტერვალი და წყაროს მონაცემები.');
+
+        return 1;
+    }
+})->purpose('Refresh the private Intellcom catalogue without changing sales prices');
+
+if (config('intellcom.enabled')) {
+    Schedule::command('catalog:sync-intellcom')->everyThirtyMinutes()->withoutOverlapping(20);
+}
