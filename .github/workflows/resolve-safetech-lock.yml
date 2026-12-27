@@ -1,0 +1,26 @@
+name: Resolve SafeTech lock for review
+on:
+  push:
+    branches: [audit-lock-2712]
+    paths: [.github/workflows/resolve-safetech-lock.yml]
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Resolve compatible fixes only
+        working-directory: back
+        run: |
+          composer update kirschbaum-development/eloquent-power-joins league/commonmark nesbot/carbon openspout/openspout --no-plugins --no-scripts --no-install --no-interaction --no-progress
+          composer validate --strict --no-check-publish --no-plugins
+          composer audit --locked --no-plugins
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lock-for-review
+          path: back/composer.lock
+          retention-days: 1
