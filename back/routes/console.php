@@ -31,14 +31,23 @@ Schedule::command('catalog:check-supplier')
     ->timezone('Asia/Tbilisi')
     ->withoutOverlapping(15);
 
-Artisan::command('catalog:sync-intellcom', function (IntellcomCatalog $catalog) {
+Artisan::command('catalog:sync-intellcom {--rollover-retry}', function (IntellcomCatalog $catalog) {
     try {
-        $count = $catalog->refresh();
+        $retry = (bool) $this->option('rollover-retry');
+        if ($retry && ! $catalog->retryDue()) {
+            return 0;
+        }
+        $count = $catalog->refresh($retry);
         $this->info("Intellcom: {$count} პროდუქტი. საჯარო ფასები უცვლელია.");
 
         return 0;
     } catch (Throwable $error) {
         $status = $error->getCode();
+        if ($status === 40901) {
+            $this->error('Intellcom: კატალოგი ჩამოტვირთვისას შეიცვალა. არასრული მონაცემები არ შენახულა.');
+
+            return 1;
+        }
         $this->error(in_array($status, [401, 403, 429, 503], true)
             ? "Intellcom HTTP {$status}. შეამოწმეთ წვდომა ან ლიმიტი."
             : 'Intellcom ვერ განახლდა. შეამოწმეთ ჩართვა, ინტერვალი და წყაროს მონაცემები.');
@@ -48,5 +57,9 @@ Artisan::command('catalog:sync-intellcom', function (IntellcomCatalog $catalog) 
 })->purpose('Refresh the private Intellcom catalogue without changing sales prices');
 
 if (config('intellcom.enabled')) {
-    Schedule::command('catalog:sync-intellcom')->everyThirtyMinutes()->withoutOverlapping(20);
+    Schedule::command('catalog:sync-intellcom')->cron('2,32 * * * *')->withoutOverlapping(20);
+    Schedule::command('catalog:sync-intellcom --rollover-retry')
+        ->cron('8,38 * * * *')
+        ->when(fn (): bool => app(IntellcomCatalog::class)->retryDue())
+        ->withoutOverlapping(20);
 }
