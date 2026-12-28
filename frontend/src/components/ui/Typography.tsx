@@ -40,21 +40,21 @@ const variantClasses: Record<TypographyVariant, string> = {
     "section-description":
         "mt-4 text-base leading-[1.7] text-on-surface-variant md:text-[17px]",
     hero:
-        "font-display-lg text-[32px] font-semibold leading-[1.16] sm:text-[42px] md:text-[48px] lg:text-[52px] 2xl:text-[58px]",
+        "font-display-lg text-[26px] font-semibold leading-[1.16] sm:text-[34px] md:text-[38px] lg:text-[42px] 2xl:text-[46px]",
     "section-title":
-        "font-headline-xl text-[28px] font-semibold leading-[1.22] sm:text-[34px] md:text-[40px] lg:text-[44px]",
+        "font-headline-xl text-[23px] font-semibold leading-[1.22] sm:text-[27px] md:text-[32px] lg:text-[35px]",
     "cta-title":
-        "font-display-lg text-[28px] font-semibold leading-[1.18] sm:text-[36px] md:text-[44px] lg:text-[50px]",
+        "font-display-lg text-[23px] font-semibold leading-[1.18] sm:text-[29px] md:text-[35px] lg:text-[40px]",
     "contact-title":
-        "mb-unit-md font-display-lg text-[32px] font-semibold leading-[1.16] text-primary sm:text-[42px] md:text-[48px] lg:text-[54px]",
+        "mb-unit-md font-display-lg text-[26px] font-semibold leading-[1.16] text-primary sm:text-[34px] md:text-[38px] lg:text-[43px]",
     "contact-intro-title":
-        "mb-unit-lg font-headline-xl text-[27px] font-semibold leading-tight text-primary sm:text-[32px] md:text-[38px] lg:text-[42px]",
+        "mb-unit-lg font-headline-xl text-[23px] font-semibold leading-tight text-primary sm:text-[26px] md:text-[30px] lg:text-[34px]",
     "contact-support-title":
-        "mb-unit-lg font-headline-xl text-[27px] font-semibold leading-tight text-primary sm:text-[32px] md:text-[38px] lg:text-[42px]",
+        "mb-unit-lg font-headline-xl text-[23px] font-semibold leading-tight text-primary sm:text-[26px] md:text-[30px] lg:text-[34px]",
     "contact-faq":
-        "mb-unit-xl text-center font-headline-xl text-[28px] font-semibold leading-tight text-primary sm:text-[34px] md:text-[40px] lg:text-[44px]",
+        "mb-unit-xl text-center font-headline-xl text-[23px] font-semibold leading-tight text-primary sm:text-[27px] md:text-[32px] lg:text-[35px]",
     "contact-final-cta":
-        "mb-6 font-display-lg text-[28px] font-semibold leading-[1.18] text-on-surface sm:text-[36px] md:text-[44px] lg:text-[50px]",
+        "mb-6 font-display-lg text-[23px] font-semibold leading-[1.18] text-on-surface sm:text-[29px] md:text-[35px] lg:text-[40px]",
     "contact-final":
         "rounded-xl bg-primary-container px-5 py-3 text-sm font-bold text-on-primary-container transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_0_30px_rgba(37,99,235,0.4)] sm:px-8 sm:text-base md:px-10 md:py-4 md:text-lg",
 };
