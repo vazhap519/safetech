@@ -35,9 +35,9 @@ export default async function Industries() {
     if (!eyebrow && !title && !description && !items.length) return null;
 
     return (
-        <section className="relative mx-auto max-w-container-max overflow-hidden px-5 py-16 md:px-8 md:py-20 lg:py-24 xl:px-14">
+        <section className="relative mx-auto max-w-container-max overflow-hidden px-5 py-10 md:px-8 md:py-12 lg:py-14 xl:px-14">
             {eyebrow || title || description ? (
-                <div className="mb-10 text-center md:mb-14">
+                <div className="mb-6 text-center md:mb-8">
                     {eyebrow ? (
                         <span className="mb-3 inline-block font-mono-sm text-mono-sm font-semibold uppercase text-primary">
                             {eyebrow}

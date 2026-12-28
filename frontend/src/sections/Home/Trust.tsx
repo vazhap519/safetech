@@ -29,7 +29,7 @@ export default async function Trust() {
     const title = translateText(translations, "home.trust.title", locale, defaultTitle);
 
     return (
-        <section className="border-y border-outline-variant/10 bg-surface-container-lowest/50 py-unit-xl">
+        <section className="border-y border-outline-variant/10 bg-surface-container-lowest/50 py-10">
             <div className="mx-auto max-w-container-max px-5 sm:px-6 md:px-8 lg:px-14">
                 {partners.length && title ? (
                     <Typography

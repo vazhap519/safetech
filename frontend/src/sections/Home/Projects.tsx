@@ -40,7 +40,7 @@ export default async function Projects() {
     );
 
     return (
-        <section id="project-gallery" className="relative mx-auto max-w-container-max scroll-mt-24 px-5 py-12 md:px-8 lg:py-16 xl:px-14">
+        <section id="project-gallery" className="relative mx-auto max-w-container-max scroll-mt-24 px-5 py-12 md:px-8 lg:py-10 xl:px-14">
             {eyebrow || title || description ? (
                 <div className="mb-7 border-l-2 border-cyan-300 pl-5">
                     {eyebrow ? (

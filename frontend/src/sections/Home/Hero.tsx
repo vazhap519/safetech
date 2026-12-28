@@ -9,7 +9,7 @@ import { getSiteSettings } from "@/lib/site-settings";
 import { translateText } from "@/lib/translations";
 
 export default async function Hero() {
-    const [{ branding, contact, locale, translations }, { homeHero }] = await Promise.all([
+    const [{ branding, contact, locale, translations, packagesEnabled }, { homeHero }] = await Promise.all([
         getSiteSettings(),
         getPageImages(),
     ]);
@@ -93,7 +93,7 @@ export default async function Hero() {
                     <div className="absolute inset-0 bg-[linear-gradient(180deg,#080f1d80,transparent_42%,#080f1d_99%)] md:bg-[linear-gradient(90deg,#080f1d_2%,#080f1ddd_32%,#080f1d11_95%),linear-gradient(0deg,#080f1d,transparent_35%,#080f1d66)] lg:bg-[linear-gradient(90deg,#080f1d,#080f1dc9_23%,transparent_65%),linear-gradient(0deg,#080f1d,transparent_38%,#080f1d55)]" />
                 </div>
             )}
-            <div className={`mx-auto max-w-container-max px-5 pb-7 sm:px-8 md:pt-36 lg:px-14 lg:pt-32 ${homeHero ? "pt-48" : "pt-28"}`}>
+            <div className={`mx-auto max-w-container-max px-5 pb-7 sm:px-8 md:pt-28 lg:px-14 lg:pt-28 ${homeHero ? "pt-48" : "pt-28"}`}>
                 <div className="max-w-[38rem] md:w-[62%] lg:w-[52%]">
                     {eyebrow && <p className="mb-4 flex items-center gap-3 text-xs font-semibold text-cyan-200 sm:text-sm">
                         <span className="h-0.5 w-8 shrink-0 bg-cyan-300" />{eyebrow}
@@ -110,11 +110,11 @@ export default async function Hero() {
                             <Icon aria-hidden="true" name="call" /> <span className="sr-only">{callCta}</span>{contact.phone}
                         </a>}
                     </div>
-                    <LocalizedLink prefetch={false} href="/packages" className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold text-cyan-200 underline underline-offset-4 hover:text-white">
+                    {packagesEnabled && <LocalizedLink prefetch={false} href="/packages" className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold text-cyan-200 underline underline-offset-4 hover:text-white">
                         {{ka: "პროდუქტები და ფასები", en: "Products and prices", ru: "Товары и цены"}[locale]} <span aria-hidden="true">↗</span>
-                    </LocalizedLink>
+                    </LocalizedLink>}
                 </div>
-                <div className="mt-7 grid overflow-hidden rounded-2xl border border-white/15 bg-[#111e32]/95 md:mt-12 md:grid-cols-2 xl:grid-cols-4">
+                <div className="mt-7 grid overflow-hidden rounded-2xl border border-white/15 bg-[#111e32]/95 md:mt-7 md:grid-cols-2 xl:grid-cols-4">
                     {shortcuts.map(([slug, names]) => (
                         <LocalizedLink key={slug} prefetch={false} href={`/services/${slug}#service-quote`}
                             className="group flex min-h-14 items-center justify-between gap-2 border-b border-white/10 px-5 py-3 font-semibold text-white transition hover:bg-cyan-300/10 md:min-h-20 md:border-r xl:border-b-0">

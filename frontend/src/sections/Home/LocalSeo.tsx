@@ -64,7 +64,7 @@ export default async function LocalSeo() {
     );
 
     return (
-        <section className="mx-auto max-w-container-max px-5 py-14 sm:px-6 lg:px-14 lg:py-20">
+        <section className="mx-auto max-w-container-max px-5 py-10 sm:px-6 lg:px-14 lg:py-12">
             <div className="rounded-3xl border border-outline-variant/30 bg-surface-container/40 p-6 sm:p-8 lg:p-10">
                 <div className="max-w-3xl">
                     <p className="text-sm font-semibold uppercase tracking-[0.14em] text-primary">
