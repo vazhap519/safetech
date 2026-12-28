@@ -3,9 +3,11 @@ import LocalizedLink from "@/components/ui/LocalizedLink";
 import Typography from "@/components/ui/Typography";
 import { buildFooterNavigation } from "@/lib/navigation";
 
-export default function FooterCompany() {
+import { getSiteSettings } from "@/lib/site-settings";
+export default async function FooterCompany() {
+    const { packagesEnabled } = await getSiteSettings();
     const companyLinks = buildFooterNavigation().filter(
-        (item) => item.href !== "/",
+        (item) => item.href !== "/" && (packagesEnabled || item.href !== "/packages"),
     );
 
     return (
