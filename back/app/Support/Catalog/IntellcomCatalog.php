@@ -15,6 +15,13 @@ final class IntellcomCatalog
 
     private const PAUSE = 'intellcom:paused-until';
 
+    private const RETRY = 'intellcom:rollover-retry';
+
+    public function retryDue(): bool
+    {
+        return Cache::has(self::RETRY) && Cache::get(self::PAUSE, 0) <= time();
+    }
+
     public function configured(): bool
     {
         return config('intellcom.enabled') === true && filled(config('intellcom.key'));
@@ -43,7 +50,7 @@ final class IntellcomCatalog
         }
     }
 
-    public function refresh(): int
+    public function refresh(bool $retry = false): int
     {
         if (! $this->configured()) {
             throw new RuntimeException('Intellcom არ არის ჩართული ან გასაღები აკლია.');
@@ -59,6 +66,10 @@ final class IntellcomCatalog
                 throw new RuntimeException('დაელოდეთ სინქრონიზაციის შემდეგ ინტერვალს.');
             }
 
+            if ($retry && ! Cache::has(self::RETRY)) {
+                throw new RuntimeException('განმეორებითი სინქრონიზაცია არ არის საჭირო.');
+            }
+            Cache::forget(self::RETRY);
             Cache::put(self::PAUSE, time() + 300, 300);
             $partner = trim((string) config('intellcom.contragent'));
             $query = $partner === '' ? [] : ['contragent' => $partner];
@@ -85,6 +96,15 @@ final class IntellcomCatalog
                 $meta = $response['meta'] ?? [];
                 $total ??= $meta['total'] ?? null;
                 $generated ??= $meta['generated_at'] ?? null;
+                if ($page > 1 && is_string($meta['generated_at'] ?? null)
+                    && $meta['generated_at'] !== $generated) {
+                    // Discard the whole run. Only a scheduled retry may consume this marker.
+                    if (! $retry) {
+                        Cache::put(self::RETRY, true, 1200);
+                    }
+
+                    throw new RuntimeException('ჩამოტვირთვისას კატალოგის ვერსია შეიცვალა. ძველი ასლი შენარჩუნდა.', 40901);
+                }
                 if (! is_int($total) || $total < 1 || ($meta['total'] ?? null) !== $total
                     || ($meta['page'] ?? null) !== $page || ! is_bool($meta['has_next'] ?? null)
                     || ! is_string($generated) || ($meta['generated_at'] ?? null) !== $generated
@@ -121,13 +141,31 @@ final class IntellcomCatalog
         }
     }
 
+    private function certificateOptions(): array
+    {
+        $issuer = storage_path('app/intellcom/sslcom-r1.der');
+        if (! is_file($issuer)) {
+            return [];
+        }
+
+        $der = File::get($issuer);
+        if (hash('sha256', $der) !== 'bfbc39e9fa2b84c9a92337e2344ee2381d8d3d3ae8ea75ef4e48e5807ed80c69') {
+            throw new RuntimeException('Intellcom: შუალედური სერტიფიკატი არ ემთხვევა.');
+        }
+
+        $roots = File::get('/etc/ssl/certs/ca-certificates.crt');
+        $pem = "-----BEGIN CERTIFICATE-----\n".chunk_split(base64_encode($der), 64, "\n")."-----END CERTIFICATE-----\n";
+
+        return ['verify' => true, 'curl' => [CURLOPT_CAINFO_BLOB => $roots."\n".$pem]];
+    }
+
     private function get(string $resource, array $query): array
     {
         if (! app()->runningUnitTests()) {
             usleep(1100000);
         }
 
-        $response = Http::acceptJson()->withToken(config('intellcom.key'))->withoutRedirecting()
+        $response = Http::withOptions($this->certificateOptions())->acceptJson()->withToken(config('intellcom.key'))->withoutRedirecting()
             ->connectTimeout(8)->timeout(30)->get(self::BASE.$resource, $query);
 
         if (! $response->ok()) {
