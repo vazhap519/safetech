@@ -4,6 +4,7 @@ import { CONSULTATION_CLOSE_EVENT } from "@/components/consultation/constants";
 import type { ConsultationPrefill } from "@/components/consultation/constants";
 import PrivacyConsent from "@/components/forms/PrivacyConsent";
 import { useLocalization } from "@/components/providers/LocalizationProvider";
+import { toPhoneHref } from "@/lib/contact-links";
 import { useLeadForm } from "@/hooks/useLeadForm";
 import QuickConsultationForm from "@/components/consultation/QuickConsultationForm";
 
@@ -31,7 +32,7 @@ function PackageConsultationForm({
     const { status, message, submit } = useLeadForm(
         prefill?.servicePackageSlug ? "package-catalog" : "consultation-popup",
     );
-    const { t } = useLocalization();
+    const { t, primaryPhone } = useLocalization();
     const firstNameLabel = t("forms.firstName", {
         ka: "სახელი",
         en: "First name",
@@ -230,16 +231,16 @@ function PackageConsultationForm({
                 {!hasServices ? (
                     <div className="space-y-2" role="alert">
                         <p className="text-sm text-error">{servicesUnavailableLabel}</p>
-                        <a
+                        {toPhoneHref(primaryPhone) && <a
                             className="inline-flex min-h-11 items-center rounded-lg border border-outline-variant px-4 py-2 text-sm font-medium text-primary underline underline-offset-4"
-                            href="tel:+995571430169"
+                            href={toPhoneHref(primaryPhone)}
                         >
-                            {t("consultation.form.callFallback", {
-                                ka: "დაგვირეკეთ: 571 430 169",
-                                en: "Call us: +995 571 430 169",
-                                ru: "Позвоните нам: +995 571 430 169",
-                            })}
-                        </a>
+                            {t("consultation.form.callAction", {
+                                ka: "დაგვირეკეთ",
+                                en: "Call us",
+                                ru: "Позвоните нам",
+                            })} <bdi dir="ltr" className="ms-1">{primaryPhone}</bdi>
+                        </a>}
                     </div>
                 ) : null}
             </label>
