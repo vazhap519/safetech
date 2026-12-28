@@ -23,6 +23,26 @@ final class SiteSettingValueNormalizer
      */
     public static function normalizeContact(array $value): array
     {
+        $labels = [];
+        foreach ((array) ($value['phone_labels'] ?? []) as $row) {
+            if (is_array($row) && is_string($row['value'] ?? null)) {
+                $labels[trim($row['value'])] = $row;
+            }
+        }
+        foreach ((array) ($value['phones'] ?? []) as $row) {
+            if (is_array($row) && is_string($row['value'] ?? null)) {
+                $labels[trim($row['value'])] = $row;
+            }
+        }
+        if (filled($value['phone'] ?? null) && array_key_exists('phone_label', $value)) {
+            $labels[trim($value['phone'])] = [
+                'label' => $value['phone_label'],
+                'label_en' => $value['phone_label_en'] ?? '',
+                'label_ru' => $value['phone_label_ru'] ?? '',
+            ];
+        }
+        unset($value['phone_label'], $value['phone_label_en'], $value['phone_label_ru']);
+
         $phones = self::normalizePhoneCollection($value['phones'] ?? []);
 
         if (filled($value['phone'] ?? null)) {
@@ -38,6 +58,13 @@ final class SiteSettingValueNormalizer
         return array_merge($value, [
             'phone' => $normalizedPhones[0] ?? '',
             'phones' => $normalizedPhones,
+            'packages_enabled' => self::booleanValue($value['packages_enabled'] ?? true, true),
+            'phone_labels' => array_map(static fn (string $number): array => [
+                'value' => $number,
+                'label' => self::trimmedString($labels[$number]['label'] ?? ''),
+                'label_en' => self::trimmedString($labels[$number]['label_en'] ?? ''),
+                'label_ru' => self::trimmedString($labels[$number]['label_ru'] ?? ''),
+            ], $normalizedPhones),
             'email' => self::trimmedString($value['email'] ?? ''),
             'address' => self::trimmedString($value['address'] ?? ''),
             'address_en' => self::trimmedString($value['address_en'] ?? ''),
