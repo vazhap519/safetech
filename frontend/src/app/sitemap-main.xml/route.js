@@ -16,6 +16,7 @@ export async function GET() {
     safeFetchJson(buildSitemapApiUrl("/content")),
     safeFetchJson(buildSitemapApiUrl("/service-packages", { equipment: "1", locale: "ka" })),
   ]);
+  const packagesEnabled = contentResponse?.data?.settings?.contact?.packages_enabled !== false;
   const seoPages = Array.isArray(response?.data) ? response.data : [];
   const team = Array.isArray(contentResponse?.data?.team)
     ? contentResponse.data.team
@@ -37,6 +38,7 @@ export async function GET() {
   const xml = urlset(
     [
       ...pages
+        .filter(page => packagesEnabled || page.key !== "packages")
         .filter((page) => seoByKey.get(page.key)?.noindex !== true)
         .flatMap((page) => {
           const seoPage = seoByKey.get(page.key);
@@ -48,7 +50,7 @@ export async function GET() {
           });
         }),
       ...(Array.isArray(catalog?.data) ? catalog.data : [])
-        .filter(item => item.equipmentListing && /^equipment-[a-z0-9-]+$/.test(item.slug))
+        .filter(item => packagesEnabled && item.equipmentListing && /^equipment-[a-z0-9-]+$/.test(item.slug))
         .flatMap(item => localizedUrlEntries("/packages/" + item.slug, {
           changefreq: "daily", priority: item.bundle ? "0.9" : "0.7",
         })),
