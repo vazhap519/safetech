@@ -15,6 +15,7 @@ import { buildWhatsAppUrl } from "@/lib/whatsapp";
 
 type Props = {params:Promise<{slug:string}>};
 const load = cache(async (slug:string) => {
+    if (!(await getSiteSettings()).packagesEnabled) notFound();
     if(!/^equipment-(?:\d{5}|(?:starter-2|standard-4|premium-8|premium-16)(?:-archive)?)$/.test(slug)) notFound();
     const [locale,all] = await Promise.all([getCurrentLocale(),getServicePackages()]);
     if(!all.length) throw new Error("Equipment catalog unavailable");
@@ -74,7 +75,7 @@ export default async function Detail({params}:Props) {
     const {item,locale,t,products,url}=await load((await params).slug);
     const [{contact},projects]=await Promise.all([getSiteSettings(),getServiceProjects(item.service.slug,6)]);
     const gallery=projects.filter(p=>p.image && !p.image.endsWith(".svg") && p.imageFit!=="contain");
-    const phone=contact.phone || "571 43 01 69";
+    const phone=contact.phone;
     const catalog=t("პროდუქტები","Products","Товары");
     const confirm=t("ფასისა და მარაგის გადასამოწმებლად მოგვწერეთ ან დაგვიკავშირდით ნომერზე","Message us to confirm price and stock or call","Чтобы уточнить цену и наличие, напишите или позвоните");
     const wa=contact.whatsappEnabled?buildWhatsAppUrl(contact.whatsapp,t("გთხოვთ, გადამიმოწმოთ ფასი და მარაგი","Please confirm price and stock","Уточните цену и наличие")+" · "+item.title+" "+url):"";
