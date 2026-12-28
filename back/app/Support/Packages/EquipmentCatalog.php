@@ -2,6 +2,7 @@
 
 namespace App\Support\Packages;
 
+use App\Models\SiteSetting;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 final class EquipmentCatalog
@@ -140,6 +141,12 @@ final class EquipmentCatalog
         $lang = ['ka' => 0, 'en' => 1, 'ru' => 2][$locale] ?? 0;
         abort_if($offer['price']['amount'] === null, 404);
         $notice = ['ინსტალაცია ამ ფასში არ შედის!', 'Installation is not included in this price!', 'Монтаж в эту цену не входит!'][$lang];
+        $settings = SiteSetting::query()->public()->where('key', 'contact')->first()?->value ?? [];
+        $phone = trim((string) ($settings['phone'] ?? ''));
+        $digits = preg_replace('/\D/', '', $phone);
+        if (preg_match('/^(5\d{8}|32\d{7})$/', $digits)) {
+            $digits = '995'.$digits;
+        }
         $contact = [
             'ფასისა და მარაგის გადასამოწმებლად მოგვწერეთ ან დაგვიკავშირდით ნომერზე',
             'Message us to check price and availability or call',
@@ -151,7 +158,12 @@ final class EquipmentCatalog
             $html .= '<tr><td>'.e($item['model']).'</td><td>'.e($item['quantity'].' '.$item['unit']).' × '.number_format($item['unitPrice'], 2).'</td><td>'.number_format($item['lineTotal'], 2).' GEL</td></tr>';
         }
         $html .= '</table><h2>'.number_format($offer['price']['amount'], 2).' GEL</h2><p>'.e($offer['availability']).'</p>';
-        $html .= '<p><strong>'.e($notice).'</strong></p><p>'.e($contact).' <a href="tel:+995571430169">571 43 01 69</a></p><p><a href="https://safetech.ge/packages">safetech.ge</a></p></body></html>';
+        $html .= '<p><strong>'.e($notice).'</strong></p>';
+        if (preg_match('/^[1-9][0-9]{7,14}$/', $digits)) {
+            $html .= '<p>'.e($contact).' <a href="tel:+'.$digits.'">'.e($phone).'</a></p>';
+        }
+        $path = ($settings['packages_enabled'] ?? true) ? 'packages' : 'contact';
+        $html .= '<p><a href="https://safetech.ge/'.$path.'">safetech.ge</a></p></body></html>';
 
         return Pdf::loadHTML($html)->setPaper('a4')->output();
     }
