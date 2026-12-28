@@ -34,6 +34,16 @@ class EditSiteSetting extends EditRecord
             );
         }
 
+        if (($data['key'] ?? null) === 'contact') {
+            $rows = $data['value']['phone_labels'];
+            $main = array_shift($rows);
+            foreach (['label', 'label_en', 'label_ru'] as $field) {
+                $data['value']['phone_'.$field] = $main[$field] ?? '';
+            }
+            $data['value']['phones'] = $rows;
+            unset($data['value']['phone_labels']);
+        }
+
         return ManagedPageTranslationFields::hydrate($data);
     }
 
