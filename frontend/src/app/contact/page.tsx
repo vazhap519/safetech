@@ -21,9 +21,9 @@ export default function Contact() {
             <CmsPageSchema pageKey="contact" fallback={<ContactSchema />} />
             <CorePageFallback pageKey="contact" />
             <Hero />
-            <Intro />
-            <Form />
             <Info />
+            <Form />
+            <Intro />
             <Support />
             <FaqSection />
             <FinalSection />
