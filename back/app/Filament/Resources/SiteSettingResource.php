@@ -66,16 +66,30 @@ class SiteSettingResource extends Resource
             Section::make('Contact details')
                 ->description('WhatsApp settings control the floating contact button and the WhatsApp link in the footer.')
                 ->schema([
+                    Toggle::make('value.packages_enabled')
+                        ->label('პროდუქტები და კომპლექტები • /packages')
+                        ->helperText('გამორთვა დამალავს კატალოგს, პროდუქტის გვერდებს და მათ ბმულებს სამივე ენაზე. ხანგრძლივად გამორთვამ შეიძლება გავლენა მოახდინოს ინდექსაციაზე. ფასები და ჩანაწერები შენარჩუნდება.')
+                        ->default(true)
+                        ->columnSpanFull(),
                     TextInput::make('value.phone')
-                        ->label('Primary phone')
-                        ->helperText('Optional. If left empty, the first number from the list below becomes the primary phone.'),
+                        ->label('მთავარი ტელეფონი')
+                        ->tel()
+                        ->maxLength(40)
+                        ->helperText('თუ ცარიელია, მთავარ ნომრად პირველი დამატებითი ნომერი გამოჩნდება.'),
+                    TextInput::make('value.phone_label')->label('განყოფილება • KA')->placeholder('გაყიდვების განყოფილება')->maxLength(80),
+                    TextInput::make('value.phone_label_en')->label('Department • EN')->maxLength(80),
+                    TextInput::make('value.phone_label_ru')->label('Отдел • RU')->maxLength(80),
                     Repeater::make('value.phones')
-                        ->label('Additional phone numbers')
-                        ->simple(
-                            TextInput::make('value')
-                                ->label('Phone number')
-                                ->required(),
-                        )
+                        ->label('დამატებითი ნომრები')
+                        ->schema([
+                            TextInput::make('value')->label('ტელეფონი')->tel()->required()->distinct()->maxLength(40),
+                            TextInput::make('label')->label('განყოფილება • KA')->placeholder('ტექნიკური სამსახური')->maxLength(80),
+                            TextInput::make('label_en')->label('Department • EN')->maxLength(80),
+                            TextInput::make('label_ru')->label('Отдел • RU')->maxLength(80),
+                        ])
+                        ->addActionLabel('ნომრის დამატება')
+                        ->columns(2)
+                        ->columnSpanFull()
                         ->default([]),
                     Toggle::make('value.service_area_business')
                         ->label('Service-area business (no public office)')
