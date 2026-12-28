@@ -5,12 +5,17 @@ import { translateText } from "@/lib/translations";
 export default async function Hero() {
     const { locale, translations } = await getSiteSettings();
     const title = translateText(translations, "contact.hero.title", locale, null);
-    const description = translateText(
+    const heroCopy = translateText(
         translations,
         "contact.hero.description",
         locale,
         null,
     );
+    // Old CMS introductions may contain both original phone numbers as plain text.
+    const description = heroCopy?.replace(
+        /\s*:\s*(?:\+?995[ -]*)?571[ -]*430[ -]*169\s*\/\s*(?:\+?995[ -]*)?557[ -]*316[ -]*310\.?\s*$/,
+        ".",
+    ).trim();
     const buttonLabel = translateText(
         translations,
         "contact.hero.button",
@@ -21,7 +26,7 @@ export default async function Hero() {
     if (!title && !description && !buttonLabel) return null;
 
     return (
-        <section className="hero-mesh topology-grid relative flex min-h-[clamp(22rem,46svh,30rem)] items-center justify-center overflow-hidden px-5 pb-10 pt-24 sm:pb-12 md:pt-28">
+        <section className="hero-mesh topology-grid relative flex items-center justify-center overflow-hidden px-5 pb-6 pt-24 sm:pb-7 md:pt-28">
             <div className="pointer-events-none absolute inset-0">
                 <div className="animated-glow absolute left-1/4 top-1/4 h-48 w-48 rounded-full bg-primary/10 blur-[80px] md:h-96 md:w-96 md:blur-[120px]" />
                 <div
@@ -44,7 +49,7 @@ export default async function Hero() {
                 {description ? (
                     <Typography
                         as="p"
-                        className="mx-auto mb-unit-lg max-w-2xl"
+                        className="mx-auto mb-4 max-w-2xl"
                         variant="description"
                     >
                         {description}

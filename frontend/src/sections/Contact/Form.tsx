@@ -7,7 +7,7 @@ export default function Form() {
             id="contact-form"
             className="
                 relative scroll-mt-24
-                py-10 sm:py-12 lg:py-16
+                py-6 sm:py-7 lg:py-9
             "
         >
             <div

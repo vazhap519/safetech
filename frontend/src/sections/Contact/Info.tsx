@@ -4,7 +4,7 @@ import { getSiteSettings } from "@/lib/site-settings";
 import { translateText } from "@/lib/translations";
 
 export default async function Info() {
-    const { contact, locale, translations } = await getSiteSettings();
+    const { contact, locale, translations, phoneDepartments } = await getSiteSettings();
     const phoneNumbers = contact.phones.length
         ? contact.phones
         : contact.phone
@@ -79,7 +79,7 @@ export default async function Info() {
     return (
         <section
             aria-label={phoneLabel || undefined}
-            className="border-y border-outline-variant/15 bg-surface-container-lowest py-8 sm:py-10 lg:py-12"
+            className="border-y border-outline-variant/15 bg-surface-container-lowest py-5 sm:py-6 lg:py-7"
         >
             <div className="mx-auto max-w-container-max px-margin-desktop">
                 <div className="space-y-3 sm:space-y-4">
@@ -125,15 +125,16 @@ export default async function Info() {
                                     {phoneNumbers.map((phone, index) => (
                                         <a
                                             aria-label={
-                                                phoneLabel
-                                                    ? `${phoneLabel}: ${phone}`
-                                                    : phone
+                                                [phoneDepartments[phone] || phoneLabel, phone].filter(Boolean).join(" • ")
                                             }
-                                            className="group flex min-h-14 items-center justify-between gap-3 rounded-xl border border-outline-variant/35 bg-background/60 px-4 py-3 text-base font-semibold text-on-surface transition duration-200 hover:-translate-y-0.5 hover:border-primary/60 hover:bg-primary-container hover:text-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-container-lowest sm:text-lg"
+                                            className="group flex min-h-14 items-center justify-between gap-3 rounded-xl border border-outline-variant/35 bg-background/60 px-4 py-3 text-base font-semibold text-on-surface transition duration-200 hover:-translate-y-0.5 hover:border-primary/60 hover:bg-primary-container hover:text-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-container-lowest sm:text-base"
                                             href={toPhoneHref(phone)}
                                             key={`${phone}-${index}`}
                                         >
-                                            <span className="whitespace-nowrap">{phone}</span>
+                                            <span className="flex min-w-0 flex-col gap-1">
+                                                {phoneDepartments[phone] && <span className="break-words text-sm font-medium">{phoneDepartments[phone]}</span>}
+                                                <span dir="ltr" className="tabular-nums">{phone}</span>
+                                            </span>
                                             <Icon
                                                 className="text-xl transition-transform duration-200 group-hover:translate-x-0.5"
                                                 name="arrow_forward"
