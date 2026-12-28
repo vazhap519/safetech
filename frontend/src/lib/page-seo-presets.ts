@@ -120,9 +120,9 @@ export const PAGE_SEO_PRESETS = {
             ru: "Расчет монтажа камер и консультация | SafeTech",
         },
         description: {
-            ka: "მიიღეთ SafeTech-ის კონსულტაცია და ინდივიდუალური შეთავაზება კამერების, ქსელის, Wi‑Fi, დაშვების კონტროლის, შლაგბაუმის, POS ან IT მომსახურებისთვის. დაგვიკავშირდით: 571 430 169 / 557 316 310.",
-            en: "Request a tailored SafeTech quote for CCTV, networking, Wi‑Fi, access control, barrier gates, POS or IT services. Call 571 430 169 / 557 316 310.",
-            ru: "Получите индивидуальный расчет SafeTech по камерам, сетям, Wi‑Fi, контролю доступа, шлагбаумам, POS или IT-услугам. Тел.: 571 430 169 / 557 316 310.",
+            ka: "მიიღეთ SafeTech-ის კონსულტაცია და ინდივიდუალური შეთავაზება კამერების, ქსელის, Wi‑Fi, დაშვების კონტროლის, შლაგბაუმის, POS ან IT მომსახურებისთვის.",
+            en: "Request a tailored SafeTech quote for CCTV, networking, Wi‑Fi, access control, barrier gates, POS or IT services.",
+            ru: "Получите индивидуальный расчет SafeTech по камерам, сетям, Wi‑Fi, контролю доступа, шлагбаумам, POS или IT-услугам.",
         },
         keywords: [
             "კამერების მონტაჟის ფასი",
