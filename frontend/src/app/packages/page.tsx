@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 
 import PackageCatalogClient from "@/components/packages/PackageCatalogClient";
@@ -46,6 +47,7 @@ type PackagesPageProps = {
 };
 
 export async function packagesMetadata(locale: Locale): Promise<Metadata> {
+  if (!(await getSiteSettings()).packagesEnabled) notFound();
   return createBrandedPageMetadata({
     title: copy[locale].title,
     description: copy[locale].description,
@@ -60,6 +62,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function PackagesPage({ searchParams }: PackagesPageProps) {
   const locale = await getCurrentLocale();
+  if (!(await getSiteSettings()).packagesEnabled) notFound();
   const text = copy[locale];
   const resolvedSearchParams = searchParams ? await searchParams : undefined;
   const initialService = firstSearchParam(resolvedSearchParams?.service);
@@ -114,10 +117,10 @@ export default async function PackagesPage({ searchParams }: PackagesPageProps) 
     <div className="mx-auto max-w-container-max overflow-x-clip px-4 pb-14 pt-28 sm:px-5 sm:pb-16 sm:pt-32 md:px-8 md:pt-36 xl:px-14">
       <JsonLd data={schemas} />
       <header className="mx-auto max-w-4xl text-center">
-        <h1 className="break-words text-3xl font-bold leading-tight text-on-surface sm:text-4xl md:text-6xl">
+        <h1 className="break-words text-[26px] font-bold leading-tight text-on-surface md:text-4xl">
           {text.heading}
         </h1>
-        <p className="mt-5 text-lg leading-8 text-on-surface-variant">
+        <p className="mt-3 text-base leading-7 text-on-surface-variant">
           {text.intro}
         </p>
       </header>
