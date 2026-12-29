@@ -1,96 +1,976 @@
-name: Synthetic warehouse and document checks
+name: SafeTech isolated full audit
 on:
   push:
     branches: [audit-safe-2912]
 permissions:
   contents: read
 jobs:
-  samples:
+  backend:
+    name: Laravel
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: back
+    env:
+      APP_ENV: testing
+      APP_KEY: "00000000000000000000000000000000"
+      APP_DEBUG: "false"
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ":memory:"
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      SEED_DEMO_CONTENT: "false"
+      COMPOSER_MAX_PARALLEL_HTTP: "4"
+      COMPOSER_PROCESS_TIMEOUT: "1200"
+      XDEBUG_MODE: "off"
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v7
         with:
           ref: 0e9f07d9e5c613dfedae7777c5fdb129dbcdd521
           persist-credentials: false
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.3'
-          extensions: intl, gd, zip, exif, bcmath, sqlite3, pdo_sqlite
-          tools: composer:v2
-      - working-directory: back
-        env:
-          APP_ENV: testing
-          CACHE_STORE: array
-          DB_CONNECTION: sqlite
-          DB_DATABASE: ":memory:"
-          MAIL_MAILER: array
+      - name: Verify and apply local changes to ephemeral workspace
+        working-directory: .
         run: |
-          export APP_KEY="base64:$(openssl rand -base64 32)"
-          composer install --prefer-dist --no-interaction --no-progress
-          python3 - <<'PY'
-          from pathlib import Path
-          from hashlib import sha256
-          import re
-          p=Path('app/Models/Estimate.php')
-          src,n=re.subn("hash_equals\\('[0-9a-f]{64}'", "hash_equals('"+sha256(b'GE00TB0000000000000000').hexdigest()+"'",p.read_text())
-          assert n==1
-          p.write_text(src)
-          PY
-          cat >tests/Feature/SyntheticReviewTest.php <<'PHP'
-          <?php
-          namespace Tests\Feature;
-          use App\Models\Estimate;
-          use App\Models\User;
-          use Illuminate\Support\Facades\Crypt;
-          use Illuminate\Support\Facades\File;
-          use Illuminate\Support\Facades\Http;
-          use App\Filament\Pages\IntellcomCatalogPage;
-          use Livewire\Livewire;
-          class SyntheticReviewTest extends \Tests\TestCase {
-            use \Illuminate\Foundation\Testing\RefreshDatabase;
-            public function test_catalog() {
-              Http::preventStrayRequests();
-              config(['intellcom.enabled'=>true,'intellcom.key'=>'synthetic','intellcom.contragent'=>'demo']);
-              $owner=User::factory()->create(['is_admin'=>true]);
-              config(['cms.admin.email'=>$owner->email]);
-              $this->actingAs($owner);
-              $data=['generated_at'=>time(),'locations'=>['tb'=>'თბილისი','bt'=>'ბათუმი'],'products'=>[]];
-              for($i=1;$i<=1060;$i++){
-                $data['products'][]=['name'=>'Sample','code'=>sprintf('%05d',$i),'model'=>'MODEL-'.$i.'-X','brand'=>'Demo','categories'=>[],'by_order'=>false,'pack'=>1,'warranty_days'=>365,'cost'=>'71.51','retail'=>'100.00','qty'=>'10+','available'=>true,'stock'=>['tb'=>['qty'=>'10+','available'=>true],'bt'=>['qty'=>'0','available'=>false]]];
-              }
-              $path=storage_path('app/intellcom/'.hash('sha256','synthetic|demo').'.enc');
-              File::ensureDirectoryExists(dirname($path));
-              $write=fn($v)=>File::put($path,Crypt::encryptString(json_encode($v)));
-              $write($data);
-              $page=Livewire::test(IntellcomCatalogPage::class)->assertSee('1,060')->assertSee('10+')->assertSee('71.51')->assertSee('100.00')->assertSee('MODEL-12-X')->assertDontSee('MODEL-13-X')
-                ->set('pageNumber',89)->assertSee('MODEL-1060-X')->assertDontSee('MODEL-1056-X')
-                ->set('warehouse','bt')->set('onlyAvailable',true)->assertDontSee('MODEL-1-X')
-                ->call('clearCatalogFilters')->assertSee('MODEL-1-X');
-              $data['generated_at']=time()-7200;
-              $write($data);
-              $page->set('search','MODEL-1-X')->assertDontSee('71.51')->assertDontSee('100.00')->assertSee('უცნობია');
-              Http::assertNothingSent();
+          cat >/tmp/review.diff <<'AUDITPATCH'
+          diff --git a/back/app/Filament/Pages/IntellcomCatalogPage.php b/back/app/Filament/Pages/IntellcomCatalogPage.php
+          index c8a8bf0..dc648ba 100644
+          --- a/back/app/Filament/Pages/IntellcomCatalogPage.php
+          +++ b/back/app/Filament/Pages/IntellcomCatalogPage.php
+          @@ -55,16 +55,31 @@ protected function getViewData(): array
+                   $snapshot = app(IntellcomCatalog::class)->snapshot();
+                   $stamp = $snapshot['generated_at'] ?? 0;
+                   $fresh = $stamp >= time() - 3600 && $stamp <= time() + 300;
+          -        $term = mb_strtolower(trim($this->search));
+          -        $items = collect($snapshot['products'] ?? [])->filter(function (array $item) use ($term, $fresh): bool {
+          +        $terms = preg_split('/\s+/u', mb_strtolower(mb_substr($this->search, 0, 100)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+          +        $items = collect($snapshot['products'] ?? [])->filter(function (array $item) use ($terms, $fresh): bool {
+                       $stock = $this->warehouse === '' ? $item : ($item['stock'][$this->warehouse] ?? null);
+ 
+          -            return $stock !== null
+          -                && (! $this->onlyAvailable || ($fresh && $stock['available'] && ! $item['by_order']))
+          -                && ($this->category === '' || in_array((int) $this->category, $item['categories'], true))
+          -                && ($term === '' || str_contains(mb_strtolower(implode(' ', [
+          -                    $item['code'], $item['brand'], $item['model'], $item['name'],
+          -                ])), $term));
+          +            if ($stock === null || ($this->onlyAvailable && (! $fresh || ! $stock['available'] || $item['by_order']))
+          +                || ($this->category !== '' && ! in_array((int) $this->category, $item['categories'], true))) {
+          +                return false;
+          +            }
+          +
+          +            if (! $terms) {
+          +                return true;
+          +            }
+          +
+          +            $fields = [$item['code'], $item['brand'], $item['model'], $item['name'], $item['description'] ?? ''];
+          +            foreach ($item['features'] ?? [] as $feature) {
+          +                $fields[] = implode(' ', $feature);
+          +            }
+          +            $text = mb_strtolower(implode(' ', $fields));
+          +            foreach ($terms as $term) {
+          +                if (! str_contains($text, $term)) {
+          +                    return false;
+          +                }
+          +            }
+          +
+          +            return true;
+                   });
+ 
+                   $pages = max(1, (int) ceil($items->count() / 12));
+          diff --git a/back/app/Support/Catalog/IntellcomCatalog.php b/back/app/Support/Catalog/IntellcomCatalog.php
+          index 5e479c1..ca64a3d 100644
+          --- a/back/app/Support/Catalog/IntellcomCatalog.php
+          +++ b/back/app/Support/Catalog/IntellcomCatalog.php
+          @@ -223,9 +223,12 @@ private function stock(array $row): array
+ 
+               private function localized(mixed $field): string
+               {
+          -        foreach (is_array($field) ? [$field['ka'] ?? '', $field['en'] ?? ''] : [$field] as $value) {
+          +        foreach (is_array($field) ? [$field['ka'] ?? '', $field['en'] ?? '', $field['ru'] ?? ''] : [$field] as $value) {
+                       if (is_scalar($value) && filled($value)) {
+          -                return trim(html_entity_decode(strip_tags(str_ireplace(['<br>', '<br/>', '</p>'], "\n", (string) $value)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+          +                $text = trim(html_entity_decode(strip_tags(str_ireplace(['<br>', '<br/>', '</p>'], "\n", (string) $value)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+          +                if ($text !== '') {
+          +                    return $text;
+          +                }
+                       }
+                   }
+ 
+          @@ -367,7 +370,7 @@ private function product(array $row, bool $partner): array
+                       'code' => $row['code_id'],
+                       'model' => (string) $row['name'],
+                       'brand' => (string) $row['brand'],
+          -            'name' => (string) ($row['title']['ka'] ?? $row['title']['en'] ?? ''),
+          +            'name' => $this->localized($row['title'] ?? null),
+                       'categories' => $row['category_ids'] ?? [],
+                       'retail' => $this->price($row['price']),
+                       'cost' => $partner ? $this->price($row['price_partner'] ?? null) : null,
+          diff --git a/back/resources/views/filament/pages/intellcom-catalog.blade.php b/back/resources/views/filament/pages/intellcom-catalog.blade.php
+          index 431a6a5..af807dd 100644
+          --- a/back/resources/views/filament/pages/intellcom-catalog.blade.php
+          +++ b/back/resources/views/filament/pages/intellcom-catalog.blade.php
+          @@ -12,7 +12,7 @@
+                       <p role="alert">მონაცემები მოძველებულია. ფასები და მარაგები გამოჩნდება წარმატებული განახლების შემდეგ.</p>
+                   @endunless
+                   <div class="ic-filters">
+          -            <label>კოდი, ბრენდი, მოდელი ან დასახელება
+          +            <label>კოდი, მოდელი, ბრენდი ან მახასიათებელი
+                           <x-filament::input.wrapper><x-filament::input wire:model.live.debounce.500ms="search" maxlength="100" /></x-filament::input.wrapper>
+                       </label>
+                       <label>საწყობი
+          @@ -66,7 +66,10 @@
+                       .ic-nav button{min-width:40px;padding:8px;border-radius:10px;cursor:pointer}
+                       .ic-nav button:hover{border-color:#079dc3}
+                   </style>
+          -        <p>მოიძებნა {{ $count }} · გვერდი {{ $current }} / {{ $pages }}</p>
+          +        <p role="status" aria-live="polite">მოიძებნა {{ $count }} · გვერდი {{ $current }} / {{ $pages }}</p>
+          +        @if ($count === 0 && $total > 0)
+          +            <p>{{ $onlyAvailable && ! $fresh ? 'მარაგი ჯერ დაუდასტურებელია. მოხსენით ხელმისაწვდომობის ფილტრი ან აირჩიეთ სრული კატალოგი.' : 'შედეგი ვერ მოიძებნა. შეცვალეთ ძიება ან გაასუფთავეთ ფილტრები.' }}</p>
+          +        @endif
+                   <div class="ic-grid" wire:loading.class="opacity-50">
+                       @foreach ($items as $item)
+                           @php
+          diff --git a/back/tests/Feature/IntellcomCatalogTest.php b/back/tests/Feature/IntellcomCatalogTest.php
+          index 42d20a7..4f876dc 100644
+          --- a/back/tests/Feature/IntellcomCatalogTest.php
+          +++ b/back/tests/Feature/IntellcomCatalogTest.php
+          @@ -64,6 +64,7 @@ private function sequence(): void
+                   $one = $this->response(1, '01407');
+                   $two = $this->response(2, '01408');
+                   $one['meta']['generated_at'] = $two['meta']['generated_at'] = $time;
+          +        $two['data'][0]['title'] = ['ka' => '<p></p>', 'en' => '', 'ru' => 'Кабель'];
+                   $two['data'][0]['price'] = '1.01';
+                   $two['data'][0]['by_order'] = true;
+                   Http::fakeSequence()
+          @@ -185,7 +186,11 @@ public function test_only_panel_owner_can_read_cached_catalog_and_filter_stock()
+                       ->set('warehouse', 'tb')->assertSee('10+')
+                       ->assertSee('სადილერო ფასი')->assertSee('გასაყიდი ფასი')
+                       ->call('clearCatalogFilters')->assertSet('warehouse', '')->assertSet('onlyAvailable', false)
+          -            ->assertSee('01408');
+          +            ->assertSee('01408')
+          +            ->set('search', '305   tEsT ftp 01407')->assertSee('01407')->assertDontSee('01408')
+          +            ->set('search', 'КАБЕЛЬ')->assertSee('01408')->assertDontSee('01407')
+          +            ->set('search', 'no-such-item')->assertSee('შედეგი ვერ მოიძებნა')
+          +            ->call('clearCatalogFilters')->assertSee('01407')->assertSee('01408');
+                   Http::assertSentCount(4);
+               }
+           }
+          diff --git a/frontend/e2e/local-seo-coverage.spec.ts b/frontend/e2e/local-seo-coverage.spec.ts
+          index 1571d66..f8714c8 100644
+          --- a/frontend/e2e/local-seo-coverage.spec.ts
+          +++ b/frontend/e2e/local-seo-coverage.spec.ts
+          @@ -120,3 +120,14 @@ test("Local sitemap includes every additional indexable Tbilisi service", async
+                   expect(body).toContain("/services/" + slug + "/tbilisi");
+               }
+           });
+          +
+          +test("Georgian CCTV quote links to a priced local explanation without changing the CMS H1", async ({ page }) => {
+          +    const route = "/services/security-camera-installation";
+          +    await page.goto(route);
+          +    const link = page.getByRole("link", { name: "კამერების მონტაჟი თბილისში", exact: true }).first();
+          +    await expect(link).toHaveAttribute("href", route + "/tbilisi");
+          +    await link.click();
+          +    await expect(page).toHaveURL(/security-camera-installation\/tbilisi$/);
+          +    await expect(page.getByRole("heading", { level: 2, name: "რა ღირს კამერების მონტაჟი თბილისში?" })).toBeVisible();
+          +    await expect(page).toHaveTitle(/კამერების მონტაჟი თბილისში/);
+          +});
+          diff --git a/frontend/scripts/catalog-contact-smoke.mjs b/frontend/scripts/catalog-contact-smoke.mjs
+          index d0d2240..01e5371 100644
+          --- a/frontend/scripts/catalog-contact-smoke.mjs
+          +++ b/frontend/scripts/catalog-contact-smoke.mjs
+          @@ -67,6 +67,12 @@ try {
+                   const html = (await (await fetch(base+"/packages")).text()).split("<script>")[0];
+                   assert.equal((html.match(/<article[^>]+id="equipment-/g)||[]).length,12,"initial cards");
+                   assert.ok(html.includes("კატალოგის გვერდები"));
+          +        const json = [...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)].flatMap(m=>JSON.parse(m[1]));
+          +        const list = json.find(v=>v["@type"]==="CollectionPage")?.mainEntity;
+          +        assert.equal(list?.numberOfItems,26);
+          +        assert.equal(new Set(list.itemListElement.map(x=>x.url)).size,26);
+          +        assert.ok(list.itemListElement.every((x,i)=>x.position===i+1 && x.name && x.url.endsWith("/packages/equipment-"+(10000+i))));
+          +        console.log("Catalog HTML bytes",Buffer.byteLength(html),"JSON-LD bytes",Buffer.byteLength(JSON.stringify(list)));
+               }
+               if(!page) {
+                   console.log("PASS SSR enabled =",enabled);
+          @@ -92,7 +98,7 @@ try {
+                   await cards.nth(11).waitFor();
+                   assert.equal(await cards.count(),12);
+               }
+          -    for(const width of [360,1280]) for(const mode of ["light","dark"]) {
+          +    for(const width of [360,768,1280]) for(const mode of ["light","dark"]) {
+                   await page.setViewportSize({width,height:800});
+                   await page.emulateMedia({colorScheme:mode});
+                   for(const path of enabled?["/","/contact","/packages"]:["/"]){
+          diff --git a/frontend/src/app/packages/page.tsx b/frontend/src/app/packages/page.tsx
+          index 96f2cb7..b7c956f 100644
+          --- a/frontend/src/app/packages/page.tsx
+          +++ b/frontend/src/app/packages/page.tsx
+          @@ -107,7 +107,6 @@ export default async function PackagesPage({ searchParams }: PackagesPageProps)
+                       ? absoluteLocalizedUrl("/packages/" + encodeURIComponent(item.slug), locale)
+                       : pageUrl + "#" + encodeURIComponent(item.slug),
+                     name: item.title,
+          -          description: item.description,
+                   })),
+                 },
+               },
+          diff --git a/frontend/src/components/seo/PriorityServiceQuote.tsx b/frontend/src/components/seo/PriorityServiceQuote.tsx
+          index f6c9e18..9c8c592 100644
+          --- a/frontend/src/components/seo/PriorityServiceQuote.tsx
+          +++ b/frontend/src/components/seo/PriorityServiceQuote.tsx
+          @@ -39,6 +39,9 @@ export default async function PriorityServiceQuote({
+                                   მოითხოვეთ შეთავაზება
+                               </ConsultationTrigger>
+                               <LocalizedLink className="font-semibold text-primary hover:underline" href="/contact">დაგვიკავშირდით</LocalizedLink>
+          +                    {!tbilisi && slug === "security-camera-installation" && (
+          +                        <LocalizedLink className="font-semibold text-primary hover:underline" href="/services/security-camera-installation/tbilisi">კამერების მონტაჟი თბილისში</LocalizedLink>
+          +                    )}
+                               {packagesEnabled && slug === "security-camera-installation" && (
+                                   <LocalizedLink className="font-semibold text-primary hover:underline" href="/packages">კამერების კომპლექტები</LocalizedLink>
+                               )}
+          diff --git a/frontend/src/lib/priority-service-seo.ts b/frontend/src/lib/priority-service-seo.ts
+          index 2da7383..d76ad07 100644
+          --- a/frontend/src/lib/priority-service-seo.ts
+          +++ b/frontend/src/lib/priority-service-seo.ts
+          @@ -49,11 +49,11 @@ export const priorityServiceSeo: Readonly<Record<string, PriorityServiceCopy>> =
+           };
+ 
+           export const tbilisiCameraSeo = {
+          -    title: "კამერების მონტაჟი თბილისში — შეფასება და კომპლექტები",
+          -    description: "გჭირდებათ კამერების მონტაჟი თბილისში? შეარჩიეთ სისტემა სახლის, მაღაზიის, ოფისისა თუ საწყობისთვის. მოგვწერეთ ობიექტის დეტალები და მიიღეთ შეთავაზება.",
+          +    title: "კამერების მონტაჟი თბილისში — ფასი და კომპლექტები",
+          +    description: "შეადარეთ კამერების კომპლექტების ფასები. მონტაჟის ცალკე შესაფასებლად მოგვწერეთ თბილისის უბანი, ობიექტის ტიპი და რამდენი სივრცის კონტროლი გსურთ.",
+               heading: "კამერების მონტაჟი თბილისში",
+          -    intro: "თბილისში კამერების დაყენების შეთავაზებისთვის მოგვწერეთ ობიექტის უბანი, კამერების სასურველი რაოდენობა და მონტაჟის პირობები. თუ ძველი სისტემა გაქვთ, შეგვატყობინეთ ჩამწერისა და კამერების მოდელებიც.",
+          -    quoteHeading: "მონტაჟის შეთავაზება თქვენი ობიექტისთვის",
+          +    intro: "ერთნაირი კომპლექტის მონტაჟი ორ ობიექტზე შეიძლება სხვადასხვა თანხა დაჯდეს. მაგალითად, მაღაზიაში არსებული კაბელის გამოყენება შეიძლება, ეზოში კი ახალი ხაზის გაყვანა და მისი დაცვა გახდეს საჭირო. სამუშაოს ფასის შესაფასებლად მოგვწერეთ შემდეგი დეტალები.",
+          +    quoteHeading: "რა ღირს კამერების მონტაჟი თბილისში?",
+               quoteDetails: [
+                   "უბანი, ობიექტის ტიპი და კამერების სავარაუდო მდებარეობა.",
+                   "ობიექტის ფოტოები ან გეგმა, არსებული გაყვანილობა და ჩამწერი.",
+          AUDITPATCH
+          git apply --check /tmp/review.diff
+          git apply /tmp/review.diff
+          git diff --check
+          git diff --stat
+
+      - name: Reject committed OpenAI secrets
+        run: |
+          if git -C .. grep -nE 'sk-(proj|admin|svcacct)-[A-Za-z0-9_-]{20,}' -- .; then
+            echo 'A value matching an OpenAI API key pattern is committed to the repository.' >&2
+            exit 1
+          fi
+
+      - name: Verify runner PHP and Composer
+        run: |
+          php --version
+          composer --version
+          for extension in mbstring pdo_sqlite sqlite3 gd exif; do
+            php -r "exit(extension_loaded('${extension}') ? 0 : 1);" || {
+              echo "Missing required PHP extension: ${extension}" >&2
+              exit 1
             }
-            public function test_pdf() {
-              $iban='GE00TB0000000000000000';
-              $this->assertFalse(Estimate::approvedAccount('GE00TB0000000000000001'));
-              Estimate::storeAccount($iban);
-              $this->assertStringNotContainsString($iban, File::get(storage_path('app/private/invoices/beneficiary.enc')));
-              $this->assertSame($iban,Estimate::defaultAccount());
-              $input=['project_type'=>'cctv','client_name'=>'სატესტო მყიდველი','final_total'=>100,'calculation'=>['line_items'=>[['label'=>'კამერა','quantity'=>1,'unit'=>'ცალი','unit_cost'=>71.51,'sell_unit'=>100,'sell_total'=>100]]]];
-              $invoice=Estimate::create($input)->refresh();
-              $this->assertTrue($invoice->usesSupplierAccount());
-              $this->assertSame('Other',Estimate::create($input+['bank_name'=>'Other','bank_account'=>'TEST'])->refresh()->bank_name);
-              File::ensureDirectoryExists('synthetic');
-              file_put_contents('synthetic/invoice.pdf',app(\App\Support\Estimates\EstimatePdfDocument::class)->render($invoice));
-              file_put_contents('synthetic/warranty.pdf',\Barryvdh\DomPDF\Facade\Pdf::loadView('estimates.warranty',['number'=>'TEST','customer'=>'სატესტო ორგანიზაცია','lines'=>['კამერა × 1'],'serials'=>'TEST-001','start'=>\Carbon\CarbonImmutable::parse('2026-12-30'),'contact'=>[]])->output());
-            }
-          }
-          PHP
-          php artisan test --filter=SyntheticReviewTest
-      - uses: actions/upload-artifact@v4
+          done
+
+      - name: Validate Composer metadata
+        run: composer validate --strict --no-check-publish
+
+      - name: Reject tracked runtime uploads
+        run: |
+          if git ls-files 'storage/media-library/temp/**' | grep -q .; then
+            echo 'Temporary media-library uploads must not be committed.' >&2
+            exit 1
+          fi
+
+      - name: Install PHP dependencies
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
+        run: |
+          if composer install --no-interaction --prefer-dist --no-progress; then
+            exit 0
+          fi
+
+          sleep 20
+
+          if composer install --no-interaction --prefer-dist --no-progress; then
+            exit 0
+          fi
+
+          echo 'GitHub archive downloads are throttled; retrying the remaining locked packages from source.' >&2
+          composer install --no-interaction --prefer-source --no-progress
+
+
+      - name: Test on memory database and audit dependencies
+        run: |
+          composer audit --locked
+          vendor/bin/pint --test
+          php artisan test
+  full-stack-e2e:
+    name: Full-stack browser QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      APP_ENV: testing
+      APP_KEY: "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      APP_DEBUG: "false"
+      APP_URL: http://127.0.0.1:8000
+      FRONTEND_URL: http://127.0.0.1:3000
+      FRONTEND_URLS: http://127.0.0.1:3000
+      DB_CONNECTION: sqlite
+      DB_DATABASE: /tmp/safetech-e2e.sqlite
+      CACHE_STORE: array
+      SESSION_DRIVER: file
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      FILESYSTEM_DISK: local
+      SEED_DEMO_CONTENT: "false"
+      ADMIN_NAME: QA Admin
+      ADMIN_EMAIL: qa-admin@safetech.test
+      ADMIN_PASSWORD: SafeTechQaPass123!
+      BACKEND_API_URL: http://127.0.0.1:8000/api
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:8000/api
+      NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3000
+      AI_ASSISTANT_ENABLED: "true"
+      NEXT_PUBLIC_AI_ASSISTANT_ENABLED: "true"
+      REVALIDATE_SECRET: qa-release-candidate-revalidate-secret
+      E2E_BASE_URL: http://127.0.0.1:3000
+      E2E_API_BASE: http://127.0.0.1:8000/api
+      NEXT_TELEMETRY_DISABLED: "1"
+      NODE_OPTIONS: "--max-old-space-size=4096"
+      COMPOSER_MAX_PARALLEL_HTTP: "4"
+      COMPOSER_PROCESS_TIMEOUT: "1800"
+      XDEBUG_MODE: "off"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
         with:
-          name: synthetic-documents
-          path: back/synthetic/*.pdf
-          retention-days: 1
+          ref: 0e9f07d9e5c613dfedae7777c5fdb129dbcdd521
+          persist-credentials: false
+      - name: Verify and apply local changes to ephemeral workspace
+        working-directory: .
+        run: |
+          cat >/tmp/review.diff <<'AUDITPATCH'
+          diff --git a/back/app/Filament/Pages/IntellcomCatalogPage.php b/back/app/Filament/Pages/IntellcomCatalogPage.php
+          index c8a8bf0..dc648ba 100644
+          --- a/back/app/Filament/Pages/IntellcomCatalogPage.php
+          +++ b/back/app/Filament/Pages/IntellcomCatalogPage.php
+          @@ -55,16 +55,31 @@ protected function getViewData(): array
+                   $snapshot = app(IntellcomCatalog::class)->snapshot();
+                   $stamp = $snapshot['generated_at'] ?? 0;
+                   $fresh = $stamp >= time() - 3600 && $stamp <= time() + 300;
+          -        $term = mb_strtolower(trim($this->search));
+          -        $items = collect($snapshot['products'] ?? [])->filter(function (array $item) use ($term, $fresh): bool {
+          +        $terms = preg_split('/\s+/u', mb_strtolower(mb_substr($this->search, 0, 100)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+          +        $items = collect($snapshot['products'] ?? [])->filter(function (array $item) use ($terms, $fresh): bool {
+                       $stock = $this->warehouse === '' ? $item : ($item['stock'][$this->warehouse] ?? null);
+ 
+          -            return $stock !== null
+          -                && (! $this->onlyAvailable || ($fresh && $stock['available'] && ! $item['by_order']))
+          -                && ($this->category === '' || in_array((int) $this->category, $item['categories'], true))
+          -                && ($term === '' || str_contains(mb_strtolower(implode(' ', [
+          -                    $item['code'], $item['brand'], $item['model'], $item['name'],
+          -                ])), $term));
+          +            if ($stock === null || ($this->onlyAvailable && (! $fresh || ! $stock['available'] || $item['by_order']))
+          +                || ($this->category !== '' && ! in_array((int) $this->category, $item['categories'], true))) {
+          +                return false;
+          +            }
+          +
+          +            if (! $terms) {
+          +                return true;
+          +            }
+          +
+          +            $fields = [$item['code'], $item['brand'], $item['model'], $item['name'], $item['description'] ?? ''];
+          +            foreach ($item['features'] ?? [] as $feature) {
+          +                $fields[] = implode(' ', $feature);
+          +            }
+          +            $text = mb_strtolower(implode(' ', $fields));
+          +            foreach ($terms as $term) {
+          +                if (! str_contains($text, $term)) {
+          +                    return false;
+          +                }
+          +            }
+          +
+          +            return true;
+                   });
+ 
+                   $pages = max(1, (int) ceil($items->count() / 12));
+          diff --git a/back/app/Support/Catalog/IntellcomCatalog.php b/back/app/Support/Catalog/IntellcomCatalog.php
+          index 5e479c1..ca64a3d 100644
+          --- a/back/app/Support/Catalog/IntellcomCatalog.php
+          +++ b/back/app/Support/Catalog/IntellcomCatalog.php
+          @@ -223,9 +223,12 @@ private function stock(array $row): array
+ 
+               private function localized(mixed $field): string
+               {
+          -        foreach (is_array($field) ? [$field['ka'] ?? '', $field['en'] ?? ''] : [$field] as $value) {
+          +        foreach (is_array($field) ? [$field['ka'] ?? '', $field['en'] ?? '', $field['ru'] ?? ''] : [$field] as $value) {
+                       if (is_scalar($value) && filled($value)) {
+          -                return trim(html_entity_decode(strip_tags(str_ireplace(['<br>', '<br/>', '</p>'], "\n", (string) $value)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+          +                $text = trim(html_entity_decode(strip_tags(str_ireplace(['<br>', '<br/>', '</p>'], "\n", (string) $value)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+          +                if ($text !== '') {
+          +                    return $text;
+          +                }
+                       }
+                   }
+ 
+          @@ -367,7 +370,7 @@ private function product(array $row, bool $partner): array
+                       'code' => $row['code_id'],
+                       'model' => (string) $row['name'],
+                       'brand' => (string) $row['brand'],
+          -            'name' => (string) ($row['title']['ka'] ?? $row['title']['en'] ?? ''),
+          +            'name' => $this->localized($row['title'] ?? null),
+                       'categories' => $row['category_ids'] ?? [],
+                       'retail' => $this->price($row['price']),
+                       'cost' => $partner ? $this->price($row['price_partner'] ?? null) : null,
+          diff --git a/back/resources/views/filament/pages/intellcom-catalog.blade.php b/back/resources/views/filament/pages/intellcom-catalog.blade.php
+          index 431a6a5..af807dd 100644
+          --- a/back/resources/views/filament/pages/intellcom-catalog.blade.php
+          +++ b/back/resources/views/filament/pages/intellcom-catalog.blade.php
+          @@ -12,7 +12,7 @@
+                       <p role="alert">მონაცემები მოძველებულია. ფასები და მარაგები გამოჩნდება წარმატებული განახლების შემდეგ.</p>
+                   @endunless
+                   <div class="ic-filters">
+          -            <label>კოდი, ბრენდი, მოდელი ან დასახელება
+          +            <label>კოდი, მოდელი, ბრენდი ან მახასიათებელი
+                           <x-filament::input.wrapper><x-filament::input wire:model.live.debounce.500ms="search" maxlength="100" /></x-filament::input.wrapper>
+                       </label>
+                       <label>საწყობი
+          @@ -66,7 +66,10 @@
+                       .ic-nav button{min-width:40px;padding:8px;border-radius:10px;cursor:pointer}
+                       .ic-nav button:hover{border-color:#079dc3}
+                   </style>
+          -        <p>მოიძებნა {{ $count }} · გვერდი {{ $current }} / {{ $pages }}</p>
+          +        <p role="status" aria-live="polite">მოიძებნა {{ $count }} · გვერდი {{ $current }} / {{ $pages }}</p>
+          +        @if ($count === 0 && $total > 0)
+          +            <p>{{ $onlyAvailable && ! $fresh ? 'მარაგი ჯერ დაუდასტურებელია. მოხსენით ხელმისაწვდომობის ფილტრი ან აირჩიეთ სრული კატალოგი.' : 'შედეგი ვერ მოიძებნა. შეცვალეთ ძიება ან გაასუფთავეთ ფილტრები.' }}</p>
+          +        @endif
+                   <div class="ic-grid" wire:loading.class="opacity-50">
+                       @foreach ($items as $item)
+                           @php
+          diff --git a/back/tests/Feature/IntellcomCatalogTest.php b/back/tests/Feature/IntellcomCatalogTest.php
+          index 42d20a7..4f876dc 100644
+          --- a/back/tests/Feature/IntellcomCatalogTest.php
+          +++ b/back/tests/Feature/IntellcomCatalogTest.php
+          @@ -64,6 +64,7 @@ private function sequence(): void
+                   $one = $this->response(1, '01407');
+                   $two = $this->response(2, '01408');
+                   $one['meta']['generated_at'] = $two['meta']['generated_at'] = $time;
+          +        $two['data'][0]['title'] = ['ka' => '<p></p>', 'en' => '', 'ru' => 'Кабель'];
+                   $two['data'][0]['price'] = '1.01';
+                   $two['data'][0]['by_order'] = true;
+                   Http::fakeSequence()
+          @@ -185,7 +186,11 @@ public function test_only_panel_owner_can_read_cached_catalog_and_filter_stock()
+                       ->set('warehouse', 'tb')->assertSee('10+')
+                       ->assertSee('სადილერო ფასი')->assertSee('გასაყიდი ფასი')
+                       ->call('clearCatalogFilters')->assertSet('warehouse', '')->assertSet('onlyAvailable', false)
+          -            ->assertSee('01408');
+          +            ->assertSee('01408')
+          +            ->set('search', '305   tEsT ftp 01407')->assertSee('01407')->assertDontSee('01408')
+          +            ->set('search', 'КАБЕЛЬ')->assertSee('01408')->assertDontSee('01407')
+          +            ->set('search', 'no-such-item')->assertSee('შედეგი ვერ მოიძებნა')
+          +            ->call('clearCatalogFilters')->assertSee('01407')->assertSee('01408');
+                   Http::assertSentCount(4);
+               }
+           }
+          diff --git a/frontend/e2e/local-seo-coverage.spec.ts b/frontend/e2e/local-seo-coverage.spec.ts
+          index 1571d66..f8714c8 100644
+          --- a/frontend/e2e/local-seo-coverage.spec.ts
+          +++ b/frontend/e2e/local-seo-coverage.spec.ts
+          @@ -120,3 +120,14 @@ test("Local sitemap includes every additional indexable Tbilisi service", async
+                   expect(body).toContain("/services/" + slug + "/tbilisi");
+               }
+           });
+          +
+          +test("Georgian CCTV quote links to a priced local explanation without changing the CMS H1", async ({ page }) => {
+          +    const route = "/services/security-camera-installation";
+          +    await page.goto(route);
+          +    const link = page.getByRole("link", { name: "კამერების მონტაჟი თბილისში", exact: true }).first();
+          +    await expect(link).toHaveAttribute("href", route + "/tbilisi");
+          +    await link.click();
+          +    await expect(page).toHaveURL(/security-camera-installation\/tbilisi$/);
+          +    await expect(page.getByRole("heading", { level: 2, name: "რა ღირს კამერების მონტაჟი თბილისში?" })).toBeVisible();
+          +    await expect(page).toHaveTitle(/კამერების მონტაჟი თბილისში/);
+          +});
+          diff --git a/frontend/scripts/catalog-contact-smoke.mjs b/frontend/scripts/catalog-contact-smoke.mjs
+          index d0d2240..01e5371 100644
+          --- a/frontend/scripts/catalog-contact-smoke.mjs
+          +++ b/frontend/scripts/catalog-contact-smoke.mjs
+          @@ -67,6 +67,12 @@ try {
+                   const html = (await (await fetch(base+"/packages")).text()).split("<script>")[0];
+                   assert.equal((html.match(/<article[^>]+id="equipment-/g)||[]).length,12,"initial cards");
+                   assert.ok(html.includes("კატალოგის გვერდები"));
+          +        const json = [...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)].flatMap(m=>JSON.parse(m[1]));
+          +        const list = json.find(v=>v["@type"]==="CollectionPage")?.mainEntity;
+          +        assert.equal(list?.numberOfItems,26);
+          +        assert.equal(new Set(list.itemListElement.map(x=>x.url)).size,26);
+          +        assert.ok(list.itemListElement.every((x,i)=>x.position===i+1 && x.name && x.url.endsWith("/packages/equipment-"+(10000+i))));
+          +        console.log("Catalog HTML bytes",Buffer.byteLength(html),"JSON-LD bytes",Buffer.byteLength(JSON.stringify(list)));
+               }
+               if(!page) {
+                   console.log("PASS SSR enabled =",enabled);
+          @@ -92,7 +98,7 @@ try {
+                   await cards.nth(11).waitFor();
+                   assert.equal(await cards.count(),12);
+               }
+          -    for(const width of [360,1280]) for(const mode of ["light","dark"]) {
+          +    for(const width of [360,768,1280]) for(const mode of ["light","dark"]) {
+                   await page.setViewportSize({width,height:800});
+                   await page.emulateMedia({colorScheme:mode});
+                   for(const path of enabled?["/","/contact","/packages"]:["/"]){
+          diff --git a/frontend/src/app/packages/page.tsx b/frontend/src/app/packages/page.tsx
+          index 96f2cb7..b7c956f 100644
+          --- a/frontend/src/app/packages/page.tsx
+          +++ b/frontend/src/app/packages/page.tsx
+          @@ -107,7 +107,6 @@ export default async function PackagesPage({ searchParams }: PackagesPageProps)
+                       ? absoluteLocalizedUrl("/packages/" + encodeURIComponent(item.slug), locale)
+                       : pageUrl + "#" + encodeURIComponent(item.slug),
+                     name: item.title,
+          -          description: item.description,
+                   })),
+                 },
+               },
+          diff --git a/frontend/src/components/seo/PriorityServiceQuote.tsx b/frontend/src/components/seo/PriorityServiceQuote.tsx
+          index f6c9e18..9c8c592 100644
+          --- a/frontend/src/components/seo/PriorityServiceQuote.tsx
+          +++ b/frontend/src/components/seo/PriorityServiceQuote.tsx
+          @@ -39,6 +39,9 @@ export default async function PriorityServiceQuote({
+                                   მოითხოვეთ შეთავაზება
+                               </ConsultationTrigger>
+                               <LocalizedLink className="font-semibold text-primary hover:underline" href="/contact">დაგვიკავშირდით</LocalizedLink>
+          +                    {!tbilisi && slug === "security-camera-installation" && (
+          +                        <LocalizedLink className="font-semibold text-primary hover:underline" href="/services/security-camera-installation/tbilisi">კამერების მონტაჟი თბილისში</LocalizedLink>
+          +                    )}
+                               {packagesEnabled && slug === "security-camera-installation" && (
+                                   <LocalizedLink className="font-semibold text-primary hover:underline" href="/packages">კამერების კომპლექტები</LocalizedLink>
+                               )}
+          diff --git a/frontend/src/lib/priority-service-seo.ts b/frontend/src/lib/priority-service-seo.ts
+          index 2da7383..d76ad07 100644
+          --- a/frontend/src/lib/priority-service-seo.ts
+          +++ b/frontend/src/lib/priority-service-seo.ts
+          @@ -49,11 +49,11 @@ export const priorityServiceSeo: Readonly<Record<string, PriorityServiceCopy>> =
+           };
+ 
+           export const tbilisiCameraSeo = {
+          -    title: "კამერების მონტაჟი თბილისში — შეფასება და კომპლექტები",
+          -    description: "გჭირდებათ კამერების მონტაჟი თბილისში? შეარჩიეთ სისტემა სახლის, მაღაზიის, ოფისისა თუ საწყობისთვის. მოგვწერეთ ობიექტის დეტალები და მიიღეთ შეთავაზება.",
+          +    title: "კამერების მონტაჟი თბილისში — ფასი და კომპლექტები",
+          +    description: "შეადარეთ კამერების კომპლექტების ფასები. მონტაჟის ცალკე შესაფასებლად მოგვწერეთ თბილისის უბანი, ობიექტის ტიპი და რამდენი სივრცის კონტროლი გსურთ.",
+               heading: "კამერების მონტაჟი თბილისში",
+          -    intro: "თბილისში კამერების დაყენების შეთავაზებისთვის მოგვწერეთ ობიექტის უბანი, კამერების სასურველი რაოდენობა და მონტაჟის პირობები. თუ ძველი სისტემა გაქვთ, შეგვატყობინეთ ჩამწერისა და კამერების მოდელებიც.",
+          -    quoteHeading: "მონტაჟის შეთავაზება თქვენი ობიექტისთვის",
+          +    intro: "ერთნაირი კომპლექტის მონტაჟი ორ ობიექტზე შეიძლება სხვადასხვა თანხა დაჯდეს. მაგალითად, მაღაზიაში არსებული კაბელის გამოყენება შეიძლება, ეზოში კი ახალი ხაზის გაყვანა და მისი დაცვა გახდეს საჭირო. სამუშაოს ფასის შესაფასებლად მოგვწერეთ შემდეგი დეტალები.",
+          +    quoteHeading: "რა ღირს კამერების მონტაჟი თბილისში?",
+               quoteDetails: [
+                   "უბანი, ობიექტის ტიპი და კამერების სავარაუდო მდებარეობა.",
+                   "ობიექტის ფოტოები ან გეგმა, არსებული გაყვანილობა და ჩამწერი.",
+          AUDITPATCH
+          git apply --check /tmp/review.diff
+          git apply /tmp/review.diff
+          git diff --check
+          git diff --stat
+
+      - name: Reject committed OpenAI secrets
+        run: |
+          if git grep -nE 'sk-(proj|admin|svcacct)-[A-Za-z0-9_-]{20,}' -- .; then
+            echo 'A value matching an OpenAI API key pattern is committed to the repository.' >&2
+            exit 1
+          fi
+
+      - name: Verify runner PHP, Composer and Node.js
+        run: |
+          php --version
+          composer --version
+          node --version
+          npm --version
+          node -e 'const major = Number(process.versions.node.split(".")[0]); if (major < 22) process.exit(1)'
+          for extension in mbstring pdo_sqlite sqlite3 gd exif; do
+            php -r "exit(extension_loaded('${extension}') ? 0 : 1);" || {
+              echo "Missing required PHP extension: ${extension}" >&2
+              exit 1
+            }
+          done
+
+      - name: Install backend dependencies
+        working-directory: back
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
+        run: |
+          if composer install --no-interaction --prefer-dist --no-progress; then
+            exit 0
+          fi
+
+          sleep 20
+
+          if composer install --no-interaction --prefer-dist --no-progress; then
+            exit 0
+          fi
+
+          echo 'GitHub archive downloads are throttled; retrying the remaining locked packages from source.' >&2
+          composer install --no-interaction --prefer-source --no-progress
+
+      - name: Prepare seeded QA database
+        working-directory: back
+        run: |
+          rm -f /tmp/safetech-e2e.sqlite
+          touch /tmp/safetech-e2e.sqlite
+          php artisan migrate:fresh --seed --force
+          php artisan safetech:local-seo-audit --strict
+          php artisan tinker --execute="\
+          \$category = App\\Models\\ProjectCategory::query()->updateOrCreate(['slug' => 'qa-project-category'], ['name' => 'QA Project Category', 'sort_order' => 999]); \
+          App\\Models\\Project::query()->updateOrCreate(['slug' => 'qa-release-project'], ['title' => 'QA Release Project', 'excerpt' => 'Release candidate project route probe.', 'content' => 'Release candidate project route probe content.', 'category_id' => \$category->id, 'is_published' => true, 'published_at' => now(), 'video_url' => 'https://youtube.com/shorts/JMO-UtBYR7Y', 'sort_order' => 999, 'results' => [['value' => '13 cameras; 10 originally installed; 3 added later', 'title' => 'Project results', 'description' => 'Verified cameras installed.', 'accent' => 'primary']], 'specs' => [['value' => '13 cameras; 10 initial; 3 additional', 'label' => 'Camera coverage']], 'challenges' => [['title' => 'Project challenge', 'description' => 'Additional camera coverage required.']], 'solutions' => [['title' => 'Project solution', 'description' => 'Install the additional cameras.']], 'process' => [['title' => 'Installation', 'description' => 'Install and verify the system.']]]); \
+          \$localService = App\\Models\\Service::query()->publiclyVisible()->orderBy('sort_order')->orderBy('id')->firstOrFail(); \
+          App\\Models\\LocalServiceLanding::query()->updateOrCreate(['service_id' => \$localService->id, 'location_slug' => 'qa-tbilisi'], ['location_name' => 'Tbilisi', 'title' => 'QA Local Service Tbilisi', 'excerpt' => 'Release candidate Local SEO route probe.', 'content' => 'Release candidate Local SEO route probe content with enough detail for an indexable service landing.', 'primary_keyword' => 'qa local service tbilisi', 'keywords' => ['qa local service', 'tbilisi'], 'is_published' => true, 'noindex' => false, 'published_at' => now(), 'sort_order' => 999]); \
+          App\\Models\\Page::query()->updateOrCreate(['slug' => 'qa-dynamic-page'], ['title' => 'QA Dynamic Page', 'excerpt' => 'Release candidate dynamic page route probe.', 'content' => 'Release candidate dynamic page route probe content.', 'is_published' => true, 'noindex' => true, 'published_at' => now(), 'sort_order' => 999]); \
+          App\\Models\\ReviewInvitation::query()->updateOrCreate(['token' => 'qa-review-desktop'], ['recipient_name' => 'Desktop QA', 'is_active' => true]); \
+          App\\Models\\ReviewInvitation::query()->updateOrCreate(['token' => 'qa-review-mobile'], ['recipient_name' => 'Mobile QA', 'is_active' => true]); \
+          App\\Models\\ReviewInvitation::query()->updateOrCreate(['token' => 'qa-review-route'], ['recipient_name' => 'Localized Route QA', 'is_active' => true]);"
+
+      - name: Verify CMS upload pipeline
+        working-directory: back
+        run: php artisan cms:upload-smoke
+
+      - name: Seed isolated fresh and expired PDF price fixtures
+        working-directory: back
+        env:
+          CACHE_STORE: file
+        run: |
+          test "$APP_ENV" = testing
+          test "$DB_DATABASE" = /tmp/safetech-e2e.sqlite
+          php artisan tinker --execute='
+            throw_unless(app()->environment("testing") && config("cache.default") === "file");
+            $today = now("Asia/Tbilisi");
+            cache()->put("supplier:tick", 1, 3600);
+            foreach ([14378 => 11800, 14298 => 29100, 19983 => 107600] as $sku => $price) {
+                cache()->put("supplier:v1:".$sku, [
+                    "available" => true, "tetri" => $price,
+                    "date" => $sku === 19983 ? $today->copy()->subDays(9)->toDateString() : $today->toDateString(),
+                ], 3600);
+            }'
+
+      - name: Start Laravel API
+        working-directory: back
+        env:
+          CACHE_STORE: file
+        run: |
+          php artisan serve --host=127.0.0.1 --port=8000 > /tmp/safetech-laravel.log 2>&1 &
+          echo $! > /tmp/safetech-laravel.pid
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/api/health >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/safetech-laravel.log
+          exit 1
+
+      - name: Verify fresh equipment PDF and reject expired equipment PDF
+        run: |
+          api=http://127.0.0.1:8000/api/service-packages
+          curl --fail --silent --show-error "$api/equipment-starter-2/pdf?locale=ka&installation=0" -o /tmp/qa-kit.pdf
+          test "$(head -c 5 /tmp/qa-kit.pdf)" = "%PDF-"
+          status=$(curl --silent --show-error -o /dev/null -w '%{http_code}' "$api/equipment-19983/pdf?locale=ka&installation=0")
+          test "$status" = 404
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Check production packages
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+      - name: Install Playwright test runner
+        working-directory: frontend
+        run: |
+          npm install --no-save --package-lock=false @playwright/test@1.55.0
+          npx playwright install --with-deps chromium
+
+      - name: Add CI-only runtime error probe
+        working-directory: frontend
+        run: |
+          mkdir -p src/app/qa-runtime-error
+          cat > src/app/qa-runtime-error/page.tsx <<'EOF'
+          export const dynamic = "force-dynamic";
+
+          export default function QaRuntimeErrorProbe() {
+              throw new Error("Intentional release-candidate runtime error probe.");
+          }
+          EOF
+
+      - name: Build frontend against seeded API
+        working-directory: frontend
+        run: npm run build -- --webpack
+
+      - name: Start Next.js
+        working-directory: frontend
+        run: |
+          npm run start -- -p 3000 > /tmp/safetech-next.log 2>&1 &
+          echo $! > /tmp/safetech-next.pid
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:3000/ >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/safetech-next.log
+          exit 1
+
+      - name: Run sitemap-wide Google SEO audit
+        working-directory: frontend
+        env:
+          SEO_REQUIRE_GE_DOMAIN: "false"
+        run: SEO_BASE_URL=http://127.0.0.1:3000 npm run seo:smoke
+
+      - name: Measure local mobile performance
+        id: perf
+        working-directory: frontend
+        run: |
+          npx --yes lighthouse@12.8.2 http://127.0.0.1:3000/packages --chrome-flags="--headless" --quiet --output=json --output-path=/tmp/lh.json
+          node -e 'const l=require("/tmp/lh.json"); console.log("Metrics",l.finalDisplayedUrl,Object.fromEntries(Object.entries(l.categories).map(([k,v])=>[k,v.score])),Object.fromEntries(["largest-contentful-paint","cumulative-layout-shift","server-response-time","total-blocking-time"].map(k=>[k,l.audits[k].numericValue])))'
+      - name: Synthetic catalog across sizes
+        if: success() || failure()
+        working-directory: frontend
+        run: |
+          node scripts/catalog-contact-smoke.mjs
+          node scripts/catalog-contact-smoke.mjs --disabled
+      - name: Run desktop mobile multilingual browser matrix
+        if: success() || failure()
+        working-directory: frontend
+        run: npx playwright test
+
+      - name: Verify CMS cache invalidation end to end
+        if: success() || failure()
+        run: |
+          curl --fail --silent http://127.0.0.1:3000/services > /tmp/services-before.html
+          if grep -q 'qa-cache-service' /tmp/services-before.html; then
+            echo 'QA cache probe unexpectedly existed before mutation.' >&2
+            exit 1
+          fi
+
+          (
+            cd back
+            php artisan tinker --execute="App\\Models\\Service::query()->updateOrCreate(['slug' => 'qa-cache-service'], ['name' => 'QA Cache Service', 'title' => 'QA Cache Service', 'description' => 'QA cache invalidation probe.', 'seo_description' => 'QA cache invalidation probe.', 'is_published' => true, 'sort_order' => 9999]);"
+          )
+
+          curl --fail --silent \
+            -H 'Content-Type: application/json' \
+            -H 'x-secret: qa-release-candidate-revalidate-secret' \
+            -d '{"tag":"cms","path":"/services"}' \
+            http://127.0.0.1:3000/api/revalidate > /tmp/revalidate.json
+
+          grep -q '"success":true' /tmp/revalidate.json
+
+          for attempt in $(seq 1 20); do
+            curl --fail --silent "http://127.0.0.1:3000/services?qa_cache_probe=${attempt}" > /tmp/services-after.html
+            if grep -q 'qa-cache-service' /tmp/services-after.html; then
+              exit 0
+            fi
+            sleep 1
+          done
+
+          cat /tmp/revalidate.json
+          echo 'CMS cache invalidation did not expose the newly published service.' >&2
+          exit 1
+
+  comparison:
+    name: Baseline mobile performance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      APP_ENV: testing
+      APP_KEY: "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      APP_DEBUG: "false"
+      APP_URL: http://127.0.0.1:8000
+      FRONTEND_URL: http://127.0.0.1:3000
+      FRONTEND_URLS: http://127.0.0.1:3000
+      DB_CONNECTION: sqlite
+      DB_DATABASE: /tmp/safetech-e2e.sqlite
+      CACHE_STORE: array
+      SESSION_DRIVER: file
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      FILESYSTEM_DISK: local
+      SEED_DEMO_CONTENT: "false"
+      ADMIN_NAME: QA Admin
+      ADMIN_EMAIL: qa-admin@safetech.test
+      ADMIN_PASSWORD: SafeTechQaPass123!
+      BACKEND_API_URL: http://127.0.0.1:8000/api
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:8000/api
+      NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3000
+      AI_ASSISTANT_ENABLED: "true"
+      NEXT_PUBLIC_AI_ASSISTANT_ENABLED: "true"
+      REVALIDATE_SECRET: qa-release-candidate-revalidate-secret
+      E2E_BASE_URL: http://127.0.0.1:3000
+      E2E_API_BASE: http://127.0.0.1:8000/api
+      NEXT_TELEMETRY_DISABLED: "1"
+      NODE_OPTIONS: "--max-old-space-size=4096"
+      COMPOSER_MAX_PARALLEL_HTTP: "4"
+      COMPOSER_PROCESS_TIMEOUT: "1800"
+      XDEBUG_MODE: "off"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: 0e9f07d9e5c613dfedae7777c5fdb129dbcdd521
+          persist-credentials: false
+
+      - name: Reject committed OpenAI secrets
+        run: |
+          if git grep -nE 'sk-(proj|admin|svcacct)-[A-Za-z0-9_-]{20,}' -- .; then
+            echo 'A value matching an OpenAI API key pattern is committed to the repository.' >&2
+            exit 1
+          fi
+
+      - name: Verify runner PHP, Composer and Node.js
+        run: |
+          php --version
+          composer --version
+          node --version
+          npm --version
+          node -e 'const major = Number(process.versions.node.split(".")[0]); if (major < 22) process.exit(1)'
+          for extension in mbstring pdo_sqlite sqlite3 gd exif; do
+            php -r "exit(extension_loaded('${extension}') ? 0 : 1);" || {
+              echo "Missing required PHP extension: ${extension}" >&2
+              exit 1
+            }
+          done
+
+      - name: Install backend dependencies
+        working-directory: back
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
+        run: |
+          if composer install --no-interaction --prefer-dist --no-progress; then
+            exit 0
+          fi
+
+          sleep 20
+
+          if composer install --no-interaction --prefer-dist --no-progress; then
+            exit 0
+          fi
+
+          echo 'GitHub archive downloads are throttled; retrying the remaining locked packages from source.' >&2
+          composer install --no-interaction --prefer-source --no-progress
+
+      - name: Prepare seeded QA database
+        working-directory: back
+        run: |
+          rm -f /tmp/safetech-e2e.sqlite
+          touch /tmp/safetech-e2e.sqlite
+          php artisan migrate:fresh --seed --force
+          php artisan safetech:local-seo-audit --strict
+          php artisan tinker --execute="\
+          \$category = App\\Models\\ProjectCategory::query()->updateOrCreate(['slug' => 'qa-project-category'], ['name' => 'QA Project Category', 'sort_order' => 999]); \
+          App\\Models\\Project::query()->updateOrCreate(['slug' => 'qa-release-project'], ['title' => 'QA Release Project', 'excerpt' => 'Release candidate project route probe.', 'content' => 'Release candidate project route probe content.', 'category_id' => \$category->id, 'is_published' => true, 'published_at' => now(), 'video_url' => 'https://youtube.com/shorts/JMO-UtBYR7Y', 'sort_order' => 999, 'results' => [['value' => '13 cameras; 10 originally installed; 3 added later', 'title' => 'Project results', 'description' => 'Verified cameras installed.', 'accent' => 'primary']], 'specs' => [['value' => '13 cameras; 10 initial; 3 additional', 'label' => 'Camera coverage']], 'challenges' => [['title' => 'Project challenge', 'description' => 'Additional camera coverage required.']], 'solutions' => [['title' => 'Project solution', 'description' => 'Install the additional cameras.']], 'process' => [['title' => 'Installation', 'description' => 'Install and verify the system.']]]); \
+          \$localService = App\\Models\\Service::query()->publiclyVisible()->orderBy('sort_order')->orderBy('id')->firstOrFail(); \
+          App\\Models\\LocalServiceLanding::query()->updateOrCreate(['service_id' => \$localService->id, 'location_slug' => 'qa-tbilisi'], ['location_name' => 'Tbilisi', 'title' => 'QA Local Service Tbilisi', 'excerpt' => 'Release candidate Local SEO route probe.', 'content' => 'Release candidate Local SEO route probe content with enough detail for an indexable service landing.', 'primary_keyword' => 'qa local service tbilisi', 'keywords' => ['qa local service', 'tbilisi'], 'is_published' => true, 'noindex' => false, 'published_at' => now(), 'sort_order' => 999]); \
+          App\\Models\\Page::query()->updateOrCreate(['slug' => 'qa-dynamic-page'], ['title' => 'QA Dynamic Page', 'excerpt' => 'Release candidate dynamic page route probe.', 'content' => 'Release candidate dynamic page route probe content.', 'is_published' => true, 'noindex' => true, 'published_at' => now(), 'sort_order' => 999]); \
+          App\\Models\\ReviewInvitation::query()->updateOrCreate(['token' => 'qa-review-desktop'], ['recipient_name' => 'Desktop QA', 'is_active' => true]); \
+          App\\Models\\ReviewInvitation::query()->updateOrCreate(['token' => 'qa-review-mobile'], ['recipient_name' => 'Mobile QA', 'is_active' => true]); \
+          App\\Models\\ReviewInvitation::query()->updateOrCreate(['token' => 'qa-review-route'], ['recipient_name' => 'Localized Route QA', 'is_active' => true]);"
+
+      - name: Verify CMS upload pipeline
+        working-directory: back
+        run: php artisan cms:upload-smoke
+
+      - name: Seed isolated fresh and expired PDF price fixtures
+        working-directory: back
+        env:
+          CACHE_STORE: file
+        run: |
+          test "$APP_ENV" = testing
+          test "$DB_DATABASE" = /tmp/safetech-e2e.sqlite
+          php artisan tinker --execute='
+            throw_unless(app()->environment("testing") && config("cache.default") === "file");
+            $today = now("Asia/Tbilisi");
+            cache()->put("supplier:tick", 1, 3600);
+            foreach ([14378 => 11800, 14298 => 29100, 19983 => 107600] as $sku => $price) {
+                cache()->put("supplier:v1:".$sku, [
+                    "available" => true, "tetri" => $price,
+                    "date" => $sku === 19983 ? $today->copy()->subDays(9)->toDateString() : $today->toDateString(),
+                ], 3600);
+            }'
+
+      - name: Start Laravel API
+        working-directory: back
+        env:
+          CACHE_STORE: file
+        run: |
+          php artisan serve --host=127.0.0.1 --port=8000 > /tmp/safetech-laravel.log 2>&1 &
+          echo $! > /tmp/safetech-laravel.pid
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/api/health >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/safetech-laravel.log
+          exit 1
+
+      - name: Verify fresh equipment PDF and reject expired equipment PDF
+        run: |
+          api=http://127.0.0.1:8000/api/service-packages
+          curl --fail --silent --show-error "$api/equipment-starter-2/pdf?locale=ka&installation=0" -o /tmp/qa-kit.pdf
+          test "$(head -c 5 /tmp/qa-kit.pdf)" = "%PDF-"
+          status=$(curl --silent --show-error -o /dev/null -w '%{http_code}' "$api/equipment-19983/pdf?locale=ka&installation=0")
+          test "$status" = 404
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Check production packages
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+      - name: Install Playwright test runner
+        working-directory: frontend
+        run: |
+          npm install --no-save --package-lock=false @playwright/test@1.55.0
+          npx playwright install --with-deps chromium
+
+      - name: Add CI-only runtime error probe
+        working-directory: frontend
+        run: |
+          mkdir -p src/app/qa-runtime-error
+          cat > src/app/qa-runtime-error/page.tsx <<'EOF'
+          export const dynamic = "force-dynamic";
+
+          export default function QaRuntimeErrorProbe() {
+              throw new Error("Intentional release-candidate runtime error probe.");
+          }
+          EOF
+
+      - name: Build frontend against seeded API
+        working-directory: frontend
+        run: npm run build -- --webpack
+
+      - name: Start Next.js
+        working-directory: frontend
+        run: |
+          npm run start -- -p 3000 > /tmp/safetech-next.log 2>&1 &
+          echo $! > /tmp/safetech-next.pid
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:3000/ >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/safetech-next.log
+          exit 1
+
+      - name: Run sitemap-wide Google SEO audit
+        working-directory: frontend
+        env:
+          SEO_REQUIRE_GE_DOMAIN: "false"
+        run: SEO_BASE_URL=http://127.0.0.1:3000 npm run seo:smoke
+
+      - name: Measure local mobile performance
+        id: perf
+        working-directory: frontend
+        run: |
+          npx --yes lighthouse@12.8.2 http://127.0.0.1:3000/packages --chrome-flags="--headless" --quiet --output=json --output-path=/tmp/lh.json
+          node -e 'const l=require("/tmp/lh.json"); console.log("Metrics",l.finalDisplayedUrl,Object.fromEntries(Object.entries(l.categories).map(([k,v])=>[k,v.score])),Object.fromEntries(["largest-contentful-paint","cumulative-layout-shift","server-response-time","total-blocking-time"].map(k=>[k,l.audits[k].numericValue])))'
