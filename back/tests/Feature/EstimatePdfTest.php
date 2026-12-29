@@ -94,6 +94,7 @@ class EstimatePdfTest extends TestCase
             'client_name' => 'კლიენტი',
             'project_type' => 'service',
             'project_title' => 'დომოფონის პროექტი',
+            'payment_status' => 'unpaid',
             'location' => 'თბილისი',
             'final_total' => 1500,
             'notes' => 'შიდა თვითღირებულება და მომწოდებლის პირადი შენიშვნა',
@@ -132,6 +133,8 @@ class EstimatePdfTest extends TestCase
 
         $this->assertStringContainsString('შეთავაზება მოქმედებს 7 დღე.', $html);
         $this->assertStringContainsString('34 ბინა · 1 კარი', $html);
+        $this->assertStringContainsString('>გადასახდელი</td>', $html);
+        $this->assertStringNotContainsString('unpaid', $html);
         $this->assertStringNotContainsString('შიდა თვითღირებულება', $html);
         $this->assertStringContainsString('ხელობის საფასური', $html);
         $this->assertStringContainsString('სრული ღირებულება', $html);
