@@ -95,6 +95,33 @@ class IntellcomCatalogTest extends TestCase
         $this->assertSame($snapshot, $catalog->snapshot());
     }
 
+    public function test_rollover_discards_partial_results_and_restarts_after_the_pause_once(): void
+    {
+        $first = $this->response(1, '00001');
+        $first['meta']['generated_at'] = now()->subMinutes(5)->toIso8601String();
+        $new = $this->response(1, '00002');
+        $last = $this->response(2, '00003');
+        $last['meta']['generated_at'] = $new['meta']['generated_at'];
+        Http::fakeSequence()
+            ->push(['data' => []])->push(['data' => []])->push($first)->push($last)
+            ->push(['data' => []])->push(['data' => []])->push($new)->push($last);
+
+        $catalog = app(IntellcomCatalog::class);
+        $this->artisan('catalog:sync-intellcom')->assertFailed();
+        $this->assertNull($catalog->snapshot());
+        $this->artisan('catalog:sync-intellcom --rollover-retry')->assertSuccessful();
+        Http::assertSentCount(4);
+
+        $this->travel(6)->minutes();
+        $this->assertTrue($catalog->retryDue());
+        $this->artisan('catalog:sync-intellcom --rollover-retry')->assertSuccessful();
+        $this->assertSame(['00002', '00003'], array_keys($catalog->snapshot()['products']));
+        $this->travel(6)->minutes();
+        $this->assertFalse($catalog->retryDue());
+        $this->artisan('catalog:sync-intellcom --rollover-retry')->assertSuccessful();
+        Http::assertSentCount(8);
+    }
+
     public function test_without_contragent_no_partner_price_is_stored(): void
     {
         config(['intellcom.contragent' => null]);

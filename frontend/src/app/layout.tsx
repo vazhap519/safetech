@@ -51,7 +51,7 @@ const siteFont = localFont({
     display: "optional",
     fallback: ["Segoe UI", "Arial", "sans-serif"],
     adjustFontFallback: "Arial",
-    preload: true,
+    preload: false,
     variable: "--font-site",
 });
 
