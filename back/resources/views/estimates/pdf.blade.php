@@ -331,12 +331,16 @@
     @endif
 
     @if($estimate->bank_name || $estimate->bank_account || $paymentQr)
-        <table class="meta" style="margin-top: 22px;">
+        <table class="meta" style="margin-top:22px;page-break-inside:avoid;background:#eff7fa;border-left:4px solid #047995;width:100%">
             <tr>
-                <td>
-                    <strong>გადახდის რეკვიზიტები</strong><br>
-                    @if($estimate->bank_name){{ $estimate->bank_name }}<br>@endif
-                    @if($estimate->bank_account){{ $estimate->bank_account }}<br>@endif
+                <td style="padding:14px;line-height:1.75">
+                    <strong style="color:#064364">გადახდის რეკვიზიტები</strong><br>
+                    @if($estimate->usesSupplierAccount())
+                        მიმღები · {{ $estimate::SUPPLIER }}<br>
+                        ბანკის კოდი · {{ $estimate::SWIFT }}<br>
+                    @endif
+                    @if($estimate->bank_name)მიმღები ბანკი · {{ $estimate->bank_name }}<br>@endif
+                    @if($estimate->bank_account)IBAN · <strong>{{ $estimate->bank_account }}</strong><br>@endif
                     დანიშნულება: {{ $estimate->payment_reference ?: $estimate->estimate_number }}
                 </td>
                 @if($paymentQr)<td style="text-align:right"><img src="{{ $paymentQr }}" alt="Payment QR" width="110" height="110"></td>@endif
