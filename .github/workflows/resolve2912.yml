@@ -1,4 +1,4 @@
-name: Synthetic warehouse and document checks
+name: Resolve OpenSpout security update in isolation
 on:
   push:
     branches: [audit-safe-2912]
@@ -26,71 +26,23 @@ jobs:
           DB_DATABASE: ":memory:"
           MAIL_MAILER: array
         run: |
-          export APP_KEY="base64:$(openssl rand -base64 32)"
-          composer install --prefer-dist --no-interaction --no-progress
+          cp composer.lock before.lock
+          composer update openspout/openspout --with-all-dependencies --minimal-changes --no-install --no-plugins --no-scripts --no-interaction
+          composer audit --locked
+          composer validate --no-check-publish
           python3 - <<'PY'
-          from pathlib import Path
-          from hashlib import sha256
-          import re
-          p=Path('app/Models/Estimate.php')
-          src,n=re.subn("hash_equals\\('[0-9a-f]{64}'", "hash_equals('"+sha256(b'GE00TB0000000000000000').hexdigest()+"'",p.read_text())
-          assert n==1
-          p.write_text(src)
+          import json
+          def versions(path):
+              data=json.load(open(path))
+              return {p['name']:p['version'] for p in data['packages']+data['packages-dev']}
+          a,b=versions('before.lock'),versions('composer.lock')
+          for k in sorted(a.keys()|b.keys()):
+              if a.get(k)!=b.get(k): print(k,a.get(k),b.get(k))
           PY
-          cat >tests/Feature/SyntheticReviewTest.php <<'PHP'
-          <?php
-          namespace Tests\Feature;
-          use App\Models\Estimate;
-          use App\Models\User;
-          use Illuminate\Support\Facades\Crypt;
-          use Illuminate\Support\Facades\File;
-          use Illuminate\Support\Facades\Http;
-          use App\Filament\Pages\IntellcomCatalogPage;
-          use Livewire\Livewire;
-          class SyntheticReviewTest extends \Tests\TestCase {
-            use \Illuminate\Foundation\Testing\RefreshDatabase;
-            public function test_catalog() {
-              Http::preventStrayRequests();
-              config(['intellcom.enabled'=>true,'intellcom.key'=>'synthetic','intellcom.contragent'=>'demo']);
-              $owner=User::factory()->create(['is_admin'=>true]);
-              config(['cms.admin.email'=>$owner->email]);
-              $this->actingAs($owner);
-              $data=['generated_at'=>time(),'locations'=>['tb'=>'თბილისი','bt'=>'ბათუმი'],'products'=>[]];
-              for($i=1;$i<=1060;$i++){
-                $data['products'][]=['name'=>'Sample','code'=>sprintf('%05d',$i),'model'=>'MODEL-'.$i.'-X','brand'=>'Demo','categories'=>[],'by_order'=>false,'pack'=>1,'warranty_days'=>365,'cost'=>'71.51','retail'=>'100.00','qty'=>'10+','available'=>true,'stock'=>['tb'=>['qty'=>'10+','available'=>true],'bt'=>['qty'=>'0','available'=>false]]];
-              }
-              $path=storage_path('app/intellcom/'.hash('sha256','synthetic|demo').'.enc');
-              File::ensureDirectoryExists(dirname($path));
-              $write=fn($v)=>File::put($path,Crypt::encryptString(json_encode($v)));
-              $write($data);
-              $page=Livewire::test(IntellcomCatalogPage::class)->assertSee('1,060')->assertSee('10+')->assertSee('71.51')->assertSee('100.00')->assertSee('MODEL-12-X')->assertDontSee('MODEL-13-X')
-                ->set('pageNumber',89)->assertSee('MODEL-1060-X')->assertDontSee('MODEL-1056-X')
-                ->set('warehouse','bt')->set('onlyAvailable',true)->assertDontSee('MODEL-1-X')
-                ->call('clearCatalogFilters')->assertSee('MODEL-1-X');
-              $data['generated_at']=time()-7200;
-              $write($data);
-              $page->set('search','MODEL-1-X')->assertDontSee('71.51')->assertDontSee('100.00')->assertSee('უცნობია');
-              Http::assertNothingSent();
-            }
-            public function test_pdf() {
-              $iban='GE00TB0000000000000000';
-              $this->assertFalse(Estimate::approvedAccount('GE00TB0000000000000001'));
-              Estimate::storeAccount($iban);
-              $this->assertStringNotContainsString($iban, File::get(storage_path('app/private/invoices/beneficiary.enc')));
-              $this->assertSame($iban,Estimate::defaultAccount());
-              $input=['project_type'=>'cctv','client_name'=>'სატესტო მყიდველი','final_total'=>100,'calculation'=>['line_items'=>[['label'=>'კამერა','quantity'=>1,'unit'=>'ცალი','unit_cost'=>71.51,'sell_unit'=>100,'sell_total'=>100]]]];
-              $invoice=Estimate::create($input)->refresh();
-              $this->assertTrue($invoice->usesSupplierAccount());
-              $this->assertSame('Other',Estimate::create($input+['bank_name'=>'Other','bank_account'=>'TEST'])->refresh()->bank_name);
-              File::ensureDirectoryExists('synthetic');
-              file_put_contents('synthetic/invoice.pdf',app(\App\Support\Estimates\EstimatePdfDocument::class)->render($invoice));
-              file_put_contents('synthetic/warranty.pdf',\Barryvdh\DomPDF\Facade\Pdf::loadView('estimates.warranty',['number'=>'TEST','customer'=>'სატესტო ორგანიზაცია','lines'=>['კამერა × 1'],'serials'=>'TEST-001','start'=>\Carbon\CarbonImmutable::parse('2026-12-30'),'contact'=>[]])->output());
-            }
-          }
-          PHP
-          php artisan test --filter=SyntheticReviewTest
       - uses: actions/upload-artifact@v4
         with:
-          name: synthetic-documents
-          path: back/synthetic/*.pdf
+          name: audited-lock
+          path: |
+            back/composer.lock
+            back/before.lock
           retention-days: 1
