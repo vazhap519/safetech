@@ -23,6 +23,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -121,8 +122,8 @@ class EstimateResource extends Resource
                         'unpaid' => 'გადასახდელი', 'partial' => 'ნაწილობრივ გადახდილი',
                         'paid' => 'გადახდილი', 'credited' => 'კრედიტ-ნოტით დახურული', 'overdue' => 'ვადაგადაცილებული', 'cancelled' => 'გაუქმებული',
                     ])->default('unpaid')->required(),
-                    TextInput::make('bank_name')->label('ბანკი'),
-                    TextInput::make('bank_account')->label('ანგარიში / IBAN'),
+                    TextInput::make('bank_name')->label('ბანკი')->default(fn () => Estimate::defaultAccount() ? Estimate::BANK : null),
+                    TextInput::make('bank_account')->label('ანგარიში / IBAN')->default(fn () => Estimate::defaultAccount()),
                     TextInput::make('payment_reference')->label('დანიშნულება')->helperText('თუ ცარიელია, გამოყენებული იქნება ინვოისის ნომერი.'),
                 ])->columns(2),
 
@@ -412,6 +413,27 @@ class EstimateResource extends Resource
                         'service' => 'სხვა სერვისი / Quote Engine',
                     ]),
             ])
+            ->headerActions([
+                Action::make('supplierBank')
+                    ->label('ინვოისის რეკვიზიტები')
+                    ->visible(fn (): bool => static::canCreate())
+                    ->modalDescription(Estimate::SUPPLIER.' · '.Estimate::BANK.' · '.Estimate::SWIFT)
+                    ->schema([
+                        TextInput::make('iban')->label('მიმღების IBAN')->required()->maxLength(35)
+                            ->helperText(fn () => Estimate::defaultAccount() ? 'რეკვიზიტები შენახულია. მოქმედებს ახალ ინვოისებზე.' : 'შეიყვანეთ მიმღების დადასტურებული ანგარიში. ძველი ინვოისები არ შეიცვლება.'),
+                    ])
+                    ->action(function (array $data): void {
+                        abort_unless(static::canCreate(), 403);
+                        $iban = strtoupper(str_replace(' ', '', trim($data['iban'])));
+                        if (! Estimate::approvedAccount($iban)) {
+                            Notification::make()->danger()->title('ანგარიში არ ემთხვევა დადასტურებულ IBAN-ს.')->send();
+
+                            return;
+                        }
+                        Estimate::storeAccount($iban);
+                        Notification::make()->success()->title('რეკვიზიტები შენახულია')->send();
+                    }),
+            ])
             ->recordActions([
                 EditAction::make(),
                 Action::make('pdf')
@@ -427,8 +449,8 @@ class EstimateResource extends Resource
                     ->modalHeading('ერთწლიანი საგარანტიო ტალონი')
                     ->modalSubmitActionLabel('PDF-ის ჩამოტვირთვა')
                     ->schema([
-                        TextInput::make('customer')->label('დამკვეთი')->required()->maxLength(150)
-                            ->default(fn (Estimate $record) => $record->company ?: $record->client_name),
+                        TextInput::make('customer')->label('მყიდველი')->required()->maxLength(150)
+                            ->placeholder('სახელი და გვარი ან ორგანიზაციის დასახელება'),
                         DatePicker::make('start')->label('გადაცემის თარიღი')->required()
                             ->default(fn () => now('Asia/Tbilisi')->toDateString()),
                         Select::make('lines')->label('აირჩიეთ საგარანტიო მოწყობილობები')

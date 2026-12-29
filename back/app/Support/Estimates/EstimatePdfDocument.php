@@ -20,6 +20,8 @@ class EstimatePdfDocument
         $paymentPayload = implode("\n", array_filter([
             "SafeTech invoice {$estimate->estimate_number}",
             'Amount due: '.number_format($estimate->balanceDue(), 2, '.', '').' GEL',
+            $estimate->usesSupplierAccount() ? 'Beneficiary: '.Estimate::SUPPLIER : null,
+            $estimate->usesSupplierAccount() ? 'SWIFT: '.Estimate::SWIFT : null,
             $estimate->bank_name ? "Bank: {$estimate->bank_name}" : null,
             $estimate->bank_account ? "IBAN: {$estimate->bank_account}" : null,
             'Reference: '.($estimate->payment_reference ?: $estimate->estimate_number),

@@ -186,7 +186,15 @@
             <tr><td class="label">გადახდის ვადა</td><td><strong style="color:#075779">{{ $estimate->due_date->format('Y-m-d') }}</strong>
                 @if($estimate->created_at?->copy()->timezone('Asia/Tbilisi')->addDays(7)->toDateString() === $estimate->due_date->toDateString()) · 7 დღე @endif</td></tr>
         @endif
-        <tr><td class="label">გადახდის სტატუსი</td><td>{{ $estimate->payment_status }}</td></tr>
+        <tr><td class="label">გადახდის სტატუსი</td><td>{{ match ($estimate->payment_status) {
+            'unpaid' => 'გადასახდელი',
+            'partial' => 'ნაწილობრივ გადახდილი',
+            'paid' => 'გადახდილი',
+            'credited' => 'კრედიტ-ნოტით დახურული',
+            'overdue' => 'ვადაგადაცილებული',
+            'cancelled' => 'გაუქმებული',
+            default => 'დასაზუსტებელია',
+        } }}</td></tr>
         @if($estimate->phone)
             <tr>
                 <td class="label">ტელეფონი</td>
@@ -331,12 +339,16 @@
     @endif
 
     @if($estimate->bank_name || $estimate->bank_account || $paymentQr)
-        <table class="meta" style="margin-top: 22px;">
+        <table class="meta" style="margin-top:22px;page-break-inside:avoid;background:#eff7fa;border-left:4px solid #047995;width:100%">
             <tr>
-                <td>
-                    <strong>გადახდის რეკვიზიტები</strong><br>
-                    @if($estimate->bank_name){{ $estimate->bank_name }}<br>@endif
-                    @if($estimate->bank_account){{ $estimate->bank_account }}<br>@endif
+                <td style="padding:14px;line-height:1.75">
+                    <strong style="color:#064364">გადახდის რეკვიზიტები</strong><br>
+                    @if($estimate->usesSupplierAccount())
+                        მიმღები · {{ $estimate::SUPPLIER }}<br>
+                        ბანკის კოდი · {{ $estimate::SWIFT }}<br>
+                    @endif
+                    @if($estimate->bank_name)მიმღები ბანკი · {{ $estimate->bank_name }}<br>@endif
+                    @if($estimate->bank_account)IBAN · <strong>{{ $estimate->bank_account }}</strong><br>@endif
                     დანიშნულება: {{ $estimate->payment_reference ?: $estimate->estimate_number }}
                 </td>
                 @if($paymentQr)<td style="text-align:right"><img src="{{ $paymentQr }}" alt="Payment QR" width="110" height="110"></td>@endif

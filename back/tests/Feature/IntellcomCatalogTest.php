@@ -182,7 +182,10 @@ class IntellcomCatalogTest extends TestCase
             ->assertSee('01407')->assertSee('01408')->assertSee('მოთხოვნით')
             ->assertSee('FTP cable')->assertSee('305 მ')->assertDontSee('temporary')
             ->set('pageNumber', 2)->set('onlyAvailable', true)->assertSet('pageNumber', 1)->assertSee('01407')->assertDontSee('01408')
-            ->set('warehouse', 'tb')->assertSee('10+');
+            ->set('warehouse', 'tb')->assertSee('10+')
+            ->assertSee('სადილერო ფასი')->assertSee('გასაყიდი ფასი')
+            ->call('clearCatalogFilters')->assertSet('warehouse', '')->assertSet('onlyAvailable', false)
+            ->assertSee('01408');
         Http::assertSentCount(4);
     }
 }
