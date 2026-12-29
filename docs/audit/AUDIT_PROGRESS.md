@@ -27,3 +27,4 @@
 - AI feedback: ორმა იდენტურმა მოთხოვნამ occurrences გაზარდა 2-მდე. ახლა მხოლოდ ახალი ან შეცვლილი უარყოფითი შეფასება ითვლება. SQLite PHPUnit 1/1, 5 შემოწმება.
 - AI: მიზეზის გარეშე incomplete პასუხზე ტესტმა დაადასტურა 200 და ნაწილობრივი ტექსტი. ახლა 503, ტექსტი ბაზაში არ ინახება. AiAssistantApiTest 9/9, 36 შემოწმება.
 - AI throttle: მცდარი ტიპის conversation_id 500 → 422. ერთ წუთში მე-11 მოთხოვნა 429, გარე API გამოძახება 0. PHPUnit 2/2, 16 შემოწმება. PDF ტესტისთვის 128M არასაკმარისია, ხელახალი გაშვება 768M.
+- frontend lockfile: npm audit fix --package-lock-only, install და განმეორებითი audit 11 → 0. npm run check (lint, ტიპები, წესები, ხატულები, Next build) წარმატებულია.
