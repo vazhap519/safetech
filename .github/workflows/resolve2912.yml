@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e578dd69fb597bc727076d85d70b98306bed1935
+          ref: catalog-warranty-2912
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -32,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e578dd69fb597bc727076d85d70b98306bed1935
+          ref: catalog-warranty-2912
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
