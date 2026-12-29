@@ -20,6 +20,17 @@ class CameraPlanVisionApiTest extends TestCase
         config()->set('services.openai.api_key', 'vision-test-key');
     }
 
+    public function test_vision_respects_the_shared_public_request_budget(): void
+    {
+        config(['services.openai.public_daily_requests' => 1]);
+        Http::fake();
+        \App\Application\Ai\PublicAiBudget::reserve();
+
+        $this->post('/api/camera-plans/vision', $this->payload(), ['Accept' => 'application/json'])
+            ->assertStatus(503);
+        Http::assertNothingSent();
+    }
+
     private function payload(): array
     {
         return [

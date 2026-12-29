@@ -503,6 +503,7 @@ PROMPT;
      */
     private function request(string $apiKey, array $payload): array
     {
+        PublicAiBudget::reserve();
         $response = $this->http($apiKey)->post('https://api.openai.com/v1/responses', $payload);
 
         if (! $response->successful()) {

@@ -38,6 +38,22 @@ class AiAssistantApiTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_daily_public_budget_counts_tool_rounds_and_resets_tomorrow(): void
+    {
+        $this->freezeTime();
+        config(['services.openai.public_daily_requests' => 1]);
+        Http::fakeSequence()
+            ->push($this->toolCallResponse('search_services', ['query' => 'camera']))
+            ->push($this->textResponse('Next day'));
+
+        $payload = ['message' => 'Camera options', 'privacy' => true];
+        $this->postJson('/api/ai/chat', $payload)->assertStatus(503);
+        Http::assertSentCount(1);
+        $this->travel(1)->day();
+        $this->postJson('/api/ai/chat', $payload)->assertOk();
+        Http::assertSentCount(2);
+    }
+
     public function test_chat_throttle_stops_request_before_provider(): void
     {
         Http::fake();
