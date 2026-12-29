@@ -5,11 +5,50 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 
 class Estimate extends Model
 {
+    public const SUPPLIER = 'ი/მ ვაჟა ფანქველაშვილი';
+
+    public const BANK = 'ს.ს. „თიბისი ბანკი“';
+
+    public const SWIFT = 'TBCBGE22';
+
+    public static function approvedAccount(string $iban): bool
+    {
+        return hash_equals('7ce6e4be3617e163257a474193b8e2dc8397c02e529241948b889a3e12ff2ca1', hash('sha256', $iban));
+    }
+
+    public static function storeAccount(string $iban): void
+    {
+        abort_unless(self::approvedAccount($iban), 422);
+        $path = storage_path('app/private/invoices/beneficiary.enc');
+        File::ensureDirectoryExists(dirname($path), 0700);
+        File::replace($path, Crypt::encryptString($iban), 0600);
+    }
+
+    public static function defaultAccount(): ?string
+    {
+        $path = storage_path('app/private/invoices/beneficiary.enc');
+        if (! is_file($path)) {
+            return null;
+        }
+
+        $iban = Crypt::decryptString(File::get($path));
+        abort_unless(self::approvedAccount($iban), 422);
+
+        return $iban;
+    }
+
+    public function usesSupplierAccount(): bool
+    {
+        return self::approvedAccount((string) $this->bank_account) && $this->bank_name === self::BANK;
+    }
+
     protected $guarded = ['id'];
 
     protected function casts(): array
@@ -214,6 +253,11 @@ class Estimate extends Model
     protected static function booted(): void
     {
         static::creating(function (Estimate $estimate): void {
+            if (blank($estimate->bank_name) && blank($estimate->bank_account) && ($iban = self::defaultAccount())) {
+                $estimate->bank_name = self::BANK;
+                $estimate->bank_account = $iban;
+            }
+
             $estimate->due_date ??= ($estimate->created_at ?? now())->copy()->timezone('Asia/Tbilisi')->addDays(7)->toDateString();
 
             if (filled($estimate->estimate_number)) {
