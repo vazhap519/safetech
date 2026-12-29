@@ -44,6 +44,8 @@ class IntellcomCatalogTest extends TestCase
             'code_id' => $code, 'title' => ['ka' => 'კაბელი'], 'name' => 'Demo', 'brand' => 'Test',
             'category_ids' => [16], 'price' => null, 'price_partner' => '0.67', 'qty' => '10+',
             'in_stock' => true, 'by_order' => false, 'pack_qty' => 5, 'images' => [['url' => 'temporary']],
+            'description' => ['ka' => '<p>FTP cable</p>'],
+            'features' => [['title' => ['en' => 'Length'], 'value' => ['ka' => '305 მ']]],
             'warehouses' => [['code' => 'tb', 'qty' => '10+', 'in_stock' => true]],
         ];
     }
@@ -84,6 +86,9 @@ class IntellcomCatalogTest extends TestCase
         $this->assertSame('0.67', $item['cost']);
         $this->assertNull($item['retail']);
         $this->assertArrayNotHasKey('images', $item);
+        $this->assertNull($item['photo']);
+        $this->assertSame('FTP cable', $item['description']);
+        $this->assertSame([['Length', '305 მ']], $item['features']);
         $this->assertSame('1.01', $snapshot['products']['01408']['retail']);
         Http::assertSentCount(4);
         Http::assertNotSent(fn (Request $request) => $request->method() !== 'GET'
@@ -175,7 +180,8 @@ class IntellcomCatalogTest extends TestCase
         $this->actingAs($owner);
         Livewire::test(IntellcomCatalogPage::class)
             ->assertSee('01407')->assertSee('01408')->assertSee('მოთხოვნით')
-            ->set('onlyAvailable', true)->assertSee('01407')->assertDontSee('01408')
+            ->assertSee('FTP cable')->assertSee('305 მ')->assertDontSee('temporary')
+            ->set('pageNumber', 2)->set('onlyAvailable', true)->assertSet('pageNumber', 1)->assertSee('01407')->assertDontSee('01408')
             ->set('warehouse', 'tb')->assertSee('10+');
         Http::assertSentCount(4);
     }

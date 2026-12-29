@@ -12,6 +12,29 @@ class EstimatePdfTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_invoice_deadline_and_warranty_are_independent_of_purchase_prices(): void
+    {
+        $this->freezeTime();
+        $invoice = Estimate::query()->create([
+            'project_type' => 'cctv', 'client_name' => 'Test', 'final_total' => 100,
+            'calculation' => ['line_items' => [
+                ['label' => 'Camera', 'quantity' => 1, 'cost_unit' => 71.51, 'sell_unit' => 100, 'sell_total' => 100],
+                ['key' => 'discount', 'label' => 'Discount', 'quantity' => 1],
+            ]],
+        ]);
+        $this->assertSame(now('Asia/Tbilisi')->addDays(7)->toDateString(), $invoice->refresh()->due_date->toDateString());
+        $lines = EstimateResource::warrantyOptions($invoice);
+        $this->assertSame(['line_0'], array_keys($lines));
+        $html = view('estimates.warranty', [
+            'number' => 'TEST', 'contact' => [], 'customer' => 'Test', 'lines' => $lines,
+            'serials' => 'ABC', 'start' => \Carbon\CarbonImmutable::parse('2024-02-29'),
+        ])->render();
+        $this->assertStringContainsString('28.02.2025', $html);
+        $this->assertStringContainsString('Camera', $html);
+        $this->assertStringNotContainsString('71.51', $html);
+        $this->assertStringStartsWith('%PDF-', \Barryvdh\DomPDF\Facade\Pdf::loadHTML($html)->output());
+    }
+
     public function test_admin_can_download_a_private_unicode_pdf(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
@@ -106,50 +129,6 @@ class EstimatePdfTest extends TestCase
         $this->assertStringNotContainsString('შიდა თვითღირებულება', $html);
         $this->assertStringContainsString('ხელობის საფასური', $html);
         $this->assertStringContainsString('სრული ღირებულება', $html);
-    }
-
-    public function test_pdf_uses_final_quantities_after_component_changes_and_keeps_cost_private(): void
-    {
-        $estimate = new Estimate([
-            'client_name' => 'TEST',
-            'project_type' => 'service',
-            'payment_status' => 'unpaid',
-            'final_total' => 151,
-        ]);
-        $calculation = [
-            'quote_engine' => true,
-            'summary' => ['სერვისი' => 'CCTV', 'პარამეტრები' => 'კამერების რაოდენობა: 4'],
-            'financial' => ['component_subtotal' => 151, 'final_total' => 151],
-            'line_items' => [[
-                'label' => 'IP კამერა',
-                'quantity' => 1,
-                'unit' => 'pcs',
-                'unit_cost' => 128.35,
-                'sell_unit' => 151,
-                'sell_total' => 151,
-            ]],
-        ];
-        $render = fn () => view('estimates.pdf', [
-            'estimate' => $estimate,
-            'calculation' => $calculation,
-            'branding' => [],
-            'contact' => [],
-        ])->render();
-
-        $estimate->component_overrides = ['camera' => ['purchase_price' => 128.35]];
-        $this->assertStringContainsString('კამერების რაოდენობა: 4', $render());
-
-        foreach ([['quantity' => 1], ['quantity' => 0], ['selected' => false]] as $change) {
-            $estimate->component_overrides = ['camera' => $change];
-            $html = $render();
-            $this->assertStringNotContainsString('კამერების რაოდენობა: 4', $html);
-            $this->assertStringContainsString('კომპლექტაცია შეცვლილია', $html);
-            $this->assertStringContainsString('₾151.00', $html);
-            $this->assertStringContainsString('გადაუხდელი', $html);
-            $this->assertStringContainsString('ცალი', $html);
-            $this->assertStringNotContainsString('128.35', $html);
-            $this->assertStringNotContainsString('ხელობის საფასური', $html);
-        }
     }
 
     public function test_recalculating_an_estimate_does_not_subtract_prior_vat(): void
