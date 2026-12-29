@@ -69,11 +69,13 @@
         table.items th,
         table.items td {
             border: 1px solid #cbd5e1;
-            padding: 8px 10px;
+            padding: 8px 6px;
+            word-wrap: break-word;
         }
 
         table.items th {
-            background: #e2e8f0;
+            background: #073854;
+            color: #fff;
             font-size: 11px;
             text-align: left;
         }
@@ -85,7 +87,7 @@
         .total-box {
             margin-top: 18px;
             margin-left: auto;
-            width: 260px;
+            width: 335px;
             border: 1px solid #cbd5e1;
             border-collapse: collapse;
         }
@@ -100,9 +102,8 @@
             font-weight: 700;
             background: #dbeafe;
         }
-            .header {border-bottom: 3px solid #0088ad; padding-bottom:12px;}
+        .header {border-bottom: 3px solid #0088ad; padding-bottom:12px;}
         .brand {color:#064364;}
-        .items th {background:#073854;color:#fff;}
         .items tr {page-break-inside:avoid;}
         .items tr:nth-child(even) td {background:#eff7fa;}
     </style>
@@ -200,6 +201,7 @@
         @endif
     </table>
 
+    @if($isQuoteEngine ? ! empty($summary) : ! empty($requirements))
     <h2>{{ $isQuoteEngine ? 'პროექტის შეჯამება' : 'საჭირო აღჭურვილობა' }}</h2>
     <table class="summary">
         @if($isQuoteEngine && ! empty($summary))
@@ -231,14 +233,16 @@
         @endif
     </table>
 
+    @endif
+
     <h2>შეთავაზების დეტალები</h2>
     <table class="items">
         <thead>
             <tr>
-                <th style="width: 40px;">#</th>
+                <th style="width: 24px;">#</th>
                 <th>კომპონენტი</th>
-                <th style="width: 90px;">რაოდ.</th>
-                <th style="width: 70px;">ერთეული</th>
+                <th style="width: 56px;">რაოდ.</th>
+                <th style="width: 58px;">ერთეული</th>
                 <th style="width: 120px;">ფასი / ერთეული</th>
                 <th style="width: 120px;">ჯამი</th>
             </tr>
