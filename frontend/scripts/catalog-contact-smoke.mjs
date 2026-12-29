@@ -66,7 +66,7 @@ try {
     if(enabled){
         const html = (await (await fetch(base+"/packages")).text()).split("<script>")[0];
         assert.equal((html.match(/<article[^>]+id="equipment-/g)||[]).length,12,"initial cards");
-        assert.ok(html.includes("მეტის ნახვა"));
+        assert.ok(html.includes("კატალოგის გვერდები"));
     }
     if(!page) {
         console.log("PASS SSR enabled =",enabled);
@@ -75,14 +75,15 @@ try {
     if(enabled){
         await page.goto(base+"/packages");
         const cards = page.locator("#catalog-results article");
-        const more = page.locator('button[aria-controls="catalog-results"]');
+        const next = page.getByRole("button",{name:"შემდეგი",exact:true});
         assert.equal(await cards.count(),12);
-        await more.click();
-        await cards.nth(23).waitFor();
-        assert.equal(await cards.count(),24);
-        await more.click();
-        await cards.nth(25).waitFor();
-        assert.equal(await more.count(),0);
+        await next.click();
+        await page.locator("#equipment-10012").waitFor();
+        assert.equal(await cards.count(),12);
+        await next.click();
+        await page.locator("#equipment-10025").waitFor();
+        assert.equal(await cards.count(),2);
+        assert.equal(await next.isDisabled(),true);
         const search = page.locator('input[type="search"]').first();
         await search.fill("10025");
         await cards.nth(1).waitFor({state:"detached"});
