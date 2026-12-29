@@ -1,5 +1,5 @@
 import {
-  fetchAllPaginated,
+  fetchPaginatedPages,
   isIndexableProject,
   localizedUrlEntries,
   urlset,
@@ -10,7 +10,13 @@ import { addSitemapStylesheet } from "@/lib/sitemap-style";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const projects = await fetchAllPaginated("/projects", { view: "sitemap" });
+  const { items: projects, incomplete } = await fetchPaginatedPages("/projects", { view: "sitemap" });
+  if (incomplete) {
+    return new Response(null, {
+      status: 503,
+      headers: { "Cache-Control": "no-store", "Retry-After": "60" },
+    });
+  }
   const urls = projects
     .filter(isIndexableProject)
     .flatMap((project) => localizedUrlEntries(`/projects/${encodeURIComponent(project.slug)}`, {

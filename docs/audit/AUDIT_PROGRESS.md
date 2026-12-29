@@ -19,3 +19,7 @@
 
 ## შეზღუდვები
 სერვერის წვდომა, backup/restore, production revision და სატესტო გარემო ჯერ დაუდასტურებელია. Build, უსაფრთხოების ტესტები და AI end-to-end ტესტები არ გაშვებულა. Production და main არ შეცვლილა. არ გაუშვათ deployment ან რეალური ფასიანი AI მოთხოვნები თანხმობის გარეშე.
+
+## 2026-12-30 — SEO
+- საწყისი dc6794c, 1123 ფაილი, 7 workflow. Lock: Laravel 12.77.0, Filament 4.17.3, PHPUnit 11.5.55, Playwright 1.58.2. Release Candidate push მხოლოდ main-ზეა. MASTER PROMPT ვერ მოიძებნა.
+- Node 26 mock ტესტში /services მეორე გვერდის შეცდომისას არასრული XML დაბრუნდა 200-ით და საჯარო ქეშით. შესწორების შემდეგ services და projects აბრუნებს 503/no-store-ს, სწორი ცარიელი სია 200-ს. დაემატა Playwright რეგრესია.
