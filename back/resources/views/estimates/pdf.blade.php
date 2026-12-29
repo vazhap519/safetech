@@ -100,6 +100,11 @@
             font-weight: 700;
             background: #dbeafe;
         }
+            .header {border-bottom: 3px solid #0088ad; padding-bottom:12px;}
+        .brand {color:#064364;}
+        .items th {background:#073854;color:#fff;}
+        .items tr {page-break-inside:avoid;}
+        .items tr:nth-child(even) td {background:#eff7fa;}
     </style>
 </head>
 <body>
@@ -110,16 +115,6 @@
     $summary = $calculation['summary'] ?? [];
     $financial = $calculation['financial'] ?? [];
     $isQuoteEngine = (bool) ($calculation['quote_engine'] ?? false);
-    if ($isQuoteEngine && collect($estimate->component_overrides ?? [])->contains(
-        fn ($change) => is_array($change) && (array_key_exists('quantity', $change) || array_key_exists('selected', $change))
-    )) {
-        $summary['პარამეტრები'] = 'კომპლექტაცია შეცვლილია. ზუსტი რაოდენობები იხილეთ შეთავაზების დეტალებში.';
-    }
-    $paymentLabels = [
-        'unpaid' => 'გადაუხდელი', 'partial' => 'ნაწილობრივ გადახდილი', 'paid' => 'გადახდილი',
-        'cancelled' => 'გაუქმებული', 'credited' => 'კრედიტ-ნოტით დაფარული', 'overdue' => 'ვადაგადაცილებული',
-    ];
-    $unitLabels = ['pcs' => 'ცალი', 'm' => 'მ', 'job' => 'სამუშაო'];
     $paymentQr = $paymentQr ?? null;
     $clientNote = trim((string) ($calculation['client_note'] ?? ''));
     $projectTypeLabel = $calculation['service_name'] ?? ([
@@ -152,7 +147,7 @@
             <td style="text-align: right;">
                 <div style="font-size: 18px; font-weight: 700;">ინვოისი / კომერციული შეთავაზება</div>
                 <div class="muted">№ {{ $estimate->estimate_number }}</div>
-                <div class="muted">{{ $estimate->created_at?->format('Y-m-d H:i') }}</div>
+                <div class="muted">{{ $estimate->created_at?->copy()->timezone('Asia/Tbilisi')->format('Y-m-d H:i') }}</div>
             </td>
         </tr>
     </table>
@@ -187,9 +182,10 @@
             </tr>
         @endif
         @if($estimate->due_date)
-            <tr><td class="label">გადახდის ვადა</td><td>{{ $estimate->due_date->format('Y-m-d') }}</td></tr>
+            <tr><td class="label">გადახდის ვადა</td><td><strong style="color:#075779">{{ $estimate->due_date->format('Y-m-d') }}</strong>
+                @if($estimate->created_at?->copy()->timezone('Asia/Tbilisi')->addDays(7)->toDateString() === $estimate->due_date->toDateString()) · 7 დღე @endif</td></tr>
         @endif
-        <tr><td class="label">გადახდის სტატუსი</td><td>{{ $paymentLabels[$estimate->payment_status] ?? $estimate->payment_status }}</td></tr>
+        <tr><td class="label">გადახდის სტატუსი</td><td>{{ $estimate->payment_status }}</td></tr>
         @if($estimate->phone)
             <tr>
                 <td class="label">ტელეფონი</td>
@@ -253,7 +249,7 @@
                     <td>{{ $index + 1 }}</td>
                     <td>{{ $item['label'] ?? '—' }}</td>
                     <td class="text-right">{{ $quantity($item['quantity'] ?? 0) }}</td>
-                    <td>{{ $unitLabels[$item['unit'] ?? 'pcs'] ?? $item['unit'] }}</td>
+                    <td>{{ $item['unit'] ?? 'pcs' }}</td>
                     <td class="text-right">{{ $money($item['sell_unit'] ?? 0) }}</td>
                     <td class="text-right">{{ $money($item['sell_total'] ?? 0) }}</td>
                 </tr>
@@ -267,22 +263,18 @@
 
     <table class="total-box">
         @if($isQuoteEngine)
-            @if((float)($financial['service_subtotal'] ?? 0) != 0)
-                <tr>
-                    <td>სერვისი</td>
-                    <td class="text-right">{{ $money($financial['service_subtotal'] ?? 0) }}</td>
-                </tr>
-            @endif
+            <tr>
+                <td>სერვისი</td>
+                <td class="text-right">{{ $money($financial['service_subtotal'] ?? 0) }}</td>
+            </tr>
             <tr>
                 <td>კომპონენტები</td>
                 <td class="text-right">{{ $money($financial['component_subtotal'] ?? 0) }}</td>
             </tr>
-            @if((float)($financial['labor_subtotal'] ?? 0) != 0)
-                <tr>
-                    <td>ხელობის საფასური</td>
-                    <td class="text-right">{{ $money($financial['labor_subtotal'] ?? 0) }}</td>
-                </tr>
-            @endif
+            <tr>
+                <td>ხელობის საფასური</td>
+                <td class="text-right">{{ $money($financial['labor_subtotal'] ?? 0) }}</td>
+            </tr>
             @if((float)($financial['discount_amount'] ?? 0) > 0)
                 <tr>
                     <td>ფასდაკლება</td>
