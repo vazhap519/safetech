@@ -126,7 +126,7 @@ class RetailPriceSafetyTest extends TestCase
         ])->render();
 
         $this->assertStringNotContainsString('PRIVATE-DEALER', $html);
-        $this->assertStringNotContainsString('₾85.00', $html);
-        $this->assertStringContainsString('₾100.00', $html);
+        $this->assertStringNotContainsString('85.00', $html);
+        $this->assertStringContainsString('100.00 GEL', $html);
     }
 }
