@@ -1,33 +1,70 @@
-name: Resolve PHP advisories for review
+name: Private synthetic PDF and pagination QA
 on:
   push:
     branches: [audit-safe-2912]
 permissions:
   contents: read
 jobs:
-  resolve:
+  browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: e578dd69fb597bc727076d85d70b98306bed1935
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - working-directory: frontend
+        env:
+          BACKEND_API_URL: http://127.0.0.1:39999/api
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          npm ci
+          npx playwright install chromium
+          npm run build
+          node scripts/catalog-contact-smoke.mjs
+          node scripts/catalog-contact-smoke.mjs --disabled
+  pdf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e578dd69fb597bc727076d85d70b98306bed1935
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: intl, gd, zip, exif, bcmath
+          extensions: intl, gd, zip, exif, bcmath, sqlite3, pdo_sqlite
           tools: composer:v2
       - working-directory: back
+        env:
+          APP_ENV: testing
+          CACHE_STORE: array
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ":memory:"
+          MAIL_MAILER: array
         run: |
-          composer audit --locked --format=json > ../audit.json || test $? -eq 1
-          mapfile -t names < <(jq -r '.advisories | keys[]' ../audit.json)
-          printf '%s\n' "${names[@]}"
-          test "${#names[@]}" -gt 0
-          composer update "${names[@]}" --with-all-dependencies --minimal-changes --no-install --no-plugins --no-scripts --no-interaction
-          composer audit --locked
-          composer validate --no-check-publish
+          export APP_KEY="base64:$(openssl rand -base64 32)"
+          composer install --prefer-dist --no-interaction --no-progress
+          php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          Illuminate\Support\Facades\Artisan::call('migrate', ['--force'=>true]);
+          mkdir('synthetic');
+          $invoice=App\Models\Estimate::create(['client_name'=>'ტესტი','project_type'=>'cctv','final_total'=>100,'calculation'=>['line_items'=>[['label'=>'კამერა','quantity'=>1,'unit'=>'ცალი','sell_unit'=>100,'sell_total'=>100,'cost_unit'=>71.51]]]]);
+          file_put_contents('synthetic/invoice.pdf',app(App\Support\Estimates\EstimatePdfDocument::class)->render($invoice));
+          file_put_contents('synthetic/warranty.pdf',Barryvdh\DomPDF\Facade\Pdf::loadView('estimates.warranty',['number'=>'TEST','contact'=>[],'customer'=>'ტესტი','lines'=>['კამერა × 1'],'serials'=>'ABC','start'=>Carbon\CarbonImmutable::parse('2024-02-29')])->output());
+          $offer=['title'=>'8 × 4 MP · Hikvision','description'=>'სატესტო შეთავაზება','availability'=>'ტესტი','price'=>['amount'=>2763],'items'=>[]];
+          foreach([[4,261],[4,255],[1,699]] as [$n,$p])$offer['items'][]=['model'=>'Hikvision DS-2CD1043G2-LIU 2.8 mm','name'=>'კამერა','unit'=>'ც','quantity'=>$n,'unitPrice'=>$p,'lineTotal'=>$p*$n];
+          file_put_contents('synthetic/offer.pdf',App\Support\Packages\EquipmentCatalog::render($offer,'ka'));
+          PHP
       - uses: actions/upload-artifact@v4
         with:
-          name: reviewed-lock
-          path: back/composer.lock
+          name: synthetic-pdfs
+          path: back/synthetic/*.pdf
           retention-days: 1
