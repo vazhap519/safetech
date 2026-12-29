@@ -1,4 +1,4 @@
-name: Private synthetic PDF and pagination QA
+name: Confirm invoice contrast and catalog UX
 on:
   push:
     branches: [audit-safe-2912]
