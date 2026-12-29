@@ -20,8 +20,8 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
@@ -438,7 +438,7 @@ class EstimateResource extends Resource
                     ->action(function (Estimate $record, array $data) {
                         abort_unless(static::canEdit($record), 403);
                         $selected = array_intersect_key(self::warrantyOptions($record), array_flip($data['lines']));
-                        abort_if(! $selected, 422);
+                        abort_if($selected === [], 422);
                         $start = CarbonImmutable::parse($data['start'], 'Asia/Tbilisi');
                         $pdf = Pdf::loadView('estimates.warranty', [
                             'number' => $record->estimate_number,
