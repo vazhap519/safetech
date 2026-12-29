@@ -34,7 +34,7 @@ final class AiFeedbackController extends Controller
             ],
         );
 
-        if ($feedback->rating === -1) {
+        if ((int) $feedback->rating === -1 && ($feedback->wasRecentlyCreated || $feedback->wasChanged('rating'))) {
             $question = AiMessage::query()
                 ->where('ai_conversation_id', $assistantMessage->ai_conversation_id)
                 ->where('role', 'user')

@@ -185,6 +185,10 @@ class AiAssistantApiTest extends TestCase
             'rating' => -1,
         ])->assertOk();
 
+        $this->postJson("/api/ai/messages/{$messageId}/feedback", [
+            'rating' => -1,
+        ])->assertOk();
+
         $this->assertDatabaseCount('ai_knowledge_items', 0);
         $this->assertDatabaseHas('ai_knowledge_candidates', [
             'question' => 'რამდენი კამერა დამჭირდება სახლში?',
