@@ -110,7 +110,10 @@ class EstimateResource extends Resource
                 ->schema([
                     Toggle::make('vat_included')->label('დღგ-ის დამატება')->default(false)->live(),
                     TextInput::make('vat_rate')->label('დღგ')->suffix('%')->numeric()->default(18)->minValue(0)->maxValue(100)->live(onBlur: true),
-                    DatePicker::make('due_date')->label('გადახდის ვადა')->native(false),
+                    DatePicker::make('due_date')->label('გადახდის ვადა')
+                        ->default(fn () => now('Asia/Tbilisi')->addDays(7)->toDateString())
+                        ->helperText('ახალი ინვოისის სტანდარტული ვადაა 7 დღე.')
+                        ->native(false),
                     Select::make('payment_status')->label('გადახდის სტატუსი')->options([
                         'unpaid' => 'გადასახდელი', 'partial' => 'ნაწილობრივ გადახდილი',
                         'paid' => 'გადახდილი', 'credited' => 'კრედიტ-ნოტით დახურული', 'overdue' => 'ვადაგადაცილებული', 'cancelled' => 'გაუქმებული',
@@ -409,11 +412,44 @@ class EstimateResource extends Resource
             ->recordActions([
                 EditAction::make(),
                 Action::make('pdf')
-                    ->label('PDF')
+                    ->label('ინვოისი PDF')
                     ->icon('heroicon-o-arrow-down-tray')
                     ->color('gray')
                     ->url(fn (Estimate $record): string => route('admin.estimates.pdf', $record))
                     ->openUrlInNewTab(),
+                Action::make('warranty')
+                    ->visible(fn (Estimate $record): bool => static::canEdit($record) && (bool) self::warrantyOptions($record))
+                    ->label('გარანტია • 1 წელი')
+                    ->icon('heroicon-o-shield-check')
+                    ->modalHeading('ერთწლიანი საგარანტიო ტალონი')
+                    ->modalSubmitActionLabel('PDF-ის ჩამოტვირთვა')
+                    ->schema([
+                        TextInput::make('customer')->label('დამკვეთი')->required()->maxLength(150)
+                            ->default(fn (Estimate $record) => $record->company ?: $record->client_name),
+                        DatePicker::make('start')->label('გადაცემის თარიღი')->required()
+                            ->default(fn () => now('Asia/Tbilisi')->toDateString()),
+                        Select::make('lines')->label('აირჩიეთ საგარანტიო მოწყობილობები')
+                            ->multiple()->required()->options(fn (Estimate $record) => self::warrantyOptions($record)),
+                        Textarea::make('serials')->label('მოდელები და სერიული ნომრები')->maxLength(1500),
+                    ])
+                    ->action(function (Estimate $record, array $data) {
+                        abort_unless(static::canEdit($record), 403);
+                        $selected = array_intersect_key(self::warrantyOptions($record), array_flip($data['lines']));
+                        abort_if(! $selected, 422);
+                        $start = \Carbon\CarbonImmutable::parse($data['start'], 'Asia/Tbilisi');
+                        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('estimates.warranty', [
+                            'number' => $record->estimate_number,
+                            'customer' => $data['customer'],
+                            'lines' => $selected,
+                            'serials' => $data['serials'] ?? '',
+                            'start' => $start,
+                            'contact' => \App\Models\SiteSetting::query()->public()->where('key', 'contact')->first()?->value ?? [],
+                        ])->setPaper('a4')->output();
+
+                        return response()->streamDownload(static function () use ($pdf): void {
+                            echo $pdf;
+                        }, 'SafeTech-warranty-'.$record->getKey().'.pdf', ['Content-Type' => 'application/pdf', 'Cache-Control' => 'private, no-store']);
+                    }),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
@@ -460,6 +496,19 @@ class EstimateResource extends Resource
         $data['final_total'] = round($baseTotal + $vatAmount, 2);
 
         return $data;
+    }
+
+    public static function warrantyOptions(Estimate $record): array
+    {
+        $options = [];
+        foreach ($record->calculation['line_items'] ?? [] as $index => $item) {
+            if (($item['key'] ?? '') === 'discount' || ($item['quantity'] ?? 0) <= 0 || blank($item['label'] ?? null)) {
+                continue;
+            }
+            $options['line_'.$index] = $item['label'].' × '.$item['quantity'].' '.($item['unit'] ?? 'ც.');
+        }
+
+        return $options;
     }
 
     private static function isQuoteEngine(?Estimate $record): bool
