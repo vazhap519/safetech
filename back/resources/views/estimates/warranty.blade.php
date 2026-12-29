@@ -1,6 +1,6 @@
 <!doctype html><html lang="ka"><meta charset="utf-8">
 <style>
-@page{margin:44px}body{font:12px/1.55 DejaVu Sans;color:#12344c}
+@page{margin:44px}body{font-family:DejaVu Sans, sans-serif;font-size:12px;line-height:1.55;color:#12344c}
 h1{font-size:22px;margin:22px 0 6px}h2{font-size:14px;color:#066688}
 header{background:#0a2d47;color:white;padding:18px;border-bottom:5px solid #00adc9}
 table{width:100%;border-collapse:collapse}td,th{padding:10px;text-align:left;vertical-align:top;word-wrap:break-word}

@@ -123,7 +123,7 @@
         'it' => 'IT',
         'service' => 'სერვისი',
     ][$estimate->project_type] ?? strtoupper($estimate->project_type));
-    $money = fn ($value) => '₾' . number_format((float) $value, 2, '.', ',');
+    $money = fn ($value) => number_format((float) $value, 2, '.', ',') . ' GEL';
     $quantity = fn ($value) => fmod((float) $value, 1.0) === 0.0
         ? number_format((float) $value, 0, '.', ',')
         : number_format((float) $value, 2, '.', ',');

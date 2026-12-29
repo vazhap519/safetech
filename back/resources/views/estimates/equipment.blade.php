@@ -1,6 +1,6 @@
 <!doctype html><html><meta charset="utf-8">
 <style>
-@page{margin:38px}body{font:11px/1.5 DejaVu Sans;color:#143248}
+@page{margin:38px}body{font-family:DejaVu Sans, sans-serif;font-size:11px;line-height:1.5;color:#143248}
 table{width:100%;border-collapse:collapse}th,td{padding:10px 6px;text-align:right;vertical-align:top}
 th{color:#fff;background:#0b4864;font-size:10px}td{border-bottom:1px solid #d2e5ec}
 tr{page-break-inside:avoid}tr:nth-child(even){background:#f0f7fa}
