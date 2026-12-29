@@ -30,3 +30,4 @@
 - frontend lockfile: npm audit fix --package-lock-only, install და განმეორებითი audit 11 → 0. npm run check (lint, ტიპები, წესები, ხატულები, Next build) წარმატებულია.
 - ხარჯების აღრიცხვა: search_services ორჯერადი API ციკლი მხოლოდ ბოლო 20/10 ტოკენს ინახავდა. ახლა ჯამი 40/15. AI ჯგუფი 22/22, 104 შემოწმება. დღიური ბიუჯეტი ჯერ დაუდასტურებელია.
 - CMS-ის არასწორ ფორმატზე privacy გვერდი წყდებოდა (undefined.split). დაემატა title/content ტიპების კონტროლი. Chromium desktop/mobile: მიგრაციის ტექსტებით 4/4, არასრული რუსული privacy სათადარიგო ტექსტი და noindex 2/2 ლოკალური mock-ით.
+- Sitemap წარმადობა: data ობიექტისა და last_page=1000-ის mock-ზე ორივე route 1000 მოთხოვნას ასრულებდა. შეწყდა პირველივე არასწორ გვერდზე, 1 მოთხოვნა და 503. Playwright 2/2.

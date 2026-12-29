@@ -263,13 +263,15 @@ export async function fetchPaginatedPages(path, params = {}) {
       break;
     }
 
-    const pageItems = json?.data?.services || json?.data || [];
+    const pageItems = json?.data?.services ?? json?.data;
     const meta = json?.data?.meta || json?.meta || {};
 
-    if (Array.isArray(pageItems)) {
-      items.push(...pageItems);
-      pages.push({ page, items: pageItems });
+    if (!Array.isArray(pageItems)) {
+      incomplete = true;
+      break;
     }
+    items.push(...pageItems);
+    pages.push({ page, items: pageItems });
 
     const reportedLastPage = Number(meta.last_page || 1);
     lastPage = Number.isFinite(reportedLastPage)
