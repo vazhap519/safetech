@@ -27,6 +27,31 @@ class AiAssistantApiTest extends TestCase
         ]);
     }
 
+    public function test_invalid_conversation_type_reaches_validation(): void
+    {
+        Http::fake();
+        $this->postJson('/api/ai/chat', [
+            'message' => 'Camera options',
+            'conversation_id' => [],
+            'privacy' => true,
+        ])->assertUnprocessable()->assertJsonValidationErrors('conversation_id');
+        Http::assertNothingSent();
+    }
+
+    public function test_chat_throttle_stops_request_before_provider(): void
+    {
+        Http::fake();
+        $this->freezeTime();
+        for ($i = 0; $i < 10; $i++) {
+            $this->postJson('/api/ai/chat', [])->assertUnprocessable();
+        }
+        $this->postJson('/api/ai/chat', [
+            'message' => 'Camera options',
+            'privacy' => true,
+        ])->assertTooManyRequests();
+        Http::assertNothingSent();
+    }
+
     public function test_it_stores_an_ai_conversation_and_assistant_message(): void
     {
         Http::fake([

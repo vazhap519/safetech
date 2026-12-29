@@ -92,7 +92,8 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('ai-chat', function (Request $request): array {
             $ip = $request->ip() ?: 'unknown';
-            $conversation = mb_substr((string) $request->input('conversation_id', 'new'), 0, 60);
+            $conversationId = $request->input('conversation_id');
+            $conversation = is_string($conversationId) ? mb_substr($conversationId, 0, 60) : 'new';
 
             return [
                 Limit::perMinute(20)->by("ai-chat-ip|{$ip}"),
