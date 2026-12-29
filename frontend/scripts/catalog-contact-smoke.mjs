@@ -75,7 +75,7 @@ try {
     if(enabled){
         await page.goto(base+"/packages");
         const cards = page.locator("#catalog-results article");
-        const next = page.getByRole("button",{name:"შემდეგი",exact:true});
+        const next = page.getByRole("navigation",{name:"კატალოგის გვერდები"}).getByRole("button",{name:"შემდეგი",exact:true});
         assert.equal(await cards.count(),12);
         await next.click();
         await page.locator("#equipment-10012").waitFor();
