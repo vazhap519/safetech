@@ -186,7 +186,15 @@
             <tr><td class="label">გადახდის ვადა</td><td><strong style="color:#075779">{{ $estimate->due_date->format('Y-m-d') }}</strong>
                 @if($estimate->created_at?->copy()->timezone('Asia/Tbilisi')->addDays(7)->toDateString() === $estimate->due_date->toDateString()) · 7 დღე @endif</td></tr>
         @endif
-        <tr><td class="label">გადახდის სტატუსი</td><td>{{ $estimate->payment_status }}</td></tr>
+        <tr><td class="label">გადახდის სტატუსი</td><td>{{ match ($estimate->payment_status) {
+            'unpaid' => 'გადასახდელი',
+            'partial' => 'ნაწილობრივ გადახდილი',
+            'paid' => 'გადახდილი',
+            'credited' => 'კრედიტ-ნოტით დახურული',
+            'overdue' => 'ვადაგადაცილებული',
+            'cancelled' => 'გაუქმებული',
+            default => 'დასაზუსტებელია',
+        } }}</td></tr>
         @if($estimate->phone)
             <tr>
                 <td class="label">ტელეფონი</td>
