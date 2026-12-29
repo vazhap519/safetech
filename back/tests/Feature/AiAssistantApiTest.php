@@ -200,6 +200,8 @@ class AiAssistantApiTest extends TestCase
             ->where('public_id', $chat->json('data.message_id'))
             ->firstOrFail();
 
+        $this->assertSame(40, $assistantMessage->input_tokens);
+        $this->assertSame(15, $assistantMessage->output_tokens);
         $this->assertSame(
             'video-surveillance',
             data_get($assistantMessage->tool_payload, '0.result.items.0.slug'),
