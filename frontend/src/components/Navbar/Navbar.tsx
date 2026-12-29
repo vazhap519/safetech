@@ -4,7 +4,7 @@ import { SITE_NAME } from "@/lib/seo";
 import { getSiteSettings } from "@/lib/site-settings";
 
 export default async function Navbar() {
-    const { branding } = await getSiteSettings();
+    const { branding, packagesEnabled } = await getSiteSettings();
 
     return (
         <>
@@ -17,7 +17,7 @@ export default async function Navbar() {
                         theme === "dark" || (theme !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches));
                 })();` }}
             />
-            <NavbarClient siteName={branding.siteName || SITE_NAME} />
+            <NavbarClient packagesEnabled={packagesEnabled} siteName={branding.siteName || SITE_NAME} />
         </>
     );
 }

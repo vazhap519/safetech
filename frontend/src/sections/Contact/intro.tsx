@@ -57,7 +57,7 @@ export default async function Intro() {
     );
 
     return (
-        <section className="bg-background py-10 sm:py-12 lg:py-16">
+        <section className="bg-background py-6 sm:py-7 lg:py-9">
             <div
                 className={`container mx-auto grid max-w-container-max grid-cols-1 items-center gap-6 px-margin-desktop lg:gap-10 ${
                     contactIntro ? "md:grid-cols-2" : ""

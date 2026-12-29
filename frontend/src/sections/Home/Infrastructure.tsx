@@ -47,7 +47,7 @@ export default async function Infrastructure() {
     if (!eyebrow && !title && !description && !items.length) return null;
 
     return (
-        <section className="relative overflow-hidden bg-surface-container-lowest/30 py-16 md:py-20 lg:py-24">
+        <section className="relative overflow-hidden bg-surface-container-lowest/30 py-10 md:py-12 lg:py-14">
             <div
                 className={`mx-auto grid max-w-container-max grid-cols-1 items-center gap-10 px-5 md:px-8 xl:px-14 ${
                     homeInfrastructure ? "lg:grid-cols-2 lg:gap-14" : "lg:grid-cols-1"

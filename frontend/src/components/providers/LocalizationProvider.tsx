@@ -21,6 +21,7 @@ import {
 } from "@/lib/translations";
 
 type LocalizationContextValue = {
+    primaryPhone: string;
     locale: Locale;
     translations: TranslationMap;
     t: (key: string, fallback: TranslationFallback) => string;
@@ -30,10 +31,12 @@ const LocalizationContext = createContext<LocalizationContextValue | null>(null)
 
 export default function LocalizationProvider({
     children,
+    primaryPhone = "",
     locale,
     translations,
 }: {
     children: ReactNode;
+    primaryPhone?: string;
     locale: Locale;
     translations: TranslationMap;
 }) {
@@ -42,10 +45,11 @@ export default function LocalizationProvider({
     const value = useMemo(
         () => ({
             locale: activeLocale,
+            primaryPhone,
             translations,
             t: createTranslator(translations, activeLocale),
         }),
-        [activeLocale, translations],
+        [activeLocale, translations, primaryPhone],
     );
 
     useEffect(() => {

@@ -27,10 +27,10 @@ export default async function Why() {
     if (!eyebrow && !title && !description && !items.length) return null;
 
     return (
-        <section className="relative overflow-hidden bg-surface-container-low py-16 md:py-20 lg:py-24">
+        <section className="relative overflow-hidden bg-surface-container-low py-10 md:py-12 lg:py-14">
             <div className="mx-auto max-w-container-max px-5 md:px-8 xl:px-14">
                 {eyebrow || title || description ? (
-                    <div className="mb-10 text-center md:mb-14">
+                    <div className="mb-6 text-center md:mb-8">
                         {eyebrow ? (
                             <span className="mb-3 inline-block font-mono-sm text-mono-sm font-semibold uppercase text-primary">
                                 {eyebrow}

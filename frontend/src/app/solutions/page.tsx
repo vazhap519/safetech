@@ -29,7 +29,9 @@ export async function generateMetadata(): Promise<Metadata> {
   return createBrandedPageMetadata({ title: content[locale].title, description: content[locale].description, path: "/solutions", locale });
 }
 
+import { getSiteSettings } from "@/lib/site-settings";
 export default async function SolutionsPage() {
+  const { packagesEnabled } = await getSiteSettings();
   const locale = await getCurrentLocale();
   const text = content[locale];
   const pageUrl = absoluteLocalizedUrl("/solutions", locale);
@@ -58,11 +60,11 @@ export default async function SolutionsPage() {
             position: index + 1,
             name,
             description,
-            url: absoluteLocalizedUrl(`/packages?object=${objectType}&service=${service}`, locale),
+            url: absoluteLocalizedUrl(packagesEnabled ? `/packages?object=${objectType}&service=${service}` : `/services/${service}`, locale),
           };
         }),
       },
     },
   ];
-  return <div className="mx-auto max-w-container-max px-5 pb-12 pt-28 md:px-8 md:pb-16 md:pt-32 xl:px-14"><JsonLd data={schemas} /><header className="mx-auto max-w-4xl text-center"><h1 className="text-4xl font-bold text-on-surface md:text-6xl">{text.heading}</h1><p className="mt-5 text-lg leading-8 text-on-surface-variant">{text.intro}</p></header><section className="mt-12 grid gap-5 md:grid-cols-2 xl:grid-cols-3">{text.types.map(([name, description], index) => { const [objectType, service] = solutionTargets[index]; return <article className="rounded-2xl border border-outline-variant/30 bg-surface-container p-6" key={name}><h2 className="text-2xl font-bold text-on-surface">{name}</h2><p className="mt-3 leading-7 text-on-surface-variant">{description}</p><Link className="mt-6 inline-flex font-semibold text-primary" href={localizeHref(`/packages?object=${objectType}&service=${service}#quote-wizard`, locale)}>{text.open} →</Link></article>; })}</section></div>;
+  return <div className="mx-auto max-w-container-max px-5 pb-12 pt-28 md:px-8 md:pb-16 md:pt-32 xl:px-14"><JsonLd data={schemas} /><header className="mx-auto max-w-4xl text-center"><h1 className="text-4xl font-bold text-on-surface md:text-6xl">{text.heading}</h1><p className="mt-5 text-lg leading-8 text-on-surface-variant">{text.intro}</p></header><section className="mt-12 grid gap-5 md:grid-cols-2 xl:grid-cols-3">{text.types.map(([name, description], index) => { const [objectType, service] = solutionTargets[index]; return <article className="rounded-2xl border border-outline-variant/30 bg-surface-container p-6" key={name}><h2 className="text-2xl font-bold text-on-surface">{name}</h2><p className="mt-3 leading-7 text-on-surface-variant">{description}</p><Link className="mt-6 inline-flex font-semibold text-primary" href={localizeHref(packagesEnabled ? `/packages?object=${objectType}&service=${service}#quote-wizard` : `/services/${service}`, locale)}>{packagesEnabled ? text.open : {ka:"სერვისი",en:"Service",ru:"Услуга"}[locale]} →</Link></article>; })}</section></div>;
 }

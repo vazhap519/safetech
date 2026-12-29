@@ -440,6 +440,14 @@ export const getSiteSettings = cache(async () => {
         configuredContact.service_area_business,
         defaultSiteContact.serviceAreaBusiness,
     );
+    const departments = new Map<string, string>();
+    if (Array.isArray(configuredContact.phone_labels)) {
+        for (const row of configuredContact.phone_labels) {
+            if (!isRecord(row)) continue;
+            const name = pickLocalizedString(row, "label", locale) || pickString(row.label);
+            if (name) departments.set(pickString(row.value), name);
+        }
+    }
     const contact = {
         phone: phones[0] ?? defaultSiteContact.phone,
         phones,
@@ -555,6 +563,8 @@ export const getSiteSettings = cache(async () => {
     } satisfies SiteSeoSettings;
 
     return {
+        packagesEnabled: normalizeBoolean(configuredContact.packages_enabled, true),
+        phoneDepartments: Object.fromEntries(departments),
         contact,
         socialLinks,
         socialSharing,

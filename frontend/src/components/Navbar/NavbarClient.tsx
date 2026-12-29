@@ -13,13 +13,14 @@ import { buildPrimaryNavigation, primaryNavigation } from "@/lib/navigation";
 
 type NavbarClientProps = {
   siteName: string;
+  packagesEnabled: boolean;
 };
 
-export default function NavbarClient({ siteName }: NavbarClientProps) {
+export default function NavbarClient({ siteName, packagesEnabled }: NavbarClientProps) {
   const { locale, t } = useLocalization();
   const pathname = usePathname() || "/";
   const navRef = useRef<HTMLElement>(null);
-  const navigation = buildPrimaryNavigation();
+  const navigation = buildPrimaryNavigation().filter(item => packagesEnabled || item.href !== "/packages");
   const homeLabel = t("nav.home", primaryNavigation[0].fallback);
   const consultationLabel = t("nav.consultation", {
     ka: "კონსულტაცია",

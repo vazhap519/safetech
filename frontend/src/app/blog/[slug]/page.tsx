@@ -22,7 +22,9 @@ export async function generateMetadata({ params }: Props) {
     return blogMetadata(guide.title, guide.description, `/blog/${guide.slug}`, "article");
 }
 
+import { getSiteSettings } from "@/lib/site-settings";
 export default async function GuidePage({ params }: Props) {
+    const { packagesEnabled } = await getSiteSettings();
     const guide = await getGuide(params);
     const schema = {
         "@context": "https://schema.org", "@type": "Article", headline: guide.title,
@@ -43,7 +45,7 @@ export default async function GuidePage({ params }: Props) {
             ))}
             <div className="flex flex-wrap gap-4">
                 <Link className="text-primary underline" href="/calculators">საორიენტაციო ფასის დათვლა</Link>
-                <Link className="text-primary underline" href="/packages">მზა კომპლექტაციების ნახვა</Link>
+                <Link className="text-primary underline" href={packagesEnabled ? "/packages" : "/contact"}>{packagesEnabled ? "მზა კომპლექტაციების ნახვა" : "დაგვიკავშირდით"}</Link>
             </div>
         </article>
     );

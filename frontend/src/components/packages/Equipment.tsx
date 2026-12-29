@@ -9,7 +9,7 @@ import { toPhoneHref } from "@/lib/contact-links";
 import ConsultationTrigger from "@/components/consultation/ConsultationTrigger";
 
 export function ProductPhoto({item, large=false}:{item:ServicePackage;large?:boolean}) {
-    return <div className={`flex items-center justify-center gap-2 rounded-2xl bg-white p-4 ${large?"min-h-64 flex-wrap":"h-44"}`}>
+    return <div className={`flex items-center justify-center gap-2 rounded-2xl bg-white p-4 ${large?"min-h-64 flex-wrap":"h-36"}`}>
         {item.items.map(part=><div key={part.key} className={`relative min-w-0 ${large && item.bundle?"w-[29%]":"flex-1"}`}>
             <Image src={"/catalog-photo/"+part.key} alt={part.model || part.name} width={300} height={230}
                 unoptimized loading={large?"eager":"lazy"}
@@ -31,8 +31,8 @@ export function ProductActions({item,phone,wa,locale}:{item:ServicePackage;phone
             <ConsultationTrigger className="min-h-12 rounded-xl bg-primary-container p-3 font-semibold text-on-primary-container sm:col-span-2"
                 prefill={{serviceSlug:item.service.slug,message:request+" · "+item.title+" ("+item.slug+")"}}>{request}</ConsultationTrigger>
         </div>
-        <a className="rounded-xl border border-white/30 p-3 text-center font-bold" href={toPhoneHref(phone)}
-           onClick={()=>trackEvent("equipment_call",data)}>{phone}</a>
+        {phone && <a className="rounded-xl border border-white/30 p-3 text-center font-bold" href={toPhoneHref(phone)}
+           onClick={()=>trackEvent("equipment_call",data)}>{phone}</a>}
         {wa && <a className="rounded-xl bg-emerald-800 p-3 text-center font-bold text-white" href={wa}
             onClick={()=>trackEvent("equipment_whatsapp",data)} target="_blank" rel="noopener noreferrer">WhatsApp ↗</a>}
         {item.price.amount != null && <a className="inline-flex min-h-11 items-center text-secondary underline"

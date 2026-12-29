@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import ConsultationTrigger from "@/components/consultation/ConsultationTrigger";
 import { ProductPhoto } from "@/components/packages/Equipment";
@@ -20,10 +20,10 @@ const tierStyles: Record<
     { badge: string; cardAccent: string; pillActive: string }
 > = {
     starter: {
-        badge: "border-emerald-400/30 bg-emerald-500/15 text-emerald-300",
+        badge: "border-emerald-400/30 bg-emerald-500/15 text-success",
         cardAccent: "border-outline-variant/30",
         pillActive:
-            "border-emerald-400/50 bg-emerald-500/20 text-emerald-200",
+            "border-emerald-400/50 bg-emerald-500/20 text-on-surface",
     },
     standard: {
         badge: "border-primary/35 bg-primary/15 text-primary",
@@ -32,9 +32,9 @@ const tierStyles: Record<
             "border-primary/50 bg-primary-container text-on-primary-container",
     },
     premium: {
-        badge: "border-amber-400/35 bg-amber-500/15 text-amber-300",
+        badge: "border-amber-400/35 bg-amber-500/15 text-on-surface",
         cardAccent: "border-amber-400/30",
-        pillActive: "border-amber-400/50 bg-amber-500/20 text-amber-200",
+        pillActive: "border-amber-400/50 bg-amber-500/20 text-on-surface",
     },
 };
 
@@ -498,6 +498,27 @@ export default function PackageCatalogClient({
         });
     }, [serviceScoped, selectedTier, pricedOnly, promoOnly, query, order]);
 
+    const batch = 12;
+    const [limit, setLimit] = useState(batch);
+    const shown = visiblePackages.slice(0, limit);
+    const remaining = visiblePackages.length - shown.length;
+    const more = { ka: "მეტის ნახვა", en: "Load more", ru: "Показать ещё" }[locale];
+    useEffect(() => {
+        function revealLinkedCard() {
+            const id = window.location.hash.slice(1);
+            const index = visiblePackages.findIndex(({ pkg }) => pkg.slug === id);
+            if (index < 0) return;
+            setLimit(current => Math.max(current, batch * Math.ceil((index + 1) / batch)));
+            requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
+        }
+        const frame = requestAnimationFrame(revealLinkedCard);
+        window.addEventListener("hashchange", revealLinkedCard);
+        return () => {
+            cancelAnimationFrame(frame);
+            window.removeEventListener("hashchange", revealLinkedCard);
+        };
+    }, [visiblePackages]);
+
     const isFiltered =
         query !== "" || order !== "default" ||
         selectedService !== "all" ||
@@ -506,6 +527,7 @@ export default function PackageCatalogClient({
         promoOnly;
 
     const resetFilters = () => {
+        setLimit(batch);
         setQuery("");
         setOrder("default");
         setSelectedService("all");
@@ -519,19 +541,19 @@ export default function PackageCatalogClient({
         : text.modeEquipmentOnly;
 
     return (
-        <section className="mt-10 sm:mt-12" aria-label={text.serviceFilterLabel}>
+        <section className="mt-6 sm:mt-8" aria-label={text.serviceFilterLabel}>
             {/* Service, Tier, Promo & Installation Scope controls */}
-            <div className="space-y-4 rounded-2xl border border-outline-variant/25 bg-surface-container/70 p-4 sm:rounded-3xl sm:p-5">
+            <div onChangeCapture={() => setLimit(batch)} onClickCapture={event => { if ((event.target as Element).closest("button")) setLimit(batch); }} className="space-y-3 rounded-2xl border border-outline-variant/25 bg-surface-container/70 p-4 sm:rounded-3xl sm:p-5">
                 <div className="grid min-w-0 gap-3 sm:grid-cols-[1fr_14rem]">
-                    <label className="min-w-0 text-sm font-semibold text-white">
+                    <label className="min-w-0 text-sm font-semibold text-on-surface">
                         {labels[0]}
                         <input type="search" value={query} maxLength={100} onChange={event => setQuery(event.target.value)}
-                            placeholder={labels[1]} className="mt-2 block min-h-12 w-full min-w-0 rounded-xl border border-outline-variant/60 bg-slate-950 px-3 text-base font-normal text-white placeholder:text-slate-400 focus:border-cyan-300" />
+                            placeholder={labels[1]} className="mt-2 block min-h-12 w-full min-w-0 rounded-xl border border-outline-variant/60 bg-surface-container-lowest px-3 text-base font-normal text-on-surface placeholder:text-on-surface-variant focus:border-cyan-300" />
                     </label>
-                    <label className="min-w-0 text-sm font-semibold text-white">
+                    <label className="min-w-0 text-sm font-semibold text-on-surface">
                         {labels[2]}
                         <select value={order} onChange={event => setOrder(event.target.value)}
-                            className="mt-2 block min-h-12 w-full min-w-0 rounded-xl border border-outline-variant/60 bg-slate-950 px-3 text-base font-normal text-white">
+                            className="mt-2 block min-h-12 w-full min-w-0 rounded-xl border border-outline-variant/60 bg-surface-container-lowest px-3 text-base font-normal text-on-surface">
                             <option value="default">{labels[3]}</option>
                             <option value="asc">{labels[4]}</option>
                             <option value="desc">{labels[5]}</option>
@@ -601,7 +623,7 @@ export default function PackageCatalogClient({
                             }}
                             className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition sm:text-sm ${
                                 selectedTier === "all" && !pricedOnly && !promoOnly
-                                    ? "border-white/30 bg-white/15 text-white"
+                                    ? "border-primary/50 bg-primary-container text-on-primary-container"
                                     : "border-outline-variant/30 bg-surface-container-low text-on-surface-variant hover:text-on-surface"
                             }`}
                         >
@@ -638,8 +660,8 @@ export default function PackageCatalogClient({
                                 onClick={() => setPricedOnly((prev) => !prev)}
                                 className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition sm:text-sm ${
                                     pricedOnly
-                                        ? "border-emerald-400/60 bg-emerald-500/20 text-emerald-200"
-                                        : "border-outline-variant/30 bg-surface-container-low text-on-surface-variant hover:border-emerald-400/40 hover:text-emerald-200"
+                                        ? "border-emerald-400/60 bg-emerald-500/20 text-on-surface"
+                                        : "border-outline-variant/30 bg-surface-container-low text-on-surface-variant hover:border-emerald-400/40 hover:text-on-surface"
                                 }`}
                             >
                                 <span>{text.pricedOnly}</span>
@@ -655,8 +677,8 @@ export default function PackageCatalogClient({
                                 onClick={() => setPromoOnly((prev) => !prev)}
                                 className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition sm:text-sm ${
                                     promoOnly
-                                        ? "border-amber-400/60 bg-amber-500/20 text-amber-200"
-                                        : "border-outline-variant/30 bg-surface-container-low text-on-surface-variant hover:border-amber-400/40 hover:text-amber-200"
+                                        ? "border-amber-400/60 bg-amber-500/20 text-on-surface"
+                                        : "border-outline-variant/30 bg-surface-container-low text-on-surface-variant hover:border-amber-400/40 hover:text-on-surface"
                                 }`}
                             >
                                 <span>{text.promoOnly}</span>
@@ -728,8 +750,9 @@ export default function PackageCatalogClient({
                     </button>
                 </div>
             ) : (
-                <div className="mt-8 grid min-w-0 gap-5 lg:grid-cols-2 lg:gap-6">
-                    {visiblePackages.map(({ pkg: item, tier, pricing }) => {
+                <>
+                <div id="catalog-results" className="mt-5 grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {shown.map(({ pkg: item, tier, pricing }) => {
                         const example = examples[item.service.slug];
                         const currency = item.price.currency || "GEL";
                         const activeModeLabel = item.equipmentListing ? text.modeEquipmentOnly : requestedModeLabel;
@@ -770,8 +793,8 @@ export default function PackageCatalogClient({
                         return (
                             <article
                                 key={item.id}
-                                id={item.slug}
-                                className={`scroll-mt-28 target:ring-2 target:ring-cyan-300 flex min-w-0 flex-col overflow-hidden rounded-2xl border ${tierStyles[tier].cardAccent} bg-surface-container p-5 shadow-sm transition hover:border-primary/40 sm:rounded-3xl sm:p-6 md:p-8`}
+                                id={item.slug} tabIndex={-1}
+                                className={`scroll-mt-28 target:ring-2 target:ring-cyan-300 flex min-w-0 flex-col overflow-hidden rounded-2xl border ${tierStyles[tier].cardAccent} bg-surface-container p-4 shadow-sm transition hover:border-primary/60 hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary sm:p-5`}
                             >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <p className="text-xs font-semibold text-primary sm:text-sm">
@@ -779,7 +802,7 @@ export default function PackageCatalogClient({
                                     </p>
                                     <div className="flex flex-wrap items-center gap-1.5">
                                         {promoText ? (
-                                            <span className="inline-flex items-center rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-200">
+                                            <span className="inline-flex items-center rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-on-surface">
                                                 {promoText}
                                             </span>
                                         ) : null}
@@ -807,7 +830,7 @@ export default function PackageCatalogClient({
                                         </span>
                                     </LocalizedLink>
                                 ) : null}
-                                <h2 className="mt-3 text-xl font-bold leading-snug text-on-surface sm:text-2xl">
+                                <h2 className="mt-3 text-lg font-bold leading-snug text-on-surface sm:text-xl">
                                     {item.title}
                                 </h2>
                                 <p className="mt-3 text-sm leading-7 text-on-surface-variant sm:text-base">
@@ -827,18 +850,18 @@ export default function PackageCatalogClient({
                                                         {currency}
                                                     </span>
                                                 ) : null}
-                                                <p className="text-2xl font-bold text-on-surface sm:text-3xl">
+                                                <p className="text-xl font-bold text-on-surface sm:text-2xl">
                                                     {fullPriceLabel}
                                                 </p>
                                                 {item.price.complete &&
                                                 installationIncluded ? (
-                                                    <span className="inline-flex items-center rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
+                                                    <span className="inline-flex items-center rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-success">
                                                         {text.readyKitBadge}
                                                     </span>
                                                 ) : null}
                                             </div>
                                             {!installationIncluded ? (
-                                                <p className="mt-2 text-sm font-semibold leading-6 text-amber-200">
+                                                <p className="mt-2 text-sm font-semibold leading-6 text-on-surface">
                                                     {text.equipmentOnlyNote}
                                                 </p>
                                             ) : null}
@@ -862,9 +885,10 @@ export default function PackageCatalogClient({
                                 </div>
 
                                 {/* Detailed component price breakdown */}
-                                <h3 className="mt-6 text-xs font-semibold uppercase tracking-wide text-on-surface sm:text-sm">
-                                    {text.items}
-                                </h3>
+                                <details className="mt-4 border-y border-outline-variant/25 py-2">
+                                <summary className="cursor-pointer py-2.5 text-sm font-semibold text-primary">
+                                    {text.items} ({pricing.visibleItems.length})
+                                </summary>
                                 <ul className="mt-3 min-w-0 space-y-2.5 text-sm text-on-surface-variant">
                                     {pricing.visibleItems.map((part) => {
                                         const brandModel = [
@@ -975,6 +999,7 @@ export default function PackageCatalogClient({
                                         );
                                     })}
                                 </dl>
+                                </details>
 
                                 {item.warranty || item.availability ? (
                                     <div className="mt-4 space-y-1 text-xs leading-5 text-on-surface-variant">
@@ -990,12 +1015,12 @@ export default function PackageCatalogClient({
                                 <div className="mt-auto space-y-2.5 pt-6">
                                     <p className="text-sm leading-6 text-on-surface">
                                         {{ka: "ფასისა და მარაგის გადასამოწმებლად მოგვწერეთ ან დაგვიკავშირდით ნომერზე", en: "Message us to check price and availability or call", ru: "Для уточнения цены и наличия напишите нам или позвоните"}[locale]}{" "}
-                                        <a className="inline-flex min-h-11 items-center font-bold text-secondary underline" onClick={()=>trackEvent("equipment_call",{package_slug:item.slug})} href={toPhoneHref(phone || "571 43 01 69")}>{phone || "571 43 01 69"}</a>
+                                        {phone ? <a className="inline-flex min-h-11 items-center font-bold text-secondary underline" onClick={()=>trackEvent("equipment_call",{package_slug:item.slug})} href={toPhoneHref(phone)}>{phone}</a> : <LocalizedLink href="/contact" className="underline">{{ka:"კონტაქტი",en:"Contact",ru:"Контакты"}[locale]}</LocalizedLink>}
                                     </p>
                                     <div
                                         className={`grid gap-2.5 ${
                                             whatsappHref
-                                                ? "grid-cols-1 sm:grid-cols-2"
+                                                ? "grid-cols-1 2xl:grid-cols-2"
                                                 : "grid-cols-1"
                                         }`}
                                     >
@@ -1018,7 +1043,7 @@ export default function PackageCatalogClient({
                                                 data-analytics-package={item.slug}
                                                 data-analytics-service={item.service.slug}
                                                 aria-label={`${text.whatsappOrder}: ${item.title}`}
-                                                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-5 py-3 text-center text-sm font-semibold text-emerald-200 transition hover:bg-emerald-500/25 sm:text-base"
+                                                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-5 py-3 text-center text-sm font-semibold text-on-surface transition hover:bg-emerald-500/25 sm:text-base"
                                             >
                                                 <SocialIcon
                                                     network="whatsapp"
@@ -1070,6 +1095,21 @@ export default function PackageCatalogClient({
                         );
                     })}
                 </div>
+                <div className="mt-7 flex flex-col items-center gap-3">
+                    <p role="status" className="text-sm tabular-nums text-on-surface-variant">
+                        {{ka:"ნაჩვენებია",en:"Showing",ru:"Показано"}[locale]} {shown.length} / {visiblePackages.length}
+                    </p>
+                    {remaining > 0 && <button type="button" aria-controls="catalog-results"
+                        className="min-h-12 rounded-xl bg-primary-container px-7 py-3 font-semibold text-on-primary-container focus-visible:outline-2 focus-visible:outline-primary"
+                        onClick={() => {
+                            const next = visiblePackages[shown.length].pkg.slug;
+                            setLimit(current => current + batch);
+                            requestAnimationFrame(() => document.getElementById(next)?.focus());
+                        }}>
+                        {more} (+{Math.min(batch, remaining)})
+                    </button>}
+                </div>
+                </>
             )}
         </section>
     );

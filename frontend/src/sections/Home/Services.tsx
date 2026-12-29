@@ -6,7 +6,7 @@ import { getSiteSettings } from "@/lib/site-settings";
 import { translateText } from "@/lib/translations";
 
 export default async function Services() {
-    const [services, { locale, translations }] = await Promise.all([
+    const [services, { locale, translations, packagesEnabled }] = await Promise.all([
         getBackendServices(),
         getSiteSettings(),
     ]);
@@ -40,9 +40,9 @@ export default async function Services() {
     );
 
     return (
-        <section className="relative mx-auto max-w-container-max overflow-hidden px-5 py-16 md:px-8 md:py-20 lg:py-24 xl:px-14">
+        <section className="relative mx-auto max-w-container-max overflow-hidden px-5 py-10 md:px-8 md:py-12 lg:py-14 xl:px-14">
             {eyebrow || title || description ? (
-                <div className="mb-10 flex flex-col items-center text-center md:mb-14">
+                <div className="mb-6 flex flex-col items-center text-center md:mb-8">
                     {eyebrow ? (
                         <span className="mb-3 font-mono-sm text-mono-sm font-semibold uppercase text-primary">
                             {eyebrow}
@@ -74,9 +74,9 @@ export default async function Services() {
                     <ActionLink href="/calculators" variant="glass">
                         {{ ka: "ფასის გამოთვლა", en: "Estimate cost", ru: "Рассчитать стоимость" }[locale]}
                     </ActionLink>
-                    <ActionLink href="/packages" variant="glass">
+                    {packagesEnabled && <ActionLink href="/packages" variant="glass">
                         {{ ka: "კომპლექტაციების შედარება", en: "Compare packages", ru: "Сравнить комплекты" }[locale]}
-                    </ActionLink>
+                    </ActionLink>}
                 </div>
             </div>
         </section>

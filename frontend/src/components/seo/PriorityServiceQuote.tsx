@@ -3,7 +3,8 @@ import LocalizedLink from "@/components/ui/LocalizedLink";
 import type { Locale } from "@/lib/locales";
 import { priorityServiceSeo, tbilisiCameraSeo } from "@/lib/priority-service-seo";
 
-export default function PriorityServiceQuote({
+import { getSiteSettings } from "@/lib/site-settings";
+export default async function PriorityServiceQuote({
     slug,
     locale,
     tbilisi = false,
@@ -18,6 +19,7 @@ export default function PriorityServiceQuote({
         : priorityServiceSeo[slug];
     if (!copy) return null;
 
+    const { packagesEnabled } = await getSiteSettings();
     return (
         <section className="mx-auto max-w-container-max px-5 py-12 md:px-8 xl:px-14">
             <div className="rounded-3xl border border-outline-variant/30 bg-surface-container p-6 sm:p-9">
@@ -37,7 +39,7 @@ export default function PriorityServiceQuote({
                         მოითხოვეთ შეთავაზება
                     </ConsultationTrigger>
                     <LocalizedLink className="font-semibold text-primary hover:underline" href="/contact">დაგვიკავშირდით</LocalizedLink>
-                    {slug === "security-camera-installation" && (
+                    {packagesEnabled && slug === "security-camera-installation" && (
                         <LocalizedLink className="font-semibold text-primary hover:underline" href="/packages">კამერების კომპლექტები</LocalizedLink>
                     )}
                     {slug === "network-installation-configuration" && (

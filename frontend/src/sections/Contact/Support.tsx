@@ -43,7 +43,7 @@ export default async function Support() {
     );
 
     return (
-        <section className="relative overflow-hidden py-10 sm:py-12 lg:py-16">
+        <section className="relative overflow-hidden py-6 sm:py-7 lg:py-9">
             <div
                 className={`mx-auto grid max-w-container-max grid-cols-1 items-center gap-6 px-margin-desktop lg:gap-10 ${
                     contactSupport ? "lg:grid-cols-2" : ""

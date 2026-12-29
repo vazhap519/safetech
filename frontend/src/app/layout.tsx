@@ -319,6 +319,7 @@ export default async function RootLayout({
                 />
 
                 <LocalizationProvider
+                    primaryPhone={contact.phone}
                     locale={locale}
                     translations={clientTranslations}
                 >
