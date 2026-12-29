@@ -214,6 +214,8 @@ class Estimate extends Model
     protected static function booted(): void
     {
         static::creating(function (Estimate $estimate): void {
+            $estimate->due_date ??= ($estimate->created_at ?? now())->copy()->timezone('Asia/Tbilisi')->addDays(7)->toDateString();
+
             if (filled($estimate->estimate_number)) {
                 return;
             }

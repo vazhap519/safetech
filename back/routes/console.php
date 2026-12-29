@@ -56,7 +56,12 @@ Artisan::command('catalog:sync-intellcom {--rollover-retry}', function (Intellco
     }
 })->purpose('Refresh the private Intellcom catalogue without changing sales prices');
 
+Artisan::command('catalog:cache-intellcom-photos', function (IntellcomCatalog $catalog) {
+    $this->info('Cached photos: '.$catalog->cachePhotos());
+});
+
 if (config('intellcom.enabled')) {
+    Schedule::command('catalog:cache-intellcom-photos')->everyMinute()->withoutOverlapping(5)->runInBackground();
     Schedule::command('catalog:sync-intellcom')->cron('2,32 * * * *')->withoutOverlapping(20);
     Schedule::command('catalog:sync-intellcom --rollover-retry')
         ->cron('8,38 * * * *')

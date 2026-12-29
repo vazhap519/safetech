@@ -221,6 +221,134 @@ final class IntellcomCatalog
         ];
     }
 
+    private function localized(mixed $field): string
+    {
+        foreach (is_array($field) ? [$field['ka'] ?? '', $field['en'] ?? ''] : [$field] as $value) {
+            if (is_scalar($value) && filled($value)) {
+                return trim(html_entity_decode(strip_tags(str_ireplace(['<br>', '<br/>', '</p>'], "\n", (string) $value)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+            }
+        }
+
+        return '';
+    }
+
+    private function media(array $row): array
+    {
+        $details = [];
+        foreach ((array) ($row['features'] ?? []) as $feature) {
+            $title = $this->localized($feature['title'] ?? null);
+            $value = $this->localized($feature['value'] ?? null);
+            if ($title !== '' && $value !== '') {
+                $details[] = [$title, $value];
+            }
+        }
+        $image = $row['images'][0] ?? [];
+        $url = $image['url'] ?? '';
+        $photo = null;
+        if (is_string($url) && preg_match('~\\Ahttps://intellcom\\.net/api/v2/media/img_[a-zA-Z0-9_-]+\\?[^\\s#]+\\z~', $url)
+            && is_string($image['hash'] ?? null) && filled($image['hash']) && ($image['bytes'] ?? 0) <= 2097152) {
+            parse_str(parse_url($url, PHP_URL_QUERY), $params);
+            if (is_numeric($params['exp'] ?? null) && is_string($params['sig'] ?? null)) {
+                $photo = ['key' => hash('sha256', $image['hash']), 'url' => $url, 'expires' => (int) $params['exp']];
+            }
+        }
+
+        return [
+            'description' => $this->localized($row['description_text'] ?? null) ?: $this->localized($row['description'] ?? null),
+            'features' => $details,
+            'photo' => $photo,
+        ];
+    }
+
+    private function photoPath(string $key): string
+    {
+        return dirname($this->path()).'/photos/'.$key.'.jpg';
+    }
+
+    public function thumbnail(array $item): ?string
+    {
+        $key = $item['photo']['key'] ?? null;
+        if (! $key || ! is_file($this->photoPath($key))) {
+            return null;
+        }
+
+        return 'data:image/jpeg;base64,'.base64_encode(File::get($this->photoPath($key)));
+    }
+
+    public function cachePhotos(): int
+    {
+        if (! function_exists('imagejpeg') || Cache::has('intellcom:media-pause')) {
+            return 0;
+        }
+
+        $count = 0;
+        $deadline = time() + 50;
+        $attempts = 0;
+        foreach ($this->snapshot()['products'] ?? [] as $item) {
+            $photo = $item['photo'] ?? null;
+            if (! $photo || $photo['expires'] <= time() || is_file($this->photoPath($photo['key']))) {
+                continue;
+            }
+            if ($attempts >= 120 || time() >= $deadline) {
+                break;
+            }
+            if (! Cache::add('intellcom:photo:'.hash('sha256', $photo['url']), true, 900)) {
+                continue;
+            }
+            $attempts++;
+            try {
+                $response = Http::timeout(5)->withoutRedirecting()->withOptions($this->certificateOptions() + [
+                    'progress' => static function ($total, $received): void {
+                        if (max($total, $received) > 2097152) {
+                            throw new RuntimeException('Image too large');
+                        }
+                    },
+                ])->get($photo['url']);
+                if (in_array($response->status(), [401, 403, 429], true) || $response->serverError()) {
+                    Cache::put('intellcom:media-pause', true, max(300, (int) $response->header('Retry-After')));
+                    break;
+                }
+                if (! $response->ok() || strlen($response->body()) > 2097152) {
+                    continue;
+                }
+                $size = @getimagesizefromstring($response->body());
+                if (! $size || ! in_array($size[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)
+                    || $size[0] * $size[1] > 8000000 || max($size[0], $size[1]) > 6000) {
+                    continue;
+                }
+                $source = @imagecreatefromstring($response->body());
+                if (! $source) {
+                    continue;
+                }
+                $factor = min(1, 360 / max($size[0], $size[1]));
+                $width = max(1, (int) ($size[0] * $factor));
+                $height = max(1, (int) ($size[1] * $factor));
+                $thumb = imagecreatetruecolor($width, $height);
+                imagefill($thumb, 0, 0, imagecolorallocate($thumb, 255, 255, 255));
+                imagecopyresampled($thumb, $source, 0, 0, 0, 0, $width, $height, $size[0], $size[1]);
+                unset($source);
+                ob_start();
+                try {
+                    imagejpeg($thumb, null, 85);
+                    $bytes = ob_get_contents();
+                } finally {
+                    ob_end_clean();
+                }
+                if ($bytes) {
+                    $path = $this->photoPath($photo['key']);
+                    File::ensureDirectoryExists(dirname($path), 0700);
+                    File::replace($path, $bytes, 0600);
+                    $count++;
+                }
+            } catch (Throwable) {
+                // Do not log temporary signed URLs or interrupt product sync.
+                continue;
+            }
+        }
+
+        return $count;
+    }
+
     private function product(array $row, bool $partner): array
     {
         if (! is_string($row['code_id'] ?? null) || ! preg_match('/^[0-9]{5}$/D', $row['code_id'])
@@ -235,7 +363,7 @@ final class IntellcomCatalog
             $stock[$location['code']] = $this->stock($location);
         }
 
-        return $this->stock($row) + [
+        return $this->stock($row) + $this->media($row) + [
             'code' => $row['code_id'],
             'model' => (string) $row['name'],
             'brand' => (string) $row['brand'],

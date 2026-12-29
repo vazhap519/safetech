@@ -67,7 +67,7 @@ const copy = {
         breakdownSubtotal: "დათვლილი კომპონენტების ჯამი",
         request: "შეთავაზების მოთხოვნა",
         whatsappOrder: "WhatsApp-ით შეკვეთა",
-        pdfQuote: "PDF გათვლა",
+        pdfQuote: "შეთავაზება PDF-ად",
         whatsappGreeting: "გამარჯობა, მსურს შემდეგი კომპლექტაციის შეკვეთა/დაზუსტება:",
         whatsappServiceLabel: "სერვისი",
         whatsappModeLabel: "ფორმატი",
@@ -114,7 +114,7 @@ const copy = {
         breakdownSubtotal: "Priced components subtotal",
         request: "Request a quote",
         whatsappOrder: "Order on WhatsApp",
-        pdfQuote: "PDF Quote",
+        pdfQuote: "Download PDF quote",
         whatsappGreeting: "Hello, I would like to order / confirm the following package:",
         whatsappServiceLabel: "Service",
         whatsappModeLabel: "Scope",
@@ -160,7 +160,7 @@ const copy = {
         breakdownSubtotal: "Сумма рассчитанных позиций",
         request: "Запросить предложение",
         whatsappOrder: "Заказать в WhatsApp",
-        pdfQuote: "PDF смета",
+        pdfQuote: "Скачать предложение PDF",
         whatsappGreeting: "Здравствуйте, хочу заказать / уточнить следующий комплект:",
         whatsappServiceLabel: "Услуга",
         whatsappModeLabel: "Формат",
@@ -499,25 +499,52 @@ export default function PackageCatalogClient({
     }, [serviceScoped, selectedTier, pricedOnly, promoOnly, query, order]);
 
     const batch = 12;
-    const [limit, setLimit] = useState(batch);
-    const shown = visiblePackages.slice(0, limit);
-    const remaining = visiblePackages.length - shown.length;
-    const more = { ka: "მეტის ნახვა", en: "Load more", ru: "Показать ещё" }[locale];
-    useEffect(() => {
-        function revealLinkedCard() {
-            const id = window.location.hash.slice(1);
-            const index = visiblePackages.findIndex(({ pkg }) => pkg.slug === id);
-            if (index < 0) return;
-            setLimit(current => Math.max(current, batch * Math.ceil((index + 1) / batch)));
-            requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
+    const [requested, setRequested] = useState(1);
+    const pages = Math.max(1, Math.ceil(visiblePackages.length / batch));
+    const page = Math.min(requested, pages);
+    const start = (page - 1) * batch;
+    const shown = visiblePackages.slice(start, start + batch);
+    const controls = {
+        ka: ["კატალოგის გვერდები","წინა","შემდეგი","გვერდი"],
+        en: ["Catalog pages","Previous","Next","Page"],
+        ru: ["Страницы каталога","Назад","Далее","Страница"],
+    }[locale];
+
+    function goToPage(number: number, reset = false) {
+        const url = new URL(window.location.href);
+        if (number === 1) url.searchParams.delete("page");
+        else url.searchParams.set("page", String(number));
+        if (url.hash.startsWith("#equipment-")) url.hash = "";
+        if (url.href !== location.href) {
+            if (reset) history.replaceState(null, "", url.href);
+            else history.pushState(null, "", url.href);
         }
-        const frame = requestAnimationFrame(revealLinkedCard);
-        window.addEventListener("hashchange", revealLinkedCard);
+        setRequested(number);
+        if (!reset) requestAnimationFrame(() => {
+            const results = document.getElementById("catalog-results");
+            results?.focus({preventScroll:true});
+            results?.scrollIntoView({block:"start"});
+        });
+    }
+
+    useEffect(() => {
+        function restore() {
+            const url = new URL(window.location.href);
+            const index = visiblePackages.findIndex(({ pkg }) => pkg.slug === url.hash.slice(1));
+            const target = Number(url.searchParams.get("page"));
+            setRequested(index >= 0 ? Math.floor(index / batch) + 1
+                : Number.isSafeInteger(target) && target > 0 ? Math.min(target, pages) : 1);
+            if (index >= 0) requestAnimationFrame(() => document.getElementById(url.hash.slice(1))?.scrollIntoView());
+        }
+        const frame = requestAnimationFrame(restore);
+        window.addEventListener("popstate", restore);
+        window.addEventListener("hashchange", restore);
         return () => {
             cancelAnimationFrame(frame);
-            window.removeEventListener("hashchange", revealLinkedCard);
+            window.removeEventListener("popstate", restore);
+            window.removeEventListener("hashchange", restore);
         };
-    }, [visiblePackages]);
+    }, [visiblePackages, pages]);
 
     const isFiltered =
         query !== "" || order !== "default" ||
@@ -527,7 +554,7 @@ export default function PackageCatalogClient({
         promoOnly;
 
     const resetFilters = () => {
-        setLimit(batch);
+        goToPage(1, true);
         setQuery("");
         setOrder("default");
         setSelectedService("all");
@@ -543,7 +570,7 @@ export default function PackageCatalogClient({
     return (
         <section className="mt-6 sm:mt-8" aria-label={text.serviceFilterLabel}>
             {/* Service, Tier, Promo & Installation Scope controls */}
-            <div onChangeCapture={() => setLimit(batch)} onClickCapture={event => { if ((event.target as Element).closest("button")) setLimit(batch); }} className="space-y-3 rounded-2xl border border-outline-variant/25 bg-surface-container/70 p-4 sm:rounded-3xl sm:p-5">
+            <div onChangeCapture={() => goToPage(1, true)} onClickCapture={event => { if ((event.target as Element).closest("button")) goToPage(1, true); }} className="space-y-3 rounded-2xl border border-outline-variant/25 bg-surface-container/70 p-4 sm:rounded-3xl sm:p-5">
                 <div className="grid min-w-0 gap-3 sm:grid-cols-[1fr_14rem]">
                     <label className="min-w-0 text-sm font-semibold text-on-surface">
                         {labels[0]}
@@ -751,7 +778,7 @@ export default function PackageCatalogClient({
                 </div>
             ) : (
                 <>
-                <div id="catalog-results" className="mt-5 grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                <div id="catalog-results" tabIndex={-1} className="scroll-mt-28 outline-none mt-5 grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {shown.map(({ pkg: item, tier, pricing }) => {
                         const example = examples[item.service.slug];
                         const currency = item.price.currency || "GEL";
@@ -794,7 +821,7 @@ export default function PackageCatalogClient({
                             <article
                                 key={item.id}
                                 id={item.slug} tabIndex={-1}
-                                className={`scroll-mt-28 target:ring-2 target:ring-cyan-300 flex min-w-0 flex-col overflow-hidden rounded-2xl border ${tierStyles[tier].cardAccent} bg-surface-container p-4 shadow-sm transition hover:border-primary/60 hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary sm:p-5`}
+                                className={`scroll-mt-28 target:ring-2 target:ring-cyan-300 flex min-w-0 flex-col overflow-hidden rounded-3xl border ${tierStyles[tier].cardAccent} bg-surface-container-low p-4 shadow-sm transition hover:border-primary/60 hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary sm:p-5`}
                             >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <p className="text-xs font-semibold text-primary sm:text-sm">
@@ -1054,11 +1081,11 @@ export default function PackageCatalogClient({
                                         ) : null}
                                     </div>
                                     {item.equipmentListing && <div className="flex flex-wrap items-center justify-center gap-2">
-                                        <button type="button" className="min-h-11 text-sm font-semibold text-secondary underline underline-offset-4"
+                                        <button type="button" className="min-h-11 text-sm font-semibold text-primary rounded-lg border border-outline-variant/40 px-4 hover:bg-surface-container-high"
                                             onClick={() => copyLink(item.slug)}>
                                             <span aria-live="polite">{copied === item.slug ? labels[7] : labels[6]}</span>
                                         </button>
-                                        {manualLink === item.slug && <a href={itemPath(item.slug)} className="text-sm text-white underline">{labels[8]}</a>}
+                                        {manualLink === item.slug && <a href={itemPath(item.slug)} className="text-sm text-primary underline">{labels[8]}</a>}
                                     </div>}
                                     {item.equipmentListing && item.price.amount != null && <a
                                         href={pdfHref}
@@ -1072,7 +1099,7 @@ export default function PackageCatalogClient({
                                                 include_installation: 0,
                                             })
                                         }
-                                        className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-outline-variant/35 bg-surface-container-high/70 px-4 py-2.5 text-sm font-medium text-on-surface transition hover:border-primary/50 hover:text-primary"
+                                        className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-outline-variant/35 bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary transition hover:opacity-90"
                                     >
                                         <svg
                                             aria-hidden="true"
@@ -1097,17 +1124,19 @@ export default function PackageCatalogClient({
                 </div>
                 <div className="mt-7 flex flex-col items-center gap-3">
                     <p role="status" className="text-sm tabular-nums text-on-surface-variant">
-                        {{ka:"ნაჩვენებია",en:"Showing",ru:"Показано"}[locale]} {shown.length} / {visiblePackages.length}
+                        {{ka:"ნაჩვენებია",en:"Showing",ru:"Показано"}[locale]} {start + 1}–{start + shown.length} / {visiblePackages.length}
                     </p>
-                    {remaining > 0 && <button type="button" aria-controls="catalog-results"
-                        className="min-h-12 rounded-xl bg-primary-container px-7 py-3 font-semibold text-on-primary-container focus-visible:outline-2 focus-visible:outline-primary"
-                        onClick={() => {
-                            const next = visiblePackages[shown.length].pkg.slug;
-                            setLimit(current => current + batch);
-                            requestAnimationFrame(() => document.getElementById(next)?.focus());
-                        }}>
-                        {more} (+{Math.min(batch, remaining)})
-                    </button>}
+                    {pages > 1 && <nav aria-label={controls[0]} className="flex flex-wrap justify-center gap-1.5 rounded-2xl border border-outline-variant/30 bg-surface-container p-2">
+                        <button type="button" aria-label={controls[1]} className="size-11 rounded-xl text-xl disabled:opacity-30 hover:bg-surface-container-high" disabled={page===1} onClick={()=>goToPage(page-1)}>←</button>
+                        {Array.from({length:pages},(_,i)=>i+1).map(n => {
+                            if (pages > 5 && n !== 1 && n !== pages && Math.abs(n-page)>1) {
+                                return n===2 || n===pages-1 ? <span className="self-center" key={n}>…</span> : null;
+                            }
+                            return <button key={n} type="button" aria-label={controls[3]+" "+n} aria-current={n===page?"page":undefined}
+                                onClick={()=>goToPage(n)} className={"size-11 rounded-xl font-semibold tabular-nums "+(n===page?"bg-primary text-on-primary":"text-on-surface hover:bg-surface-container-high")}>{n}</button>;
+                        })}
+                        <button type="button" aria-label={controls[2]} className="size-11 rounded-xl text-xl disabled:opacity-30 hover:bg-surface-container-high" disabled={page===pages} onClick={()=>goToPage(page+1)}>→</button>
+                    </nav>}
                 </div>
                 </>
             )}

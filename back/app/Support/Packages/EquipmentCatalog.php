@@ -152,19 +152,11 @@ final class EquipmentCatalog
             'Message us to check price and availability or call',
             'Для уточнения цены и наличия напишите нам или позвоните',
         ][$lang];
-        $html = '<html><head><meta charset="utf-8"><style>body{font-family:DejaVu Sans;color:#172b46;font-size:11pt}h1{font-size:16pt}h2{color:#006677}table{width:100%;border-collapse:collapse}td{padding:10px 5px;border-bottom:1px solid #bbd4df}p{line-height:1.6}a{color:#006677}</style></head><body>';
-        $html .= '<h2>SafeTech Georgia</h2><h1>'.e($offer['title']).'</h1><p>'.e($offer['description']).'</p><table>';
-        foreach ($offer['items'] as $item) {
-            $html .= '<tr><td>'.e($item['model']).'</td><td>'.e($item['quantity'].' '.$item['unit']).' × '.number_format($item['unitPrice'], 2).'</td><td>'.number_format($item['lineTotal'], 2).' GEL</td></tr>';
-        }
-        $html .= '</table><h2>'.number_format($offer['price']['amount'], 2).' GEL</h2><p>'.e($offer['availability']).'</p>';
-        $html .= '<p><strong>'.e($notice).'</strong></p>';
-        if (preg_match('/^[1-9][0-9]{7,14}$/', $digits)) {
-            $html .= '<p>'.e($contact).' <a href="tel:+'.$digits.'">'.e($phone).'</a></p>';
-        }
-        $path = ($settings['packages_enabled'] ?? true) ? 'packages' : 'contact';
-        $html .= '<p><a href="https://safetech.ge/'.$path.'">safetech.ge</a></p></body></html>';
 
-        return Pdf::loadHTML($html)->setPaper('a4')->output();
+        return Pdf::loadView('estimates.equipment', [
+            'offer' => $offer, 'lang' => $lang, 'notice' => $notice,
+            'contact' => $contact, 'phone' => $phone, 'digits' => $digits,
+            'path' => ($settings['packages_enabled'] ?? true) ? 'packages' : 'contact',
+        ])->setPaper('a4')->output();
     }
 }

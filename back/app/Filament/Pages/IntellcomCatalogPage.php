@@ -25,6 +25,15 @@ class IntellcomCatalogPage extends Page
 
     public bool $onlyAvailable = false;
 
+    public int $pageNumber = 1;
+
+    public function updated(string $field): void
+    {
+        if ($field !== 'pageNumber') {
+            $this->pageNumber = 1;
+        }
+    }
+
     public static function canAccess(): bool
     {
         $user = auth()->user();
@@ -53,13 +62,18 @@ class IntellcomCatalogPage extends Page
                 ])), $term));
         });
 
+        $pages = max(1, (int) ceil($items->count() / 12));
+        $current = max(1, min($this->pageNumber, $pages));
+
         return [
+            'pages' => $pages,
+            'current' => $current,
             'fresh' => $fresh,
             'checked' => $stamp ? now()->setTimestamp($stamp)->timezone('Asia/Tbilisi')->format('d.m.Y H:i') : null,
             'locations' => $snapshot['locations'] ?? [],
             'groups' => $snapshot['groups'] ?? [],
             'count' => $items->count(),
-            'items' => $items->take(50),
+            'items' => $items->forPage($current, 12),
         ];
     }
 }
