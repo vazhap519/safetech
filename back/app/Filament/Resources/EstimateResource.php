@@ -8,7 +8,10 @@ use App\Filament\Resources\EstimateResource\RelationManagers\EmailDeliveriesRela
 use App\Filament\Resources\EstimateResource\RelationManagers\PaymentsRelationManager;
 use App\Filament\Support\NavigationGroup;
 use App\Models\Estimate;
+use App\Models\SiteSetting;
 use App\Support\Estimators\EstimateCalculator;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -17,8 +20,8 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
@@ -436,14 +439,14 @@ class EstimateResource extends Resource
                         abort_unless(static::canEdit($record), 403);
                         $selected = array_intersect_key(self::warrantyOptions($record), array_flip($data['lines']));
                         abort_if(! $selected, 422);
-                        $start = \Carbon\CarbonImmutable::parse($data['start'], 'Asia/Tbilisi');
-                        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('estimates.warranty', [
+                        $start = CarbonImmutable::parse($data['start'], 'Asia/Tbilisi');
+                        $pdf = Pdf::loadView('estimates.warranty', [
                             'number' => $record->estimate_number,
                             'customer' => $data['customer'],
                             'lines' => $selected,
                             'serials' => $data['serials'] ?? '',
                             'start' => $start,
-                            'contact' => \App\Models\SiteSetting::query()->public()->where('key', 'contact')->first()?->value ?? [],
+                            'contact' => SiteSetting::query()->public()->where('key', 'contact')->first()?->value ?? [],
                         ])->setPaper('a4')->output();
 
                         return response()->streamDownload(static function () use ($pdf): void {
