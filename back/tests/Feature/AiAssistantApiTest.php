@@ -80,6 +80,24 @@ class AiAssistantApiTest extends TestCase
         Http::assertSent(fn ($request): bool => $request['model'] === 'gpt-5.6-luna');
     }
 
+    public function test_incomplete_response_without_reason_cannot_return_partial_text(): void
+    {
+        Http::fake([
+            'api.openai.com/*' => Http::response(array_replace(
+                $this->textResponse('PARTIAL_OUTPUT'),
+                ['status' => 'incomplete'],
+            )),
+        ]);
+
+        $this->postJson('/api/ai/chat', [
+            'message' => 'Camera options',
+            'privacy' => true,
+        ])->assertStatus(503)->assertDontSee('PARTIAL_OUTPUT');
+
+        $this->assertDatabaseMissing('ai_messages', ['content' => 'PARTIAL_OUTPUT']);
+        Http::assertSentCount(1);
+    }
+
     public function test_an_incomplete_openai_response_returns_a_safe_unavailable_response(): void
     {
         Http::fake([

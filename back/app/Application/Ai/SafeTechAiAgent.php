@@ -524,7 +524,8 @@ PROMPT;
             throw new RuntimeException("OpenAI response ended with status {$status}.");
         }
 
-        if ($status === 'incomplete' && $incompleteReason !== '') {
+        if ($status === 'incomplete') {
+            $incompleteReason = $incompleteReason ?: 'unspecified';
             throw new RuntimeException("OpenAI response was incomplete ({$incompleteReason}).");
         }
 
