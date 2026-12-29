@@ -1,0 +1,33 @@
+name: Resolve PHP advisories for review
+on:
+  push:
+    branches: [audit-safe-2912]
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: intl, gd, zip, exif, bcmath
+          tools: composer:v2
+      - working-directory: back
+        run: |
+          composer audit --locked --format=json > ../audit.json || test $? -eq 1
+          mapfile -t names < <(jq -r '.advisories | keys[]' ../audit.json)
+          printf '%s\n' "${names[@]}"
+          test "${#names[@]}" -gt 0
+          composer update "${names[@]}" --with-all-dependencies --minimal-changes --no-install --no-plugins --no-scripts --no-interaction
+          composer audit --locked
+          composer validate --no-check-publish
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reviewed-lock
+          path: back/composer.lock
+          retention-days: 1
