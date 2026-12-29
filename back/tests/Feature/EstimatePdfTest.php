@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Filament\Resources\EstimateResource;
 use App\Models\Estimate;
 use App\Models\User;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -27,12 +29,12 @@ class EstimatePdfTest extends TestCase
         $this->assertSame(['line_0'], array_keys($lines));
         $html = view('estimates.warranty', [
             'number' => 'TEST', 'contact' => [], 'customer' => 'Test', 'lines' => $lines,
-            'serials' => 'ABC', 'start' => \Carbon\CarbonImmutable::parse('2024-02-29'),
+            'serials' => 'ABC', 'start' => CarbonImmutable::parse('2024-02-29'),
         ])->render();
         $this->assertStringContainsString('28.02.2025', $html);
         $this->assertStringContainsString('Camera', $html);
         $this->assertStringNotContainsString('71.51', $html);
-        $this->assertStringStartsWith('%PDF-', \Barryvdh\DomPDF\Facade\Pdf::loadHTML($html)->output());
+        $this->assertStringStartsWith('%PDF-', Pdf::loadHTML($html)->output());
     }
 
     public function test_admin_can_download_a_private_unicode_pdf(): void
