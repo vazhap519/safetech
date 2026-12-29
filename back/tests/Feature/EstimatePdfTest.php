@@ -33,6 +33,10 @@ class EstimatePdfTest extends TestCase
         ])->render();
         $this->assertStringContainsString('28.02.2025', $html);
         $this->assertStringContainsString('Camera', $html);
+        $this->assertStringContainsString(Estimate::SUPPLIER, $html);
+        $this->assertStringContainsString('მყიდველი', $html);
+        $this->assertFalse(Estimate::approvedAccount('GE00TB0000000000000000'));
+        $this->assertFalse($invoice->usesSupplierAccount());
         $this->assertStringNotContainsString('71.51', $html);
         $this->assertStringStartsWith('%PDF-', Pdf::loadHTML($html)->output());
     }
