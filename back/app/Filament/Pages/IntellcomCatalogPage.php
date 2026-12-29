@@ -27,6 +27,11 @@ class IntellcomCatalogPage extends Page
 
     public int $pageNumber = 1;
 
+    public function clearCatalogFilters(): void
+    {
+        $this->reset('search', 'warehouse', 'category', 'onlyAvailable', 'pageNumber');
+    }
+
     public function updated(string $field): void
     {
         if ($field !== 'pageNumber') {
@@ -66,6 +71,7 @@ class IntellcomCatalogPage extends Page
         $current = max(1, min($this->pageNumber, $pages));
 
         return [
+            'total' => count($snapshot['products'] ?? []),
             'pages' => $pages,
             'current' => $current,
             'fresh' => $fresh,
