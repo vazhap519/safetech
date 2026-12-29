@@ -29,3 +29,4 @@
 - AI throttle: მცდარი ტიპის conversation_id 500 → 422. ერთ წუთში მე-11 მოთხოვნა 429, გარე API გამოძახება 0. PHPUnit 2/2, 16 შემოწმება. PDF ტესტისთვის 128M არასაკმარისია, ხელახალი გაშვება 768M.
 - frontend lockfile: npm audit fix --package-lock-only, install და განმეორებითი audit 11 → 0. npm run check (lint, ტიპები, წესები, ხატულები, Next build) წარმატებულია.
 - ხარჯების აღრიცხვა: search_services ორჯერადი API ციკლი მხოლოდ ბოლო 20/10 ტოკენს ინახავდა. ახლა ჯამი 40/15. AI ჯგუფი 22/22, 104 შემოწმება. დღიური ბიუჯეტი ჯერ დაუდასტურებელია.
+- CMS-ის არასწორ ფორმატზე privacy გვერდი წყდებოდა (undefined.split). დაემატა title/content ტიპების კონტროლი. Chromium desktop/mobile: მიგრაციის ტექსტებით 4/4, არასრული რუსული privacy სათადარიგო ტექსტი და noindex 2/2 ლოკალური mock-ით.

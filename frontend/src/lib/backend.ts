@@ -608,7 +608,9 @@ export async function getBackendPage(
         buildApiPath(`/pages/${encodeURIComponent(slug)}`, { locale }),
     );
 
-    if (!page) return undefined;
+    if (!page || typeof page.title !== "string" || typeof page.content !== "string") {
+        return undefined;
+    }
 
     return {
         ...page,
