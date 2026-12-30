@@ -24,7 +24,13 @@
                     </x-filament::input.select>
                 </x-filament::input.wrapper>
             </label>
-            @if(in_array($role, ['technical','quotation','competitor'], true))
+            @if($role === 'technical')
+                <label>შენახული გეგმის ID (არასავალდებულო)
+                    <x-filament::input.wrapper><x-filament::input type="number" min="1" wire:model.blur="planId"/></x-filament::input.wrapper>
+                </label>
+                @error('planId')<p role="alert">{{ $message }}</p>@enderror
+            @endif
+            @if(($role === 'technical' && !$planId) || in_array($role, ['quotation','competitor'], true))
                 <label>{{ $role === 'technical' ? 'კამერების რაოდენობა (1–256)' : 'პაკეტის ID' }}
                     <x-filament::input.wrapper>
                         <x-filament::input type="number" min="1" wire:model.blur="selection"/>

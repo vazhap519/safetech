@@ -6,6 +6,7 @@ use App\Application\Ai\AgentDesk;
 use App\Application\Ai\AgentFacts;
 use App\Filament\Pages\AgentReviewPage;
 use App\Models\AnalyticsEvent;
+use App\Models\CameraPlan;
 use App\Models\ContactLead;
 use App\Models\Estimate;
 use App\Models\QuoteCatalogItem;
@@ -14,6 +15,7 @@ use App\Models\Service;
 use App\Models\ServicePackage;
 use App\Models\TeamMember;
 use App\Models\User;
+use App\Support\Calculators\CctvEngineeringCalculator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -155,6 +157,29 @@ class AgentDeskTest extends TestCase
             $this->assertFalse($facts->inbox($role)->whereKey($lead)->exists());
         }
         Http::assertNothingSent();
+    }
+
+    public function test_large_plan_counts_every_camera_and_keeps_contact_and_layout_private(): void
+    {
+        $desk = $this->admin();
+        $layout = ['recordingDays' => 21, 'cameras' => array_fill(0, 40, ['bitrateMbps' => 4, 'x' => 123.458])];
+        $result = app(CctvEngineeringCalculator::class)->calculatePlan($layout);
+        $this->assertSame(40, $result['camera_count']);
+        $maximum = app(CctvEngineeringCalculator::class)->calculatePlan(['cameras' => array_fill(0, 128, [])]);
+        $this->assertSame(128, $maximum['camera_count']);
+        $this->assertEquals(160, $result['video_peak_mbps']);
+        $plan = CameraPlan::create(['title' => 'Private title', 'contact_name' => 'private-marker',
+            'contact_phone' => '+995555000000', 'status' => 'new', 'privacy_accepted_at' => now(), 'layout' => $layout]);
+        Http::fake(['*' => Http::response($this->answer('ტექნიკური ანალიზი'))]);
+        $id = $desk->run('technical', 1, 7, true, $plan->id);
+        $this->assertDatabaseHas('agent_runs', ['id' => $id, 'status' => 'pending']);
+        Http::assertSent(function ($request) use ($result) {
+            $data = json_decode($request['input'], true);
+
+            return $data['cameras'] === 40 && $data['storage_days'] === 21 &&
+                $data['storage_tb'] == $result['storage_required_tb'] && ! str_contains($request->body(), 'private-marker') &&
+                ! str_contains($request->body(), '123.458') && ! isset($data['plan_id']);
+        });
     }
 
     private function admin(): AgentDesk

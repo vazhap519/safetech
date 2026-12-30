@@ -3,6 +3,7 @@
 namespace App\Application\Ai;
 
 use App\Models\AnalyticsEvent;
+use App\Models\CameraPlan;
 use App\Models\ContactLead;
 use App\Models\Estimate;
 use App\Models\SeoPage;
@@ -17,7 +18,7 @@ use Illuminate\Support\Str;
 final class AgentFacts
 {
     // Only numeric facts leave this layer. Never include messages, names, URLs or supplier links.
-    public function collect(string $role, int $selection, int $days): array
+    public function collect(string $role, int $selection, int $days, ?int $planId = null): array
     {
         $since = now()->subDays($days);
         $leads = ContactLead::where('created_at', '>=', $since);
@@ -30,7 +31,7 @@ final class AgentFacts
                 'new_leads' => (clone $leads)->where('status', 'new')->count(),
                 'with_estimate' => (clone $leads)->has('estimates')->count(),
                 'with_package' => $leads->whereNotNull('service_package_id')->count()],
-            'technical' => $this->engineering($selection),
+            'technical' => $this->engineering($selection, $planId),
             'quotation' => $this->quote(ServicePackage::findOrFail($selection)),
             'finance' => $this->finance($estimates),
             'marketing' => ['unique_viewers' => (clone $events)->serviceViews()->distinct()->count('visitor_hash'),
@@ -151,14 +152,23 @@ final class AgentFacts
             })->count();
     }
 
-    private function engineering(int $count): array
+    private function engineering(int $count, ?int $planId): array
     {
-        $result = app(CctvEngineeringCalculator::class)->calculate([
-            'days' => 14, 'groups' => [['count' => $count, 'codec' => 'h265', 'fps' => 15]],
-        ]);
+        $calculator = app(CctvEngineeringCalculator::class);
+        $days = 14;
+        if ($planId !== null) {
+            $layout = CameraPlan::whereNotNull('privacy_accepted_at')->findOrFail($planId, ['layout'])->layout;
+            validator($layout, ['cameras' => 'required|array|min:1|max:128', 'recordingDays' => 'sometimes|integer|between:1,365'])->validate();
+            $days = (int) ($layout['recordingDays'] ?? 30);
+            $result = $calculator->calculatePlan($layout);
+        } else {
+            $result = $calculator->calculate([
+                'days' => 14, 'groups' => [['count' => $count, 'codec' => 'h265', 'fps' => 15]],
+            ]);
+        }
         $match = app(CctvCompatibilityService::class)->evaluate($result);
 
-        return ['cameras' => $count, 'storage_days' => 14, 'peak_mbps' => $result['video_peak_mbps'],
+        return ['cameras' => $result['camera_count'], 'storage_days' => $days, 'peak_mbps' => $result['video_peak_mbps'],
             'storage_tb' => $result['storage_required_tb'], 'poe_watts' => $result['poe_budget_watts'],
             'recorder_options' => count($match['compatible_recorders']),
             'failed_checks' => collect($match['tests'])->where('status', 'FAIL')->count()];

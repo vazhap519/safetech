@@ -34,10 +34,11 @@ final class AgentDesk
         return $user instanceof User && $user->canAccessPanel(Filament::getPanel('admin'));
     }
 
-    public function run(string $role, int $selection, int $days, bool $withModel): int
+    public function run(string $role, int $selection, int $days, bool $withModel, ?int $planId = null): int
     {
         abort_unless(self::allowed(), 403);
-        validator(compact('role', 'days', 'selection'), [
+        validator(compact('role', 'days', 'selection', 'planId'), [
+            'planId' => ['nullable', Rule::prohibitedIf($role !== 'technical'), 'integer', Rule::exists('camera_plans', 'id')->whereNotNull('privacy_accepted_at')],
             'role' => ['required', Rule::in(array_keys(self::TASKS))],
             'days' => ['required', Rule::in([1, 7])],
             'selection' => match ($role) {
@@ -56,7 +57,7 @@ final class AgentDesk
         $result = [];
         $stage = 'data';
         try {
-            $facts = app(AgentFacts::class)->collect($role, $selection, $days);
+            $facts = app(AgentFacts::class)->collect($role, $selection, $days, $planId);
             $result['facts'] = json_encode(['days' => $days] + $facts, JSON_THROW_ON_ERROR);
             $result['status'] = 'local';
             if (in_array($role, ['quotation', 'competitor'], true)) {

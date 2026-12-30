@@ -26,6 +26,8 @@ class AgentReviewPage extends Page
 
     public int $days = 7;
 
+    public ?int $planId = null;
+
     public bool $pendingOnly = false;
 
     public string $source = '';
@@ -118,7 +120,7 @@ class AgentReviewPage extends Page
 
     public function generate(bool $withModel = false): void
     {
-        app(AgentDesk::class)->run($this->role, $this->selection, $this->days, $withModel);
+        app(AgentDesk::class)->run($this->role, $this->selection, $this->days, $withModel, $this->role === 'technical' ? $this->planId : null);
         $this->pendingOnly = false;
         $this->resetPage();
     }

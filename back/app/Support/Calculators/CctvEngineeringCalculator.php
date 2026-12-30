@@ -17,7 +17,33 @@ final class CctvEngineeringCalculator
     /** @var array<int, int> */
     private const STANDARD_UPS_VA = [600, 800, 1000, 1500, 2000, 3000, 5000, 6000, 10000];
 
+    public function calculatePlan(array $layout): array
+    {
+        $groups = collect($layout['cameras'] ?? [])->map(fn (array $camera): array => [
+            'count' => 1,
+            'megapixels' => $camera['megapixels'] ?? 4,
+            'fps' => $camera['fps'] ?? 15,
+            'codec' => $camera['codec'] ?? 'h265',
+            'bitrate_mbps' => $camera['bitrateMbps'] ?? 0,
+            'audio_mbps' => $camera['audioMbps'] ?? 0,
+            'mode' => $camera['recordingMode'] ?? 'continuous',
+            'hours_per_day' => $camera['hoursPerDay'] ?? 24,
+            'motion_percent' => $camera['motionPercent'] ?? 35,
+        ])->all();
+
+        return $this->calculateGroups([
+            'days' => (int) ($layout['recordingDays'] ?? 30),
+            'reserve_percent' => (float) ($layout['storageReservePercent'] ?? 20),
+            'groups' => $groups,
+        ], 128);
+    }
+
     public function calculate(array $input): array
+    {
+        return $this->calculateGroups($input, 32);
+    }
+
+    private function calculateGroups(array $input, int $limit): array
     {
         $days = $this->bounded($input['days'] ?? 14, 1, 365);
         $reserve = $this->bounded($input['reserve_percent'] ?? 20, 0, 100) / 100;
@@ -45,7 +71,7 @@ final class CctvEngineeringCalculator
         $hasPoeGroup = false;
         $hasDcGroup = false;
 
-        foreach (array_slice(is_array($input['groups'] ?? null) ? $input['groups'] : [], 0, 32) as $group) {
+        foreach (array_slice(is_array($input['groups'] ?? null) ? $input['groups'] : [], 0, $limit) as $group) {
             if (! is_array($group)) {
                 continue;
             }
