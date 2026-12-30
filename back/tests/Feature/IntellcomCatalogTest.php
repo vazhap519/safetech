@@ -73,6 +73,63 @@ class IntellcomCatalogTest extends TestCase
             ->push(['data' => []])->push(['data' => []])->push($one)->push($one);
     }
 
+    public function test_eleven_pages_keep_warehouse_stock_and_both_prices_separate(): void
+    {
+        $time = now()->toIso8601String();
+        $sequence = Http::fakeSequence()
+            ->push(['data' => [['code' => 'tb'], ['code' => 'west']]])
+            ->push(['data' => []]);
+        foreach (array_chunk(range(1, 1060), 100) as $index => $numbers) {
+            $rows = [];
+            foreach ($numbers as $number) {
+                $row = $this->row(sprintf('%05d', $number));
+                $row['price'] = $number % 2 ? null : '1.01';
+                $row['warehouses'][] = ['code' => 'west', 'qty' => '0', 'in_stock' => false];
+                $rows[] = $row;
+            }
+            $sequence->push(['data' => $rows, 'meta' => [
+                'page' => $index + 1, 'total' => 1060, 'has_next' => $index < 10, 'generated_at' => $time,
+            ]]);
+        }
+
+        $catalog = app(IntellcomCatalog::class);
+        $this->assertSame(1060, $catalog->refresh());
+        $products = $catalog->snapshot()['products'];
+        $this->assertCount(1060, $products);
+        foreach (range(1, 1060) as $number) {
+            $product = $products[sprintf('%05d', $number)];
+            $this->assertSame($number % 2 ? null : '1.01', $product['retail']);
+            $this->assertSame('0.67', $product['cost']);
+            $this->assertSame('10+', $product['stock']['tb']['qty']);
+            $this->assertFalse($product['stock']['west']['available']);
+        }
+        Http::assertSentCount(13);
+    }
+
+    public function test_conflicting_warehouse_counts_cannot_replace_a_complete_snapshot(): void
+    {
+        $valid = $this->response(1, '01407');
+        $valid['meta']['total'] = 1;
+        $valid['meta']['has_next'] = false;
+        $bad = $valid;
+        $bad['data'][0]['warehouses'][] = ['code' => 'tb', 'qty' => '0', 'in_stock' => false];
+        Http::fakeSequence()
+            ->push(['data' => [['code' => 'tb']]])->push(['data' => []])->push($valid)
+            ->push(['data' => [['code' => 'tb']]])->push(['data' => []])->push($bad);
+        $catalog = app(IntellcomCatalog::class);
+        $this->assertSame(1, $catalog->refresh());
+        $before = $catalog->snapshot();
+        Cache::forget('intellcom:paused-until');
+        try {
+            $catalog->refresh();
+            $this->fail('Duplicate warehouse stock must be rejected.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('საწყობის კოდი', $exception->getMessage());
+        }
+        $this->assertSame($before, $catalog->snapshot());
+        Http::assertSentCount(6);
+    }
+
     public function test_private_snapshot_is_complete_and_cannot_replace_retail_with_cost(): void
     {
         $this->sequence();
