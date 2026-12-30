@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\ContactLead;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class AiLeadConversionResponseTest extends TestCase
@@ -32,7 +34,7 @@ class AiLeadConversionResponseTest extends TestCase
             'leads.crm_webhook_url' => 'https://crm.example.test/leads',
             'leads.crm_webhook_token' => 'test-token',
         ]);
-        \Illuminate\Support\Facades\Notification::fake();
+        Notification::fake();
         Http::preventStrayRequests();
         Http::fake([
             'api.openai.com/*' => Http::sequence()
@@ -44,7 +46,7 @@ class AiLeadConversionResponseTest extends TestCase
             'message' => 'Call +995 555 12 34 56 for warranty service.',
             'privacy' => true, 'locale' => 'en',
         ])->assertOk()->assertJsonPath('data.lead_created', true);
-        $lead = \App\Models\ContactLead::sole();
+        $lead = ContactLead::sole();
         $this->assertSame('ai-assistant', $lead->source);
         $this->assertDatabaseHas('jobs', ['queue' => 'agent-test']);
         Http::assertSentCount(2);
