@@ -9,6 +9,7 @@ use App\Models\SeoPage;
 use App\Models\ServicePackage;
 use App\Support\Calculators\CctvCompatibilityService;
 use App\Support\Calculators\CctvEngineeringCalculator;
+use App\Support\Seo\SeoAudit;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -30,12 +31,14 @@ final class AgentFacts
             'technical' => $this->engineering($selection),
             'quotation' => $this->quote(ServicePackage::findOrFail($selection)),
             'finance' => $this->finance($estimates),
-            'marketing' => ['service_views' => (clone $events)->serviceViews()->count(),
+            'marketing' => ['unique_viewers' => (clone $events)->serviceViews()->distinct()->count('visitor_hash'),
+                'phone_clicks' => (clone $events)->forType(AnalyticsEvent::TYPE_PHONE_CLICK)->count(),
+                'consultations_opened' => (clone $events)->forType(AnalyticsEvent::TYPE_CONSULTATION_OPEN)->count(),
+                'previous_service_views' => AnalyticsEvent::serviceViews()->where('created_at', '>=', $since->copy()->subDays($days))->where('created_at', '<', $since)->count(),
+                'service_views' => (clone $events)->serviceViews()->count(),
                 'whatsapp_clicks' => (clone $events)->whatsAppClicks()->count(),
                 'lead_events' => $events->leadCreated()->count()],
-            'seo' => ['pages' => SeoPage::count(), 'noindex' => SeoPage::where('noindex', true)->count(),
-                'missing_description' => SeoPage::whereNull('description')->orWhere('description', '')->count(),
-                'missing_title' => SeoPage::whereNull('title')->orWhere('title', '')->count()],
+            'seo' => $this->seo(),
             'competitor' => $this->market(ServicePackage::findOrFail($selection), $days),
             'crm' => ['overdue_followups' => DB::table('agent_followups')->whereNull('completed_at')->where('due_at', '<', now())->count(),
                 'unanswered_over_24h' => ContactLead::where('status', 'new')->where('created_at', '<', now()->subDay())->count(),
@@ -48,6 +51,26 @@ final class AgentFacts
                 'pending_reviews' => (clone $runs)->where('status', 'pending')->count(),
                 'approved' => $runs->where('status', 'approved')->count()],
         };
+    }
+
+    private function seo(): array
+    {
+        $facts = ['pages' => 0, 'noindex' => 0, 'missing_title' => 0, 'missing_description' => 0,
+            'missing_keywords' => 0, 'pages_with_issues' => 0];
+        $score = 0;
+        foreach (SeoPage::query()->lazyById(100) as $page) {
+            $state = $page->only(['key', 'slug', 'title', 'description', 'keywords', 'schema_type', 'schema', 'noindex', 'translations']);
+            $report = SeoAudit::analyze($state);
+            $facts['pages']++;
+            $facts['noindex'] += (int) $page->noindex;
+            $facts['missing_title'] += (int) blank($page->title);
+            $facts['missing_description'] += (int) blank($page->description);
+            $facts['missing_keywords'] += (int) blank(array_filter($page->keywords_list, 'filled'));
+            $facts['pages_with_issues'] += (int) filled($report['issues']);
+            $score += $report['score'];
+        }
+
+        return $facts + ['average_admin_seo_score' => $facts['pages'] ? round($score / $facts['pages'], 1) : null];
     }
 
     private function finance(Builder $estimates): array
@@ -137,11 +160,16 @@ final class AgentFacts
 
     private function market(ServicePackage $package, int $days): array
     {
-        $rows = DB::table('market_observations')->where('service_package_id', $package->id)
-            ->where('created_at', '>=', now()->subDays($days));
+        $since = now()->subDays($days);
+        $all = DB::table('market_observations')->where('service_package_id', $package->id);
+        $previous = (clone $all)->where('created_at', '>=', $since->copy()->subDays($days))->where('created_at', '<', $since)->min('price_gel');
+        $rows = $all->where('created_at', '>=', $since);
         $min = (clone $rows)->min('price_gel');
 
-        return ['observations' => (clone $rows)->count(), 'lowest_gel' => $min === null ? null : (float) $min,
+        return ['previous_lowest_gel' => $previous === null ? null : (float) $previous,
+            'lowest_delta_gel' => $min === null || $previous === null ? null : round($min - $previous, 2),
+            'distinct_sources' => (clone $rows)->distinct()->count('source'),
+            'observations' => (clone $rows)->count(), 'lowest_gel' => $min === null ? null : (float) $min,
             'promotions' => $rows->where('promotion', true)->count(),
             'our_display_gel' => $package->currency === 'GEL' && $package->price_status !== ServicePackage::PRICE_QUOTE && $package->display_price > 0 ? (float) $package->display_price : null];
     }

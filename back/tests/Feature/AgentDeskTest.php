@@ -5,9 +5,11 @@ namespace Tests\Feature;
 use App\Application\Ai\AgentDesk;
 use App\Application\Ai\AgentFacts;
 use App\Filament\Pages\AgentReviewPage;
+use App\Models\AnalyticsEvent;
 use App\Models\ContactLead;
 use App\Models\Estimate;
 use App\Models\QuoteCatalogItem;
+use App\Models\SeoPage;
 use App\Models\Service;
 use App\Models\ServicePackage;
 use App\Models\TeamMember;
@@ -97,6 +99,39 @@ class AgentDeskTest extends TestCase
         $this->assertEquals(-16.67, $facts['gross_margin_percent']);
         $this->assertSame(1, $facts['loss_warning']);
         $this->assertEquals(120, $package->fresh()->display_price);
+    }
+
+    public function test_marketing_seo_and_competitor_use_periods_without_sending_identifiers(): void
+    {
+        $this->freezeTime();
+        $desk = $this->admin();
+        Http::fake(['*' => Http::response($this->answer('შემოწმება'))]);
+        $package = $this->package();
+        foreach ([0, 0, 8] as $days) {
+            AnalyticsEvent::create(['event_type' => 'service_view', 'visitor_hash' => 'private-marker', 'created_at' => now()->subDays($days)]);
+        }
+        foreach ([0 => 120.25, 8 => 180.5, 16 => 10] as $days => $price) {
+            DB::table('market_observations')->insert(['actor_id' => auth()->id(), 'service_package_id' => $package->id,
+                'price_gel' => $price, 'source' => 'https://example.org/private-marker', 'promotion' => false, 'created_at' => now()->subDays($days)]);
+        }
+        $facts = app(AgentFacts::class);
+        $before = $facts->collect('seo', 1, 7);
+        SeoPage::create(['key' => 'agent-test', 'slug' => 'agent-test', 'title' => 'private-marker', 'description' => ' ', 'keywords' => []]);
+        $seo = $facts->collect('seo', 1, 7);
+        $this->assertSame($before['pages_with_issues'] + 1, $seo['pages_with_issues']);
+        $this->assertSame($before['missing_description'] + 1, $seo['missing_description']);
+        $stats = $facts->collect('marketing', 1, 7);
+        $this->assertSame(2, $stats['service_views']);
+        $this->assertSame(1, $stats['previous_service_views']);
+        $this->assertSame(1, $stats['unique_viewers']);
+        $this->assertEquals(-60.25, $facts->collect('competitor', $package->id, 7)['lowest_delta_gel']);
+        foreach (['marketing', 'seo', 'competitor'] as $role) {
+            $id = $desk->run($role, $package->id, 7, true);
+            $this->assertDatabaseHas('agent_runs', ['id' => $id, 'status' => 'pending']);
+        }
+        foreach (Http::recorded() as [$request]) {
+            $this->assertStringNotContainsString('private-marker', $request->body());
+        }
     }
 
     private function admin(): AgentDesk
