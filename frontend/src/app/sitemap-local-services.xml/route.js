@@ -4,6 +4,7 @@ import {
   localizedUrlEntries,
   safeFetchJson,
   urlset,
+  unavailableSitemap,
   xmlResponse,
 } from "@/lib/sitemap";
 import { addSitemapStylesheet } from "@/lib/sitemap-style";
@@ -15,7 +16,8 @@ export async function GET() {
     "/local-service-landings",
     { view: "sitemap" },
   ));
-  const landings = Array.isArray(response?.data) ? response.data : [];
+  if (!Array.isArray(response?.data)) return unavailableSitemap();
+  const landings = response.data;
   const urls = landings
     .filter(isIndexableLocalServiceLanding)
     .flatMap((landing) => localizedUrlEntries(

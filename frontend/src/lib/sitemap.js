@@ -347,13 +347,21 @@ function buildImageSitemapItems(services, projects) {
   ].filter((item) => item.loc && item.image);
 }
 
+export function unavailableSitemap() {
+  return new Response(null, {
+    status: 503,
+    headers: { "Cache-Control": "no-store", "Retry-After": "60" },
+  });
+}
+
 export async function fetchImageSitemapItems() {
   const [services, projects] = await Promise.all([
-    fetchAllPaginated("/services", { view: "sitemap" }),
-    fetchAllPaginated("/projects", { view: "sitemap" }),
+    fetchPaginatedPages("/services", { view: "sitemap" }),
+    fetchPaginatedPages("/projects", { view: "sitemap" }),
   ]);
 
-  return buildImageSitemapItems(services, projects);
+  if (services.incomplete || projects.incomplete) return null;
+  return buildImageSitemapItems(services.items, projects.items);
 }
 
 function hasEligibleCategory(response, content, categorySlug) {
