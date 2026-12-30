@@ -16,6 +16,15 @@
                     </x-filament::input.select>
                 </x-filament::input.wrapper>
             </label>
+            <label>AI პასუხის ენა
+                <x-filament::input.wrapper>
+                    <x-filament::input.select wire:model="locale">
+                        <option value="ka">ქართული</option>
+                        <option value="en">English</option>
+                        <option value="ru">Русский</option>
+                    </x-filament::input.select>
+                </x-filament::input.wrapper>
+            </label>
             <label>პერიოდი
                 <x-filament::input.wrapper>
                     <x-filament::input.select wire:model="days">
@@ -63,6 +72,20 @@
             <p>გარე AI გამორთულია. საჭიროა API გასაღები და დადებითი AI_DESK_DAILY_REQUESTS.</p>
         @endif
     </x-filament::section>
+    @if($role === 'management')
+        <x-filament::section heading="ათივე აგენტის ლოკალური შემოწმება">
+            <p>შეიქმნება ათი ანგარიში არჩეული პერიოდისთვის. კამერების რაოდენობა ხელით შეიყვანეთ. ფასი და შედარება დაეყრდნობა არჩეულ პაკეტს. მოდელთან მოთხოვნა არ გაიგზავნება.</p>
+            <div class="grid gap-3 my-4 md:grid-cols-2">
+                <label>პაკეტის ID
+                    <x-filament::input.wrapper><x-filament::input type="number" min="1" wire:model="packageId"/></x-filament::input.wrapper>
+                </label>
+                <label>კამერების რაოდენობა
+                    <x-filament::input.wrapper><x-filament::input type="number" min="1" max="256" wire:model="cameraCount"/></x-filament::input.wrapper>
+                </label>
+            </div>
+            <x-filament::button wire:click="coordinate" wire:loading.attr="disabled">ათივე ანგარიშის შექმნა</x-filament::button>
+        </x-filament::section>
+    @endif
     @if($tasks)
         <x-filament::section heading="CRM · ღია დავალებები">
             @if(count($candidates))

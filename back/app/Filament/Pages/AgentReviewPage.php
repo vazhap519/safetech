@@ -26,6 +26,36 @@ class AgentReviewPage extends Page
 
     public int $days = 7;
 
+    public string $locale = 'ka';
+
+    public ?int $packageId = null;
+
+    public int $cameraCount = 4;
+
+    public function coordinate(): void
+    {
+        abort_unless(static::canAccess(), 403);
+        $this->validate([
+            'role' => ['required', 'in:management'],
+            'days' => ['required', 'in:1,7'],
+            'packageId' => ['required', 'integer', 'exists:service_packages,id'],
+            'cameraCount' => ['required', 'integer', 'between:1,256'],
+        ]);
+        $desk = app(AgentDesk::class);
+        DB::transaction(function () use ($desk) {
+            foreach (array_keys(AgentDesk::TASKS) as $role) {
+                $selection = match ($role) {
+                    'technical' => $this->cameraCount,
+                    'competitor','quotation' => $this->packageId,
+                    default => 0,
+                };
+                $desk->run($role, $selection, $this->days, false);
+            }
+        });
+        $this->pendingOnly = false;
+        $this->resetPage();
+    }
+
     public ?int $planId = null;
 
     public bool $pendingOnly = false;
@@ -120,7 +150,7 @@ class AgentReviewPage extends Page
 
     public function generate(bool $withModel = false): void
     {
-        app(AgentDesk::class)->run($this->role, $this->selection, $this->days, $withModel, $this->role === 'technical' ? $this->planId : null);
+        app(AgentDesk::class)->run($this->role, $this->selection, $this->days, $withModel, $this->role === 'technical' ? $this->planId : null, $this->locale);
         $this->pendingOnly = false;
         $this->resetPage();
     }

@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
@@ -180,6 +181,57 @@ class AgentDeskTest extends TestCase
                 $data['storage_tb'] == $result['storage_required_tb'] && ! str_contains($request->body(), 'private-marker') &&
                 ! str_contains($request->body(), '123.458') && ! isset($data['plan_id']);
         });
+    }
+
+    public function test_management_coordinates_ten_local_reports_with_no_paid_requests(): void
+    {
+        $this->admin();
+        Http::fake();
+        $package = $this->package();
+        $panel = Livewire::test(AgentReviewPage::class)->set('role', 'management')
+            ->call('coordinate')->assertHasErrors(['packageId']);
+        $this->assertDatabaseCount('agent_runs', 0);
+        $panel->set('packageId', $package->id)->set('cameraCount', 8)->call('coordinate')->assertHasNoErrors();
+        $reports = DB::table('agent_runs')->where('status', 'local')->orderBy('id')->get();
+        $this->assertSame(array_keys(AgentDesk::TASKS), $reports->pluck('agent')->all());
+        $this->assertSame(8, json_decode($reports->firstWhere('agent', 'technical')->facts, true)['cameras']);
+        $this->assertSame($package->id, json_decode($reports->firstWhere('agent', 'quotation')->facts, true)['package_id']);
+        Http::assertNothingSent();
+    }
+
+    #[DataProvider('languages')]
+    public function test_all_provider_routes_use_requested_language_and_role(string $locale, string $language, string $answer): void
+    {
+        $this->admin();
+        $package = $this->package();
+        $item = QuoteCatalogItem::create(['name' => 'Camera', 'service_id' => $package->service_id,
+            'category' => 'camera', 'component_key' => 'cam', 'sale_price' => 90, 'purchase_price' => 70, 'is_active' => true]);
+        $package->items()->create(['quote_catalog_item_id' => $item->id, 'quantity' => 1]);
+        DB::table('market_observations')->insert(['actor_id' => auth()->id(), 'service_package_id' => $package->id, 'price_gel' => 110,
+            'source' => 'https://example.org/kit', 'promotion' => false, 'created_at' => now()]);
+        $expected = array_keys(AgentDesk::TASKS);
+        Http::preventStrayRequests();
+        Http::fake(['api.openai.com/v1/responses' => function ($request) use (&$expected, $answer, $language) {
+            $role = array_shift($expected);
+            $this->assertStringStartsWith(AgentDesk::TASKS[$role], $request['instructions']);
+            $this->assertStringContainsString("short $language internal draft", $request['instructions']);
+            $this->assertSame(800, $request['max_output_tokens']);
+
+            return Http::response($this->answer($answer.' '.$role));
+        }]);
+        $panel = Livewire::test(AgentReviewPage::class)->set('locale', $locale);
+        foreach (array_keys(AgentDesk::TASKS) as $role) {
+            $panel->set('role', $role)->set('selection', $role === 'technical' ? 4 : $package->id)
+                ->call('generate', true)->assertHasNoErrors()->assertSee($answer.' '.$role);
+            $this->assertDatabaseHas('agent_runs', ['agent' => $role, 'draft' => $answer.' '.$role, 'status' => 'pending']);
+        }
+        Http::assertSentCount(10);
+        $this->assertSame([], $expected);
+    }
+
+    public static function languages(): array
+    {
+        return [['ka', 'Georgian', 'პროექტი'], ['en', 'English', 'Draft'], ['ru', 'Russian', 'Черновик']];
     }
 
     private function admin(): AgentDesk

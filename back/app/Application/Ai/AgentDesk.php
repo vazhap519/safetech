@@ -19,13 +19,15 @@ final class AgentDesk
         'technical' => 'Draft an IP CCTV proposal using calculator defaults. Flag recorder, storage and network checks. Ask about coverage and site constraints.',
         'quotation' => 'Draft a component estimate, separate installation, flag unknown costs and negative margin. Never promise a price or discount.',
         'finance' => 'Review estimated costs and profit, flag non-profitable estimates. These are not realized earnings.',
-        'marketing' => 'Suggest an audience hypothesis and one Georgian ad draft. Events are not unique users or ad ROI.',
+        'marketing' => 'Suggest an audience hypothesis and one ad draft. Events are not unique users or ad ROI.',
         'seo' => 'Prioritize missing metadata and propose keyword research steps. Noindex can be intentional. Do not infer search engine index status.',
         'competitor' => 'Compare manually sourced prices and promotions. State comparability limitations and missing evidence.',
         'crm' => 'Draft follow-up priorities and proposed staff responsibilities. No assignments or contacts have occurred.',
         'support' => 'Draft warranty intake questions and safe first-line triage. Escalate complex cases. Never request passwords or device access.',
         'management' => 'Prepare a KPI briefing with failed jobs, pending reviews and proposed next steps for each relevant team.',
     ];
+
+    public const LANGUAGES = ['ka' => 'Georgian', 'en' => 'English', 'ru' => 'Russian'];
 
     public static function allowed(): bool
     {
@@ -34,10 +36,11 @@ final class AgentDesk
         return $user instanceof User && $user->canAccessPanel(Filament::getPanel('admin'));
     }
 
-    public function run(string $role, int $selection, int $days, bool $withModel, ?int $planId = null): int
+    public function run(string $role, int $selection, int $days, bool $withModel, ?int $planId = null, string $locale = 'ka'): int
     {
         abort_unless(self::allowed(), 403);
-        validator(compact('role', 'days', 'selection', 'planId'), [
+        validator(compact('role', 'days', 'selection', 'planId', 'locale'), [
+            'locale' => ['required', Rule::in(array_keys(self::LANGUAGES))],
             'planId' => ['nullable', Rule::prohibitedIf($role !== 'technical'), 'integer', Rule::exists('camera_plans', 'id')->whereNotNull('privacy_accepted_at')],
             'role' => ['required', Rule::in(array_keys(self::TASKS))],
             'days' => ['required', Rule::in([1, 7])],
@@ -87,7 +90,7 @@ final class AgentDesk
                 $response = Http::withToken($key)->acceptJson()->connectTimeout(4)->timeout(25)
                     ->post('https://api.openai.com/v1/responses', [
                         'store' => false, 'model' => $result['model'], 'max_output_tokens' => 800,
-                        'instructions' => self::TASKS[$role].' Write a short Georgian internal draft for human review. Use only supplied facts. No links, personal data, invented numbers, credentials or claims of completed actions.',
+                        'instructions' => self::TASKS[$role].' Write a short '.self::LANGUAGES[$locale].' internal draft for human review. Use only supplied facts. No links, personal data, invented numbers, credentials or claims of completed actions.',
                         'input' => json_encode(['period_days' => $days] + $facts, JSON_THROW_ON_ERROR),
                     ]);
                 if (! $response->successful()) {
