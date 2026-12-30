@@ -39,10 +39,21 @@ class AgentDeskTest extends TestCase
         return ServicePackage::create(['service_id' => $service->id, 'title' => 'Camera kit', 'currency' => 'GEL']);
     }
 
-    public function test_ten_scoped_fact_sets_exclude_raw_customer_and_supplier_fields(): void
+    public function test_twenty_scoped_fact_sets_exclude_raw_customer_and_supplier_fields(): void
     {
         $id = $this->package()->id;
-        $fields = ['sales' => 'new_leads', 'technical' => 'storage_tb', 'quotation' => 'incomplete',
+        $this->assertSame(array_keys(AgentDesk::TASKS), array_keys(AgentDesk::LABELS));
+        $fields = ['inventory' => 'depleted',
+            'procurement' => 'shortages_without_offer',
+            'supplier' => 'expired_offers',
+            'pricing' => 'missing_cost',
+            'catalog' => 'missing_sku',
+            'warranty' => 'unspecified_months',
+            'packages' => 'empty_packages',
+            'planning' => 'consented_plans',
+            'knowledge' => 'new_candidates',
+            'quality' => 'rejected_runs',
+            'sales' => 'new_leads', 'technical' => 'storage_tb', 'quotation' => 'incomplete',
             'finance' => 'non_profitable', 'marketing' => 'service_views', 'seo' => 'missing_title',
             'competitor' => 'observations', 'crm' => 'lost', 'support' => 'warranty_mentions', 'management' => 'failed_runs'];
         foreach ($fields as $role => $key) {
@@ -185,7 +196,7 @@ class AgentDeskTest extends TestCase
         });
     }
 
-    public function test_management_coordinates_ten_local_reports_with_no_paid_requests(): void
+    public function test_management_coordinates_twenty_local_reports_with_no_paid_requests(): void
     {
         $this->admin();
         Http::fake();
@@ -227,7 +238,7 @@ class AgentDeskTest extends TestCase
                 ->call('generate', true)->assertHasNoErrors()->assertSee($answer.' '.$role);
             $this->assertDatabaseHas('agent_runs', ['agent' => $role, 'draft' => $answer.' '.$role, 'status' => 'pending']);
         }
-        Http::assertSentCount(10);
+        Http::assertSentCount(20);
         $this->assertSame([], $expected);
     }
 
@@ -274,7 +285,7 @@ class AgentDeskTest extends TestCase
     private function admin(): AgentDesk
     {
         $admin = User::factory()->create(['is_admin' => true]);
-        config(['cms.admin.email' => $admin->email, 'services.openai.desk_daily_requests' => 10,
+        config(['cms.admin.email' => $admin->email, 'services.openai.desk_daily_requests' => 20,
             'services.openai.api_key' => 'test-only']);
         $this->actingAs($admin);
 
@@ -287,7 +298,7 @@ class AgentDeskTest extends TestCase
             'usage' => ['input_tokens' => 101, 'output_tokens' => 42]];
     }
 
-    public function test_all_ten_roles_generate_reviewable_drafts_without_external_actions(): void
+    public function test_all_twenty_roles_generate_reviewable_drafts_without_external_actions(): void
     {
         $desk = $this->admin();
         $package = $this->package();
@@ -303,8 +314,8 @@ class AgentDeskTest extends TestCase
             $desk->review($id, $role !== 'finance');
             $this->assertDatabaseHas('agent_runs', ['id' => $id, 'status' => $role === 'finance' ? 'rejected' : 'approved']);
         }
-        $this->assertCount(10, AgentDesk::TASKS);
-        Http::assertSentCount(10);
+        $this->assertCount(20, AgentDesk::TASKS);
+        Http::assertSentCount(20);
         foreach (Http::recorded() as [$req]) {
             $this->assertFalse($req['store']);
             $this->assertFalse(isset($req['tools']));

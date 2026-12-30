@@ -14,7 +14,40 @@ use Throwable;
 
 final class AgentDesk
 {
+    public const LABELS = [
+        'inventory' => 'მარაგი',
+        'procurement' => 'შესყიდვები',
+        'supplier' => 'მომწოდებლები',
+        'pricing' => 'ფასები',
+        'catalog' => 'კატალოგი',
+        'warranty' => 'გარანტია',
+        'packages' => 'პაკეტები',
+        'planning' => 'კამერების გეგმები',
+        'knowledge' => 'ცოდნის ბაზა',
+        'quality' => 'AI ხარისხი',
+        'sales' => 'გაყიდვები',
+        'technical' => 'ინჟინერია',
+        'quotation' => 'ხარჯთაღრიცხვა',
+        'finance' => 'ფინანსები',
+        'marketing' => 'მარკეტინგი',
+        'seo' => 'SEO',
+        'competitor' => 'კონკურენტები',
+        'crm' => 'CRM',
+        'support' => 'მხარდაჭერა',
+        'management' => 'მართვა',
+    ];
+
     public const TASKS = [
+        'inventory' => 'Prioritize stock counts. Separate unknown stock from confirmed shortages.',
+        'procurement' => 'Plan replenishment checks for shortages without available offers. Never place orders.',
+        'supplier' => 'Identify supplier renewal urgency and request lead time verification.',
+        'pricing' => 'Prioritize checks for missing costs and explicit retail prices. Markup may supply a fallback.',
+        'catalog' => 'Propose a catalog data cleanup sequence for missing SKUs and uncounted items.',
+        'warranty' => 'Draft documentation checks for warranty gaps. Do not infer entitlement.',
+        'packages' => 'Plan bundle completeness checks before quoting. Empty bundles may be services.',
+        'planning' => 'Plan engineering review capacity for recent consented camera plans.',
+        'knowledge' => 'Plan editorial review of incoming knowledge candidates. Never auto-approve.',
+        'quality' => 'Recommend manual sampling of rejected drafts and review queue delays. Do not infer accuracy.',
         'sales' => 'Prioritize sales qualification, service discovery, consent and specialist handoff.',
         'technical' => 'Draft an IP CCTV proposal using calculator defaults. Flag recorder, storage and network checks. Ask about coverage and site constraints.',
         'quotation' => 'Draft a component estimate, separate installation, flag unknown costs and negative margin. Never promise a price or discount.',

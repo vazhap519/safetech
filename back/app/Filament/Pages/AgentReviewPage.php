@@ -192,7 +192,7 @@ class AgentReviewPage extends Page
             'overdue' => DB::table('agent_followups')->whereNull('completed_at')->where('due_at', '<', now())->count(),
             'pending' => DB::table('agent_runs')->where('status', 'pending')->count(),
             'runs' => DB::table('agent_runs')->when($this->pendingOnly, fn ($q) => $q->where('status', 'pending'))
-                ->latest('id')->paginate(10),
+                ->latest('id')->paginate(20),
         ];
     }
 }

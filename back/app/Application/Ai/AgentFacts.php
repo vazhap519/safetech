@@ -6,8 +6,10 @@ use App\Models\AnalyticsEvent;
 use App\Models\CameraPlan;
 use App\Models\ContactLead;
 use App\Models\Estimate;
+use App\Models\QuoteCatalogItem;
 use App\Models\SeoPage;
 use App\Models\ServicePackage;
+use App\Models\SupplierOffer;
 use App\Support\Calculators\CctvCompatibilityService;
 use App\Support\Calculators\CctvEngineeringCalculator;
 use App\Support\Seo\SeoAudit;
@@ -26,7 +28,20 @@ final class AgentFacts
         $runs = DB::table('agent_runs')->where('created_at', '>=', $since);
         $estimates = Estimate::where('created_at', '>=', $since);
 
+        $items = QuoteCatalogItem::where('is_active', true);
+        $offers = SupplierOffer::where('is_active', true);
+
         return match ($role) {
+            'inventory' => ['depleted' => $items->clone()->where('stock_quantity', '<=', 0)->count(), 'low' => $items->where('stock_quantity', '>', 0)->where('stock_quantity', '<=', 5)->count()],
+            'procurement' => ['shortages_without_offer' => $items->where('stock_quantity', '<=', 5)->whereDoesntHave('supplierOffers', fn ($q) => $q->available())->count()],
+            'supplier' => ['expired_offers' => $offers->clone()->whereDate('valid_until', '<', today())->count(), 'expiring_week' => $offers->whereDate('valid_until', '>=', today())->whereDate('valid_until', '<=', today()->addWeek())->count()],
+            'pricing' => ['missing_cost' => $items->clone()->where(fn ($q) => $q->whereNull('purchase_price')->orWhere('purchase_price', '<=', 0))->count(), 'no_explicit_retail' => $items->where(fn ($q) => $q->whereNull('sale_price')->orWhere('sale_price', '<=', 0))->count()],
+            'catalog' => ['missing_sku' => $items->clone()->where(fn ($q) => $q->whereNull('sku')->orWhere('sku', ''))->count(), 'uncounted' => $items->whereNull('stock_quantity')->count()],
+            'warranty' => ['unspecified_months' => $items->whereNull('warranty_months')->count(), 'open_warranty_cases' => DB::table('agent_followups')->where('kind', 'warranty')->whereNull('completed_at')->count()],
+            'packages' => ['empty_packages' => ServicePackage::doesntHave('items')->count(), 'with_components' => ServicePackage::has('items')->count()],
+            'planning' => ['consented_plans' => CameraPlan::whereNotNull('privacy_accepted_at')->where('created_at', '>=', $since)->count()],
+            'knowledge' => ['new_candidates' => DB::table('ai_knowledge_candidates')->where('created_at', '>=', $since)->count(), 'approved_items' => DB::table('ai_knowledge_items')->where('status', 'approved')->count()],
+            'quality' => ['rejected_runs' => $runs->where('status', 'rejected')->count(), 'pending_over_day' => DB::table('agent_runs')->where('status', 'pending')->where('created_at', '<', now()->subDay())->count()],
             'sales' => ['priority_unassigned' => $this->inbox('sales')->where('priority', 'high')->count(),
                 'new_leads' => (clone $leads)->where('status', 'new')->count(),
                 'with_estimate' => (clone $leads)->has('estimates')->count(),
@@ -119,7 +134,20 @@ final class AgentFacts
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('agent_followups')
                 ->whereColumn('agent_followups.contact_lead_id', 'contact_leads.id')->whereNull('completed_at'));
 
+        $items = QuoteCatalogItem::where('is_active', true);
+        $offers = SupplierOffer::where('is_active', true);
+
         return match ($role) {
+            'inventory' => ['depleted' => $items->clone()->where('stock_quantity', '<=', 0)->count(), 'low' => $items->where('stock_quantity', '>', 0)->where('stock_quantity', '<=', 5)->count()],
+            'procurement' => ['shortages_without_offer' => $items->where('stock_quantity', '<=', 5)->whereDoesntHave('supplierOffers', fn ($q) => $q->available())->count()],
+            'supplier' => ['expired_offers' => $offers->clone()->whereDate('valid_until', '<', today())->count(), 'expiring_week' => $offers->whereDate('valid_until', '>=', today())->whereDate('valid_until', '<=', today()->addWeek())->count()],
+            'pricing' => ['missing_cost' => $items->clone()->where(fn ($q) => $q->whereNull('purchase_price')->orWhere('purchase_price', '<=', 0))->count(), 'no_explicit_retail' => $items->where(fn ($q) => $q->whereNull('sale_price')->orWhere('sale_price', '<=', 0))->count()],
+            'catalog' => ['missing_sku' => $items->clone()->where(fn ($q) => $q->whereNull('sku')->orWhere('sku', ''))->count(), 'uncounted' => $items->whereNull('stock_quantity')->count()],
+            'warranty' => ['unspecified_months' => $items->whereNull('warranty_months')->count(), 'open_warranty_cases' => DB::table('agent_followups')->where('kind', 'warranty')->whereNull('completed_at')->count()],
+            'packages' => ['empty_packages' => ServicePackage::doesntHave('items')->count(), 'with_components' => ServicePackage::has('items')->count()],
+            'planning' => ['consented_plans' => CameraPlan::whereNotNull('privacy_accepted_at')->where('created_at', '>=', $since)->count()],
+            'knowledge' => ['new_candidates' => DB::table('ai_knowledge_candidates')->where('created_at', '>=', $since)->count(), 'approved_items' => DB::table('ai_knowledge_items')->where('status', 'approved')->count()],
+            'quality' => ['rejected_runs' => $runs->where('status', 'rejected')->count(), 'pending_over_day' => DB::table('agent_runs')->where('status', 'pending')->where('created_at', '<', now()->subDay())->count()],
             'sales' => $query->where('status', 'new'),
             'support' => $query->where(function ($q) {
                 foreach ([...self::WARRANTY, ...self::REPAIR] as $word) {
