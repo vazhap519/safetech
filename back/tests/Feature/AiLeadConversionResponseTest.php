@@ -51,7 +51,8 @@ class AiLeadConversionResponseTest extends TestCase
 
         $this->artisan('queue:work', [
             'connection' => 'database', '--queue' => 'agent-test', '--stop-when-empty' => true,
-            '--sleep' => 0, '--max-jobs' => 10, '--tries' => 1,
+            // This in-process worker shares the PHPUnit suite's allocated memory.
+            '--memory' => 512, '--sleep' => 0, '--max-jobs' => 10, '--tries' => 1,
         ])->assertSuccessful();
         $this->assertDatabaseMissing('jobs', ['queue' => 'agent-test']);
         $this->assertDatabaseCount('failed_jobs', 0);
