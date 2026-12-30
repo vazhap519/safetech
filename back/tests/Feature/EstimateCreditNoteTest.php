@@ -13,6 +13,44 @@ class EstimateCreditNoteTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_tetri_settlement_and_void_match_the_balance(): void
+    {
+        $estimate = Estimate::query()->create(['project_type' => 'service', 'final_total' => '0.80']);
+        $estimate->payments()->create(['amount' => '0.10', 'method' => 'bank_transfer', 'paid_at' => now()]);
+        $note = $estimate->creditNotes()->create([
+            'amount' => '0.70',
+            'status' => 'issued',
+            'reason' => 'Adjustment',
+            'issued_at' => now(),
+        ]);
+
+        $this->assertSame(0.0, $estimate->refresh()->balanceDue());
+        $this->assertSame('paid', $estimate->payment_status);
+
+        $note->update(['status' => 'void', 'voided_at' => now()]);
+        $this->assertSame(0.7, $estimate->refresh()->balanceDue());
+        $this->assertSame('partial', $estimate->payment_status);
+    }
+
+    public function test_stale_payment_relations_cannot_reopen_a_settled_invoice(): void
+    {
+        $estimate = Estimate::query()->create(['project_type' => 'service', 'final_total' => 12]);
+        $estimate->load(['payments', 'creditNotes']);
+        $estimate->payments()->create(['amount' => 12, 'method' => 'bank_transfer', 'paid_at' => now()]);
+        $estimate->syncPaymentStatus();
+
+        $this->assertSame('paid', $estimate->fresh()->payment_status);
+    }
+
+    public function test_stale_payment_event_preserves_persisted_cancellation(): void
+    {
+        $estimate = Estimate::query()->create(['project_type' => 'service', 'final_total' => 12]);
+        $estimate->fresh()->cancelWithCreditNote('Cancelled');
+        $estimate->syncPaymentStatus();
+
+        $this->assertSame('cancelled', $estimate->fresh()->payment_status);
+    }
+
     public function test_issued_credit_notes_reduce_balance_and_update_status(): void
     {
         $estimate = Estimate::query()->create([
