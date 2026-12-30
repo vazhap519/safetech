@@ -253,14 +253,17 @@ final class IntellcomCatalog
                 $details[] = [$title, $value];
             }
         }
-        $image = $row['images'][0] ?? [];
-        $url = $image['url'] ?? '';
         $photo = null;
-        if (is_string($url) && preg_match('~\\Ahttps://intellcom\\.net/api/v2/media/img_[a-zA-Z0-9_-]+\\?[^\\s#]+\\z~', $url)
-            && is_string($image['hash'] ?? null) && filled($image['hash']) && ($image['bytes'] ?? 0) <= 2097152) {
-            parse_str(parse_url($url, PHP_URL_QUERY), $params);
-            if (is_numeric($params['exp'] ?? null) && is_string($params['sig'] ?? null)) {
-                $photo = ['key' => hash('sha256', $image['hash']), 'url' => $url, 'expires' => (int) $params['exp']];
+        foreach ((array) ($row['images'] ?? []) as $image) {
+            $url = $image['url'] ?? '';
+            if (is_string($url) && preg_match('~\\Ahttps://intellcom\\.net/api/v2/media/img_[a-zA-Z0-9_-]+\\?[^\\s#]+\\z~', $url)
+                && is_string($image['hash'] ?? null) && filled($image['hash']) && ($image['bytes'] ?? 0) <= 2097152) {
+                parse_str(parse_url($url, PHP_URL_QUERY), $params);
+                if (is_string($params['exp'] ?? null) && ctype_digit($params['exp']) && (int) $params['exp'] > time()
+                    && is_string($params['sig'] ?? null) && filled($params['sig'])) {
+                    $photo = ['key' => hash('sha256', $image['hash']), 'url' => $url, 'expires' => (int) $params['exp']];
+                    break;
+                }
             }
         }
 
@@ -379,7 +382,7 @@ final class IntellcomCatalog
             'code' => $row['code_id'],
             'model' => (string) $row['name'],
             'brand' => (string) $row['brand'],
-            'name' => (string) ($row['title']['ka'] ?? $row['title']['en'] ?? ''),
+            'name' => $this->localized($row['title'] ?? null) ?: (string) $row['name'],
             'categories' => $row['category_ids'] ?? [],
             'retail' => $this->price($row['price']),
             'cost' => $partner ? $this->price($row['price_partner'] ?? null) : null,
