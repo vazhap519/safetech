@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Application\Ai\CameraPlanVisionService;
+use App\Application\Ai\PublicAiBudget;
 use Illuminate\Http\Client\Request as OutboundRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -24,7 +25,7 @@ class CameraPlanVisionApiTest extends TestCase
     {
         config(['services.openai.public_daily_requests' => 1]);
         Http::fake();
-        \App\Application\Ai\PublicAiBudget::reserve();
+        PublicAiBudget::reserve();
 
         $this->post('/api/camera-plans/vision', $this->payload(), ['Accept' => 'application/json'])
             ->assertStatus(503);
