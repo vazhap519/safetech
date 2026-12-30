@@ -106,6 +106,6 @@ final class AgentFacts
 
         return ['observations' => (clone $rows)->count(), 'lowest_gel' => $min === null ? null : (float) $min,
             'promotions' => $rows->where('promotion', true)->count(),
-            'our_display_gel' => $package->display_price > 0 ? (float) $package->display_price : null];
+            'our_display_gel' => $package->currency === 'GEL' && $package->price_status !== ServicePackage::PRICE_QUOTE && $package->display_price > 0 ? (float) $package->display_price : null];
     }
 }

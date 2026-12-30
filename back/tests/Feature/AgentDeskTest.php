@@ -153,4 +153,24 @@ class AgentDeskTest extends TestCase
         $this->actingAs(User::factory()->create(['is_admin' => false]));
         Livewire::test(AgentReviewPage::class)->assertForbidden();
     }
+
+    public function test_market_observations_are_manual_scoped_and_not_forwarded(): void
+    {
+        $this->admin();
+        Http::fake();
+        $package = $this->package();
+        $panel = Livewire::test(AgentReviewPage::class)
+            ->set('role', 'competitor')->set('selection', $package->id)
+            ->set('source', 'https://example.org/?token=secret')->set('price', '-1')
+            ->call('recordObservation')->assertHasErrors(['source', 'price']);
+        $this->assertDatabaseCount('market_observations', 0);
+        $panel->set('source', 'https://example.org/kit')->set('price', '199.95')
+            ->set('promotion', true)->call('recordObservation')->assertHasNoErrors()
+            ->assertSee('https://example.org/kit')->call('generate', false)->assertSee('199.95');
+        $this->assertSame(1, app(AgentFacts::class)->collect('competitor', $package->id, 7)['promotions']);
+        $this->travel(8)->days();
+        $this->assertSame(0, app(AgentFacts::class)->collect('competitor', $package->id, 7)['observations']);
+        $this->assertDatabaseCount('market_observations', 1);
+        Http::assertNothingSent();
+    }
 }

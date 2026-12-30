@@ -23,11 +23,28 @@
             @if(in_array($role, ['technical','quotation','competitor'], true))
                 <label>{{ $role === 'technical' ? 'კამერების რაოდენობა (1–256)' : 'პაკეტის ID' }}
                     <x-filament::input.wrapper>
-                        <x-filament::input type="number" min="1" wire:model="selection"/>
+                        <x-filament::input type="number" min="1" wire:model.blur="selection"/>
                     </x-filament::input.wrapper>
                 </label>
             @endif
         </div>
+        @if($role === 'competitor')
+            <div class="space-y-3 my-4">
+                <p>შეიყვანეთ შედარებადი კომპლექტის საჯარო ფასი. წყარო ინახება მხოლოდ ჟურნალში. სისტემა მისამართს არ ხსნის.</p>
+                <label>წყარო (HTTPS, პარამეტრების გარეშე)
+                    <x-filament::input.wrapper><x-filament::input type="url" wire:model="source"/></x-filament::input.wrapper>
+                </label>
+                <label>ფასი ლარში
+                    <x-filament::input.wrapper><x-filament::input type="number" step="0.01" min="0.01" wire:model="price"/></x-filament::input.wrapper>
+                </label>
+                <label><input type="checkbox" wire:model="promotion"> აქცია</label>
+                <x-filament::button color="gray" wire:click="recordObservation" wire:loading.attr="disabled">ფასის აღრიცხვა</x-filament::button>
+                <h3>ბოლო 20 ჩანაწერი · პაკეტი #{{ $selection }}</h3>
+                @foreach($history as $entry)
+                    <p class="break-all">{{ $entry->created_at }} · {{ $entry->price_gel }} ₾ {{ $entry->promotion ? '· აქცია' : '' }} · {{ $entry->source }}</p>
+                @endforeach
+            </div>
+        @endif
         @foreach($errors->all() as $error)<p role="alert">{{ $error }}</p>@endforeach
         <x-filament::button wire:click="generate(false)" wire:loading.attr="disabled">ლოკალური ანგარიში</x-filament::button>
         @if($enabled)

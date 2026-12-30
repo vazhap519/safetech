@@ -26,6 +26,29 @@ class AgentReviewPage extends Page
 
     public bool $pendingOnly = false;
 
+    public string $source = '';
+
+    public string $price = '';
+
+    public bool $promotion = false;
+
+    public function recordObservation(): void
+    {
+        abort_unless(static::canAccess(), 403);
+        $this->validate([
+            'role' => ['in:competitor'],
+            'selection' => ['required', 'integer', 'exists:service_packages,id'],
+            'source' => ['required', 'url:https', 'max:512', 'not_regex:/[?#@]/'],
+            'price' => ['required', 'numeric', 'decimal:0,2', 'between:0.01,9999999999.99'],
+        ]);
+        DB::table('market_observations')->insert([
+            'actor_id' => auth()->id(), 'service_package_id' => $this->selection,
+            'source' => $this->source, 'price_gel' => $this->price, 'promotion' => $this->promotion,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->reset('price', 'source', 'promotion');
+    }
+
     public static function canAccess(): bool
     {
         return AgentDesk::allowed();
@@ -56,6 +79,8 @@ class AgentReviewPage extends Page
         $usage = $today->selectRaw('SUM(input_tokens) as inputs, SUM(output_tokens) as outputs')->first();
 
         return [
+            'history' => $this->role === 'competitor' ? DB::table('market_observations')
+                ->where('service_package_id', $this->selection)->latest('id')->limit(20)->get() : [],
             'roles' => array_keys(AgentDesk::TASKS),
             'limit' => (int) config('services.openai.desk_daily_requests'),
             'enabled' => filled(config('services.openai.api_key')) && (int) config('services.openai.desk_daily_requests') > 0,
