@@ -59,6 +59,16 @@
     </x-filament::section>
     @if($tasks)
         <x-filament::section heading="CRM · ღია დავალებები">
+            @if(count($candidates))
+                <h3 class="font-semibold">მოთხოვნები ღია დავალების გარეშე · პირველი 10 ქულის მიხედვით</h3>
+                <div class="flex flex-wrap gap-2 my-3">
+                    @foreach($candidates as $candidate)
+                        <x-filament::button color="gray" wire:click="prepare({{ $candidate->id }})">
+                            #{{ $candidate->id }} · {{ $candidate->lead_score ?? '—' }} ქულა · {{ $candidate->created_at->format('d.m.Y') }}
+                        </x-filament::button>
+                    @endforeach
+                </div>
+            @endif
             <p>დავალება იქმნება არსებული მოთხოვნისთვის. შეტყობინება არ იგზავნება.</p>
             <div class="grid gap-3 my-4 md:grid-cols-2">
                 <label>მოთხოვნის ID

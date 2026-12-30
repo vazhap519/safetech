@@ -134,6 +134,29 @@ class AgentDeskTest extends TestCase
         }
     }
 
+    public function test_shared_lead_inbox_prepares_but_does_not_assign_until_confirmed(): void
+    {
+        $this->admin();
+        Http::fake();
+        $member = TeamMember::create(['first_name' => 'QA', 'last_name' => 'Tech', 'position' => 'Support', 'is_active' => true]);
+        $lead = ContactLead::create(['source' => 'ai-assistant', 'message' => 'საგარანტიო მოთხოვნა private-marker',
+            'priority' => 'high', 'lead_score' => 95]);
+        $facts = app(AgentFacts::class);
+        $this->assertSame(1, $facts->collect('sales', 1, 7)['priority_unassigned']);
+        $this->assertSame(1, $facts->collect('support', 1, 7)['pending_support']);
+        $this->assertSame(1, $facts->collect('crm', 1, 7)['unassigned_open_leads']);
+        $panel = Livewire::test(AgentReviewPage::class)
+            ->set('role', 'support')->assertSee('95 ქულა')->assertDontSee('private-marker')
+            ->call('prepare', $lead->id)->assertSet('kind', 'warranty')->assertSet('lead', $lead->id);
+        $this->assertDatabaseCount('agent_followups', 0);
+        $panel->set('member', $member->id)->call('assign')->assertHasNoErrors()->assertDontSee('95 ქულა');
+        $this->assertDatabaseHas('agent_followups', ['contact_lead_id' => $lead->id, 'kind' => 'warranty']);
+        foreach (['crm', 'sales', 'support'] as $role) {
+            $this->assertFalse($facts->inbox($role)->whereKey($lead)->exists());
+        }
+        Http::assertNothingSent();
+    }
+
     private function admin(): AgentDesk
     {
         $admin = User::factory()->create(['is_admin' => true]);

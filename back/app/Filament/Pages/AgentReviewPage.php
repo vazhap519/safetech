@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Application\Ai\AgentDesk;
+use App\Application\Ai\AgentFacts;
 use App\Filament\Support\NavigationGroup;
 use App\Models\TeamMember;
 use Filament\Pages\Page;
@@ -40,6 +41,17 @@ class AgentReviewPage extends Page
     public string $kind = 'followup';
 
     public int $hours = 24;
+
+    public function prepare(int $id): void
+    {
+        abort_unless(static::canAccess(), 403);
+        abort_unless(in_array($this->role, ['sales', 'crm', 'support'], true), 422);
+        $facts = app(AgentFacts::class);
+        $candidate = $facts->inbox($this->role)->findOrFail($id, ['id', 'message']);
+        $this->lead = $candidate->id;
+        $this->kind = $facts->suggestedKind($candidate);
+        $this->reset('member');
+    }
 
     public function assign(): void
     {
@@ -129,6 +141,9 @@ class AgentReviewPage extends Page
         $usage = $today->selectRaw('SUM(input_tokens) as inputs, SUM(output_tokens) as outputs, SUM(estimated_usd) as estimated, COUNT(model) - COUNT(estimated_usd) as unknown')->first();
 
         return [
+            'candidates' => in_array($this->role, ['sales', 'crm', 'support'], true)
+                ? app(AgentFacts::class)->inbox($this->role)
+                    ->orderByDesc('lead_score')->oldest('id')->limit(10)->get(['id', 'lead_score', 'created_at']) : [],
             'members' => in_array($this->role, ['sales', 'crm', 'support'], true)
                 ? TeamMember::active()->get(['id', 'first_name', 'last_name']) : [],
             'tasks' => in_array($this->role, ['sales', 'crm', 'support'], true)

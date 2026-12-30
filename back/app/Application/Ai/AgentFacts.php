@@ -12,6 +12,7 @@ use App\Support\Calculators\CctvEngineeringCalculator;
 use App\Support\Seo\SeoAudit;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 final class AgentFacts
 {
@@ -25,7 +26,8 @@ final class AgentFacts
         $estimates = Estimate::where('created_at', '>=', $since);
 
         return match ($role) {
-            'sales' => ['new_leads' => (clone $leads)->where('status', 'new')->count(),
+            'sales' => ['priority_unassigned' => $this->inbox('sales')->where('priority', 'high')->count(),
+                'new_leads' => (clone $leads)->where('status', 'new')->count(),
                 'with_estimate' => (clone $leads)->has('estimates')->count(),
                 'with_package' => $leads->whereNotNull('service_package_id')->count()],
             'technical' => $this->engineering($selection),
@@ -40,12 +42,15 @@ final class AgentFacts
                 'lead_events' => $events->leadCreated()->count()],
             'seo' => $this->seo(),
             'competitor' => $this->market(ServicePackage::findOrFail($selection), $days),
-            'crm' => ['overdue_followups' => DB::table('agent_followups')->whereNull('completed_at')->where('due_at', '<', now())->count(),
+            'crm' => ['unassigned_open_leads' => $this->inbox('crm')->count(),
+                'overdue_followups' => DB::table('agent_followups')->whereNull('completed_at')->where('due_at', '<', now())->count(),
                 'unanswered_over_24h' => ContactLead::where('status', 'new')->where('created_at', '<', now()->subDay())->count(),
                 'lost' => (clone $leads)->where('status', 'lost')->count(),
                 'without_estimate' => $leads->doesntHave('estimates')->count()],
-            'support' => ['warranty_mentions' => $this->mentions(['გარანტ', 'warranty', 'гарант'], $days),
-                'repair_mentions' => $this->mentions(['შეკეთ', 'repair', 'ремонт'], $days)],
+            'support' => ['warranty_mentions' => $this->mentions(self::WARRANTY, $days),
+                'repair_mentions' => $this->mentions(self::REPAIR, $days),
+                'pending_support' => $this->inbox('support')->count(),
+                'open_escalations' => DB::table('agent_followups')->whereNull('completed_at')->where('kind', 'escalation')->count()],
             'management' => ['leads' => $leads->count(), 'estimates' => $estimates->count(),
                 'failed_runs' => (clone $runs)->where('status', 'failed')->count(),
                 'pending_reviews' => (clone $runs)->where('status', 'pending')->count(),
@@ -101,6 +106,39 @@ final class AgentFacts
         }
 
         return $facts + array_map(fn (int $value) => $value / 100, $cents);
+    }
+
+    private const WARRANTY = ['გარანტ', 'warranty', 'гарант'];
+
+    private const REPAIR = ['შეკეთ', 'repair', 'ремонт'];
+
+    public function inbox(string $role): Builder
+    {
+        $query = ContactLead::query()->whereIn('status', ['new', 'contacted', 'qualified'])
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('agent_followups')
+                ->whereColumn('agent_followups.contact_lead_id', 'contact_leads.id')->whereNull('completed_at'));
+
+        return match ($role) {
+            'sales' => $query->where('status', 'new'),
+            'support' => $query->where(function ($q) {
+                foreach ([...self::WARRANTY, ...self::REPAIR] as $word) {
+                    $q->orWhere('message', 'like', "%{$word}%");
+                }
+            }),
+            'crm' => $query,
+            default => throw new \InvalidArgumentException,
+        };
+    }
+
+    public function suggestedKind(ContactLead $lead): string
+    {
+        $message = mb_strtolower((string) $lead->message);
+
+        return match (true) {
+            Str::contains($message, self::WARRANTY) => 'warranty',
+            Str::contains($message, self::REPAIR) => 'repair',
+            default => 'followup',
+        };
     }
 
     private function mentions(array $words, int $days): int
