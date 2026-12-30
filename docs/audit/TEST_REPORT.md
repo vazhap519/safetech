@@ -34,3 +34,14 @@
 იზოლირებულ clone-ში და ტესტის გარემოში, backend-ისთვის back დირექტორიიდან გაუშვით `php -d memory_limit=768M vendor/bin/phpunit`. frontend დირექტორიიდან გაუშვით `npm run check`, `npx playwright test sitemap-availability --workers 1` და `node scripts/check-populated-projects.mjs`. არ გამოიყენოთ რეალური გარე გასაღებები ან production-ის ბაზა.
 
 არ ჩატარებულა სრული Playwright კატალოგის გაშვება ან მობილურ მოწყობილობაზე ფიზიკური ტესტი. Filament შემოწმდა Livewire-ით. ახალი runtime სკრიპტების რეალურ ინფრასტრუქტურაზე გამართულობა დასადასტურებელია.
+
+## 2026-12-31 • A02
+
+- git diff --check და node --check frontend/scripts/seo-sitewide-audit.mjs წარმატებულია.
+- [1517](https://github.com/vazhap519/safetech/actions/runs/52832267293) e640aad. Pint-ის გამო Laravel-ის ფუნქციური ტესტები არ გაშვებულა. CMS-ის გარეშე /sitemap-services.xml-ზე ტესტი ჩავარდა.
+- [1518](https://github.com/vazhap519/safetech/actions/runs/52832854471) c06408d. Laravel (vendor/bin/pint --test, იზოლირებული SQLite, php artisan test), Next.js (npm run check და npm run seo:smoke გათიშული CMS-ით), Deployment script — 3/3. ახალი ტესტების ჩავარდნა ძველ მოდელზე ცალკე არ გაზომილა.
+- რვა დამოკიდებული sitemap-ის არსებობა სავალდებულოა. გათიშვის ტესტში თითოეულს უნდა ჰქონდეს 503, Retry-After 60, no-store და ნულოვანი მისამართები. ჩვეულებრივი შემოწმება ითხოვს 200-ს. ცოცხალი გარემო აქ არ შემოწმებულა.
+
+## 2026-12-31 00:28 Asia/Tbilisi • improvement/full-audit
+
+A03a. 84220cd IntellcomCatalogTest.php და 8b17b58 IntellcomCatalog.php. [Quality 1519](https://github.com/vazhap519/safetech/actions/runs/52833441743) 3/3, php artisan test — 493 ტესტი, 10752 შემოწმება. 11 გვერდის იმიტაციაში 1060 პროდუქტისთვის შემოწმდა საცალო და შიდა ფასები, რაოდენობა და მეორე საწყობის მიუწვდომლობა. განმეორებული საწყობის წინააღმდეგობრივი მარაგი არ ანაცვლებს ბოლო ასლს. ცოცხალი კატალოგისა და კლიენტის PDF-ის შემოწმება ცალკე რჩება. B04 წყარო ჯერ დაუდასტურებელია. [შემდეგი ნაბიჯი](CHECKPOINT.md).

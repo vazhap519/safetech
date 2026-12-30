@@ -25,3 +25,13 @@
 | e15196b | AgentDesk და AgentBriefing | დღიური ლიმიტის აღრიცხვა და შეწყვეტილი მოთხოვნის დახურვა |
 
 ყველა ეტაპის რეგრესიები თავმოყრილია back/tests/Feature/AgentDeskTest.php-ში. დარჩენილი სამუშაო აღწერილია [AI აგენტების აუდიტში](AI_AGENTS_AUDIT.md).
+
+## 2026-12-31 00:24 Asia/Tbilisi • improvement/full-audit
+
+A. 8a8c6d0-დან გაგრძელდა. f188835 EstimateCreditNoteTest.php, e640aad Estimate.php, 2e80e9e CameraPlanVisionApiTest.php, c06408d seo-sitewide-audit.mjs. პირველი Quality 1517 შეჩერდა Pint-სა და CMS-ის გათიშვის ტესტზე. მეორე Quality 1518 წარმატებულია. [ტესტები](TEST_REPORT.md) და [შემდეგი მოქმედება](CHECKPOINT.md).
+
+B. შედარდა პროფილები და აგრეგატები. გარე სერვისები არ გააქტიურებულა. [ცალკე ანგარიში](AGENTS_REPORT.md).
+
+## 2026-12-31 00:28 Asia/Tbilisi • improvement/full-audit
+
+A03a. 84220cd IntellcomCatalogTest.php და 8b17b58 IntellcomCatalog.php. [Quality 1519](https://github.com/vazhap519/safetech/actions/runs/52833441743) 3/3, php artisan test — 493 ტესტი, 10752 შემოწმება. 11 გვერდის იმიტაციაში 1060 პროდუქტისთვის შემოწმდა საცალო და შიდა ფასები, რაოდენობა და მეორე საწყობის მიუწვდომლობა. განმეორებული საწყობის წინააღმდეგობრივი მარაგი არ ანაცვლებს ბოლო ასლს. ცოცხალი კატალოგისა და კლიენტის PDF-ის შემოწმება ცალკე რჩება. B04 წყარო ჯერ დაუდასტურებელია. [შემდეგი ნაბიჯი](CHECKPOINT.md).
