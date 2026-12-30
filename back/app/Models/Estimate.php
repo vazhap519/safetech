@@ -172,22 +172,37 @@ class Estimate extends Model
             return;
         }
 
-        $paid = $this->paidAmount();
-        $credited = $this->creditedAmount();
-        $total = round(max(0, (float) $this->final_total), 2);
+        // Event handlers may retain an older model with cached relations or sums.
+        $current = static::query()
+            ->withSum('payments', 'amount')
+            ->withSum(['creditNotes as issued_credit_notes_sum_amount' => fn ($query) => $query->where('status', 'issued')], 'amount')
+            ->find($this->getKey());
+
+        if (! $current || $current->payment_status === 'cancelled') {
+            return;
+        }
+
+        // Compare in tetri so that a settled decimal balance cannot appear partial.
+        $paid = (int) round($current->paidAmount() * 100);
+        $credited = (int) round($current->creditedAmount() * 100);
+        $total = (int) round(max(0, (float) $current->final_total) * 100);
         $status = match (true) {
             $total > 0 && $paid + $credited >= $total && $paid <= 0 => 'credited',
             $total > 0 && $paid + $credited >= $total => 'paid',
             $paid > 0 => 'partial',
-            $this->due_date?->lt(today()) => 'overdue',
+            $current->due_date?->lt(today()) => 'overdue',
             default => 'unpaid',
         };
 
-        // Payment events may hold an older in-memory Estimate instance while a
-        // different payment has already changed the persisted status. A direct
-        // query avoids Eloquent skipping the write because that stale instance
-        // already happens to contain the newly calculated value.
-        static::query()->whereKey($this->getKey())->update(['payment_status' => $status]);
+        // A cancellation committed between the read and write must win.
+        $updated = static::query()->whereKey($this->getKey())
+            ->where('payment_status', '!=', 'cancelled')
+            ->update(['payment_status' => $status]);
+
+        if (! $updated && $this->newQuery()->whereKey($this->getKey())->value('payment_status') !== $status) {
+            return;
+        }
+
         $this->setAttribute('payment_status', $status);
         $this->syncOriginalAttribute('payment_status');
     }
