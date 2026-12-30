@@ -6,6 +6,7 @@ use App\Application\Ai\AgentDesk;
 use App\Application\Ai\AgentFacts;
 use App\Filament\Pages\AgentReviewPage;
 use App\Models\ContactLead;
+use App\Models\Estimate;
 use App\Models\QuoteCatalogItem;
 use App\Models\Service;
 use App\Models\ServicePackage;
@@ -64,6 +65,38 @@ class AgentDeskTest extends TestCase
             $this->assertDatabaseHas('agent_runs', ['id' => $id, 'status' => 'failed', 'error_code' => 'invalid_output', 'draft' => null]);
         }
         Http::assertSentCount(3);
+    }
+
+    public function test_finance_separates_cancelled_and_credited_estimates_from_active_balances(): void
+    {
+        $record = ['client_name' => 'Private', 'cost_total' => 110, 'profit_total' => -10, 'final_total' => 100];
+        $estimate = Estimate::create($record);
+        $estimate->payments()->create(['amount' => 35, 'paid_at' => now()]);
+        Estimate::create($record + ['payment_status' => 'cancelled']);
+        Estimate::create($record + ['payment_status' => 'credited']);
+        $facts = app(AgentFacts::class)->collect('finance', 1, 7);
+        $this->assertSame(1, $facts['estimates']);
+        $this->assertSame(2, $facts['excluded_cancelled_or_credited']);
+        $this->assertEquals(65, $facts['outstanding']);
+        $this->assertEquals(35, $facts['payments']);
+        $this->assertEquals(-10, $facts['estimated_profit']);
+        $this->assertSame(1, $facts['non_profitable']);
+        $this->assertSame(1, $facts['unverified_invoices']);
+    }
+
+    public function test_quotation_flags_negative_margin_on_lower_fixed_price_without_changing_catalog(): void
+    {
+        $package = $this->package();
+        $package->update(['price_status' => ServicePackage::PRICE_FIXED, 'display_price' => 120]);
+        $item = QuoteCatalogItem::create(['name' => 'Kit', 'service_id' => $package->service_id,
+            'category' => 'camera', 'component_key' => 'cam', 'sale_price' => 100, 'purchase_price' => 70, 'is_active' => true]);
+        $package->items()->create(['quote_catalog_item_id' => $item->id, 'quantity' => 2]);
+        $facts = app(AgentFacts::class)->collect('quotation', $package->id, 7);
+        $this->assertEquals(200, $facts['component_total_gel']);
+        $this->assertEquals(120, $facts['fixed_offer_gel']);
+        $this->assertEquals(-16.67, $facts['gross_margin_percent']);
+        $this->assertSame(1, $facts['loss_warning']);
+        $this->assertEquals(120, $package->fresh()->display_price);
     }
 
     private function admin(): AgentDesk

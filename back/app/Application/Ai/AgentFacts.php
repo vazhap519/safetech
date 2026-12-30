@@ -9,6 +9,7 @@ use App\Models\SeoPage;
 use App\Models\ServicePackage;
 use App\Support\Calculators\CctvCompatibilityService;
 use App\Support\Calculators\CctvEngineeringCalculator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 final class AgentFacts
@@ -28,10 +29,7 @@ final class AgentFacts
                 'with_package' => $leads->whereNotNull('service_package_id')->count()],
             'technical' => $this->engineering($selection),
             'quotation' => $this->quote(ServicePackage::findOrFail($selection)),
-            'finance' => ['estimates' => (clone $estimates)->count(),
-                'non_profitable' => (clone $estimates)->where('profit_total', '<=', 0)->count(),
-                'cost' => (float) (clone $estimates)->sum('cost_total'),
-                'estimated_profit' => (float) $estimates->sum('profit_total')],
+            'finance' => $this->finance($estimates),
             'marketing' => ['service_views' => (clone $events)->serviceViews()->count(),
                 'whatsapp_clicks' => (clone $events)->whatsAppClicks()->count(),
                 'lead_events' => $events->leadCreated()->count()],
@@ -50,6 +48,36 @@ final class AgentFacts
                 'pending_reviews' => (clone $runs)->where('status', 'pending')->count(),
                 'approved' => $runs->where('status', 'approved')->count()],
         };
+    }
+
+    private function finance(Builder $estimates): array
+    {
+        $facts = ['estimates' => 0, 'excluded_cancelled_or_credited' => 0, 'non_profitable' => 0,
+            'unverified_invoices' => 0, 'overdue' => 0, 'unknown_profit' => 0];
+        $cents = ['cost' => 0, 'estimated_profit' => 0, 'payments' => 0, 'issued_credits' => 0, 'outstanding' => 0];
+        $today = now('Asia/Tbilisi')->toDateString();
+        $rows = $estimates->select(['id', 'payment_status', 'due_date', 'cost_total', 'profit_total', 'final_total',
+            'calculation', 'vat_amount', 'vat_rate', 'vat_included'])
+            ->with(['payments:id,estimate_id,amount', 'creditNotes:id,estimate_id,status,amount'])->lazyById(100);
+        foreach ($rows as $row) {
+            if (in_array($row->payment_status, ['cancelled', 'credited'], true)) {
+                $facts['excluded_cancelled_or_credited']++;
+
+                continue;
+            }
+            $facts['estimates']++;
+            $facts['unknown_profit'] += (int) ($row->profit_total === null);
+            $facts['non_profitable'] += (int) ($row->profit_total !== null && $row->profit_total <= 0);
+            $facts['unverified_invoices'] += (int) $row->hasInvalidInvoice();
+            $due = $row->balanceDue();
+            $facts['overdue'] += (int) ($due > 0 && $row->due_date && $row->due_date->toDateString() < $today);
+            foreach (['cost' => $row->cost_total, 'estimated_profit' => $row->profit_total,
+                'payments' => $row->paidAmount(), 'issued_credits' => $row->creditedAmount(), 'outstanding' => $due] as $key => $amount) {
+                $cents[$key] += (int) round((float) $amount * 100);
+            }
+        }
+
+        return $facts + array_map(fn (int $value) => $value / 100, $cents);
     }
 
     private function mentions(array $words, int $days): int
@@ -93,10 +121,18 @@ final class AgentFacts
             return ['incomplete' => 1];
         }
 
-        return ['lines' => $package->items->count(), 'equipment_gel' => $parts['equipmentTotal'],
+        $fixed = $package->price_status === ServicePackage::PRICE_FIXED ? (float) $package->display_price : null;
+        if ($fixed !== null && $fixed <= 0) {
+            return ['incomplete' => 1];
+        }
+        $basis = $fixed ?? $summary['total'];
+        $cost = round($cost, 2);
+
+        return ['fixed_offer_gel' => $fixed, 'loss_warning' => $known ? (int) ($basis < $cost) : null,
+            'lines' => $package->items->count(), 'equipment_gel' => $parts['equipmentTotal'],
             'labor_listed' => (int) $parts['hasLaborItems'], 'labor_gel' => $parts['laborTotal'],
             'component_total_gel' => $summary['total'],
-            'gross_margin_percent' => $known && $summary['total'] > 0 ? round(100 * (1 - $cost / $summary['total']), 2) : null];
+            'gross_margin_percent' => $known && $basis > 0 ? round(100 * (1 - $cost / $basis), 2) : null];
     }
 
     private function market(ServicePackage $package, int $days): array
