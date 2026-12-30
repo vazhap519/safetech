@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Application\Ai\AgentDesk;
 use App\Application\Ai\AgentFacts;
+use App\Filament\Pages\AgentReviewPage;
 use App\Models\QuoteCatalogItem;
 use App\Models\Service;
 use App\Models\ServicePackage;
@@ -11,6 +12,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
@@ -125,6 +127,30 @@ class AgentDeskTest extends TestCase
         $desk = $this->admin();
         $this->actingAs(User::factory()->create(['is_admin' => true]));
         $this->expectException(HttpException::class);
-        $desk->run('sales',1,7,true);
+        $desk->run('sales', 1, 7, true);
+    }
+
+    public function test_admin_panel_generates_local_report_and_reviews_draft(): void
+    {
+        $this->admin();
+        Http::fake(['*' => Http::response($this->answer('მართვის პროექტი'))]);
+        $panel = Livewire::test(AgentReviewPage::class)
+            ->assertSee('ლოკალური ანგარიში')
+            ->set('role', 'technical')->set('selection', 0)->call('generate', false)
+            ->assertHasErrors(['selection'])
+            ->set('selection', 4)->call('generate', false)->assertSee('storage tb');
+        Http::assertNothingSent();
+        $panel->set('role', 'management')->call('generate', true)
+            ->assertSee('მართვის პროექტი')->set('pendingOnly', true)->assertDontSee('storage tb');
+        $id = DB::table('agent_runs')->where('status', 'pending')->value('id');
+        $panel->call('decide', $id, true)->assertDontSee('მართვის პროექტი');
+        $this->assertDatabaseHas('agent_runs', ['id' => $id, 'status' => 'approved', 'reviewer_id' => auth()->id()]);
+        Http::assertSentCount(1);
+    }
+
+    public function test_panel_denies_unconfigured_user(): void
+    {
+        $this->actingAs(User::factory()->create(['is_admin' => false]));
+        Livewire::test(AgentReviewPage::class)->assertForbidden();
     }
 }
