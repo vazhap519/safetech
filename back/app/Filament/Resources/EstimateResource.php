@@ -121,8 +121,8 @@ class EstimateResource extends Resource
                         'unpaid' => 'გადასახდელი', 'partial' => 'ნაწილობრივ გადახდილი',
                         'paid' => 'გადახდილი', 'credited' => 'კრედიტ-ნოტით დახურული', 'overdue' => 'ვადაგადაცილებული', 'cancelled' => 'გაუქმებული',
                     ])->default('unpaid')->required(),
-                    TextInput::make('bank_name')->label('ბანკი'),
-                    TextInput::make('bank_account')->label('ანგარიში / IBAN'),
+                    TextInput::make('bank_name')->label('ბანკი')->default(fn () => Estimate::issuerAccount() ? Estimate::TBC_BANK : null),
+                    TextInput::make('bank_account')->label('ანგარიში / IBAN')->default(fn () => Estimate::issuerAccount()),
                     TextInput::make('payment_reference')->label('დანიშნულება')->helperText('თუ ცარიელია, გამოყენებული იქნება ინვოისის ნომერი.'),
                 ])->columns(2),
 
@@ -427,8 +427,9 @@ class EstimateResource extends Resource
                     ->modalHeading('ერთწლიანი საგარანტიო ტალონი')
                     ->modalSubmitActionLabel('PDF-ის ჩამოტვირთვა')
                     ->schema([
-                        TextInput::make('customer')->label('დამკვეთი')->required()->maxLength(150)
-                            ->default(fn (Estimate $record) => $record->company ?: $record->client_name),
+                        TextInput::make('customer')->label('მყიდველი — სახელი და გვარი ან ორგანიზაცია')
+                            ->required()->maxLength(150)->autocomplete('off')
+                            ->helperText('ყოველი ახალი ტალონისთვის შეიყვანეთ მყიდველი ხელით.'),
                         DatePicker::make('start')->label('გადაცემის თარიღი')->required()
                             ->default(fn () => now('Asia/Tbilisi')->toDateString()),
                         Select::make('lines')->label('აირჩიეთ საგარანტიო მოწყობილობები')
@@ -437,8 +438,10 @@ class EstimateResource extends Resource
                     ])
                     ->action(function (Estimate $record, array $data) {
                         abort_unless(static::canEdit($record), 403);
+                        $record->refresh();
+                        abort_if(blank($data['customer'] ?? null), 422);
                         $selected = array_intersect_key(self::warrantyOptions($record), array_flip($data['lines']));
-                        abort_if($selected === [], 422);
+                        abort_if($selected === [] || count($selected) !== count($data['lines']), 422);
                         $start = CarbonImmutable::parse($data['start'], 'Asia/Tbilisi');
                         $pdf = Pdf::loadView('estimates.warranty', [
                             'number' => $record->estimate_number,
@@ -503,6 +506,10 @@ class EstimateResource extends Resource
 
     public static function warrantyOptions(Estimate $record): array
     {
+        if ($record->payment_status === 'cancelled') {
+            return [];
+        }
+
         $options = [];
         foreach ($record->calculation['line_items'] ?? [] as $index => $item) {
             if (($item['key'] ?? '') === 'discount' || ($item['quantity'] ?? 0) <= 0 || blank($item['label'] ?? null)) {
