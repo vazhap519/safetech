@@ -182,7 +182,14 @@ class IntellcomCatalogTest extends TestCase
             ->assertSee('01407')->assertSee('01408')->assertSee('მოთხოვნით')
             ->assertSee('FTP cable')->assertSee('305 მ')->assertDontSee('temporary')
             ->set('pageNumber', 2)->set('onlyAvailable', true)->assertSet('pageNumber', 1)->assertSee('01407')->assertDontSee('01408')
-            ->set('warehouse', 'tb')->assertSee('10+');
+            ->set('warehouse', 'tb')->assertSee('10+')
+            ->assertSee('ჩემი ფასი')->assertSee('სავიტრინო ფასი')->assertSee('0.67 ₾')->assertSee('ქსელი')
+            ->assertSee('მომწოდებელი')->assertSee('რაოდენობა')
+            ->call('clearCatalogFilters')->assertSet('warehouse', '')->assertSet('onlyAvailable', false)
+            ->assertSee('01408')->assertSee('1.01 ₾');
+        $this->travel(2)->hours();
+        Livewire::test(IntellcomCatalogPage::class)->assertSee('მონაცემები მოძველებულია')
+            ->assertDontSee('1.01 ₾')->assertDontSee('0.67 ₾')->assertDontSeeHtml('>10+</');
         Http::assertSentCount(4);
     }
 }

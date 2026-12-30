@@ -7,8 +7,10 @@ use App\Filament\Support\NavigationGroup;
 use App\Models\CatalogPriceImport;
 use App\Models\QuoteCatalogItem;
 use App\Models\Supplier;
+use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Illuminate\Support\Collection;
+use Livewire\WithPagination;
 
 class CatalogStockPage extends Page
 {
@@ -18,15 +20,44 @@ class CatalogStockPage extends Page
 
     protected string $view = 'filament.pages.catalog-stock';
 
+    use WithPagination;
+
+    public bool $criticalOnly = false;
+
+    public string $category = '';
+
+    public string $search = '';
+
+    public function updated(string $field): void
+    {
+        if (in_array($field, ['search', 'category', 'criticalOnly'], true)) {
+            $this->resetPage();
+        }
+    }
+
     public string $itemId = '';
 
     public static function canAccess(): bool
     {
-        return QuoteCatalogItemResource::canViewAny();
+        return auth()->user()?->canAccessPanel(Filament::getPanel('admin')) && QuoteCatalogItemResource::canViewAny();
     }
 
     protected function getViewData(): array
     {
+        abort_unless(static::canAccess(), 403);
+        $query = QuoteCatalogItem::with('supplierRelation:id,name')->where('is_active', true);
+        $categories = (clone $query)->distinct()->orderBy('category')->pluck('category');
+        if ($this->criticalOnly) {
+            $query->where('stock_quantity', '<=', 5);
+        }
+        if ($this->category !== '') {
+            $query->where('category', $this->category);
+        }
+        $term = trim($this->search);
+        if ($term !== '') {
+            $query->where(fn ($q) => $q->whereAny(['name', 'sku', 'supplier'], 'like', "%$term%")
+                ->orWhereHas('supplierRelation', fn ($s) => $s->where('name', 'like', "%$term%")));
+        }
         $items = QuoteCatalogItem::query()->orderBy('name')->get(['id', 'name', 'sku', 'is_active', 'stock_quantity']);
         $critical = $items->filter(fn (QuoteCatalogItem $item): bool => $item->is_active
             && $item->stock_quantity !== null && (float) $item->stock_quantity <= 5)->sortBy('stock_quantity');
@@ -34,6 +65,8 @@ class CatalogStockPage extends Page
 
         return [
             'items' => $items,
+            'categories' => $categories,
+            'products' => $query->orderByRaw('stock_quantity is null')->orderBy('stock_quantity')->orderBy('name')->orderBy('id')->paginate(12),
             'critical' => $critical,
             'depleted' => $critical->where('stock_quantity', '<=', 0)->count(),
             'history' => $item ? $this->priceHistory($item) : collect(),

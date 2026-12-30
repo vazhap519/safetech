@@ -27,6 +27,11 @@ class IntellcomCatalogPage extends Page
 
     public int $pageNumber = 1;
 
+    public function clearCatalogFilters(): void
+    {
+        $this->reset('search', 'warehouse', 'category', 'onlyAvailable', 'pageNumber');
+    }
+
     public function updated(string $field): void
     {
         if ($field !== 'pageNumber') {
@@ -49,7 +54,7 @@ class IntellcomCatalogPage extends Page
         abort_unless(static::canAccess(), 403);
         $snapshot = app(IntellcomCatalog::class)->snapshot();
         $stamp = $snapshot['generated_at'] ?? 0;
-        $fresh = $stamp >= time() - 3600 && $stamp <= time() + 300;
+        $fresh = $stamp >= now()->timestamp - 3600 && $stamp <= now()->timestamp + 300;
         $term = mb_strtolower(trim($this->search));
         $items = collect($snapshot['products'] ?? [])->filter(function (array $item) use ($term, $fresh): bool {
             $stock = $this->warehouse === '' ? $item : ($item['stock'][$this->warehouse] ?? null);
@@ -66,6 +71,7 @@ class IntellcomCatalogPage extends Page
         $current = max(1, min($this->pageNumber, $pages));
 
         return [
+            'total' => count($snapshot['products'] ?? []),
             'pages' => $pages,
             'current' => $current,
             'fresh' => $fresh,

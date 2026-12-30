@@ -1,23 +1,50 @@
 <x-filament-panels::page>
+    @include('filament.pages.catalog-styles')
     <x-filament::section>
-        <x-slot name="heading">კრიტიკული მარაგი</x-slot>
-        <p class="mb-4">ამოწურულია {{ $depleted }} · დაბალი მარაგი (0-ზე მეტი და 5-მდე) {{ $critical->count() - $depleted }}</p>
-        <div class="overflow-x-auto">
-            <table class="w-full text-left">
-                <thead><tr><th class="p-2">კომპონენტი</th><th class="p-2">SKU</th><th class="p-2">მარაგი</th></tr></thead>
-                <tbody>
-                    @forelse ($critical as $item)
-                        <tr wire:key="stock-{{ $item->id }}">
-                            <td class="p-2">{{ $item->name }}</td>
-                            <td class="p-2">{{ $item->sku ?: '—' }}</td>
-                            <td class="p-2"><x-filament::badge :color="(float) $item->stock_quantity <= 0 ? 'danger' : 'warning'">{{ $item->stock_quantity }}</x-filament::badge></td>
-                        </tr>
-                    @empty
-                        <tr><td class="p-2" colspan="3">კრიტიკული მარაგის პოზიციები არ არის.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
+        <div class="ic-head">
+            <div><small>SAFE TECH · შიდა მარაგი</small>
+                <h2>ამოწურულია {{ $depleted }} · დაბალი მარაგი {{ $critical->count() - $depleted }}</h2>
+                <p>კრიტიკული მარაგი მოიცავს 5 ან ნაკლებ ერთეულს. უცნობი რაოდენობა ცალკე აღირიცხება.</p>
+            </div>
+            <button type="button" wire:click="$toggle('criticalOnly')" aria-pressed="{{ $criticalOnly ? 'true' : 'false' }}">{{ $criticalOnly ? 'ყველა აქტიური' : 'მხოლოდ კრიტიკული' }}</button>
         </div>
+        <div class="ic-filters">
+            <label>დასახელება, SKU ან მომწოდებელი
+                <x-filament::input.wrapper><x-filament::input wire:model.live.debounce.400ms="search" maxlength="100" /></x-filament::input.wrapper>
+            </label>
+            <div><label for="stock-cat">კატეგორია</label>
+                <x-filament::input.wrapper>
+                    <x-filament::input.select id="stock-cat" wire:model.live="category">
+                        <option value="">ყველა კატეგორია</option>
+                        @foreach($categories as $categoryName)
+                            @if(filled($categoryName))<option value="{{ $categoryName }}">{{ $categoryName }}</option>@endif
+                        @endforeach
+                    </x-filament::input.select>
+                </x-filament::input.wrapper>
+            </div>
+        </div>
+        <p aria-live="polite">{{ $criticalOnly ? 'კრიტიკული მარაგი' : 'აქტიური პოზიციები' }} · {{ $products->total() }}</p>
+        <div class="ic-grid">
+            @forelse($products as $product)
+                <article wire:key="stock-{{ $product->id }}">
+                    <small class="ic-tag">{{ $product->category ?: 'კატეგორია უცნობია' }}</small>
+                    <h3>{{ $product->name }}</h3>
+                    <small>SKU · {{ $product->sku ?: '—' }}</small>
+                    <div class="ic-location"><span>მომწოდებელი</span><b>{{ $product->supplierRelation?->name ?: ($product->supplier ?: '—') }}</b></div>
+                    <div class="ic-location"><span>რაოდენობა</span>
+                        <x-filament::badge :color="$product->stock_quantity === null ? 'gray' : ($product->stock_quantity <= 0 ? 'danger' : ($product->stock_quantity <= 5 ? 'warning' : 'success'))">{{ $product->stock_quantity ?? 'უცნობია' }}</x-filament::badge>
+                    </div>
+                    <div class="ic-money">
+                        <div><small>ჩემი ფასი</small><b>{{ $product->purchase_price > 0 ? $product->purchase_price.' '.($product->currency ?: 'GEL') : '—' }}</b></div>
+                        <div><small>სავიტრინო ფასი</small><b>{{ $product->effectiveSalePrice() > 0 ? number_format($product->effectiveSalePrice(), 2).' ₾' : '—' }}</b></div>
+                    </div>
+                    <x-filament::button size="sm" color="gray" wire:click="$set('itemId', '{{ $product->id }}')">ფასების ისტორია</x-filament::button>
+                </article>
+            @empty
+                <p>შესაბამისი პოზიციები არ არის.</p>
+            @endforelse
+        </div>
+        {{ $products->links() }}
     </x-filament::section>
 
     <x-filament::section>
