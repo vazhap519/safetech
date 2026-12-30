@@ -10,6 +10,32 @@ use Illuminate\Support\Str;
 
 class Estimate extends Model
 {
+    public const TBC_BANK = 'ს.ს. „თიბისი ბანკი“';
+
+    public const TBC_SWIFT = 'TBCBGE22';
+
+    public static function issuerAccount(): ?string
+    {
+        $iban = strtoupper(str_replace(' ', '', trim((string) config('invoices.iban'))));
+        if (blank(config('invoices.issuer')) || ! preg_match('/^GE[0-9]{2}TB[0-9]{16}$/D', $iban)) {
+            return null;
+        }
+
+        // ISO 13616 rearrangement for GE / TB, evaluated digit by digit.
+        $remainder = 0;
+        foreach (str_split(substr($iban, 6).'16142911'.substr($iban, 2, 2)) as $digit) {
+            $remainder = ($remainder * 10 + (int) $digit) % 97;
+        }
+
+        return $remainder === 1 ? $iban : null;
+    }
+
+    public function usesIssuerAccount(): bool
+    {
+        return $this->bank_name === self::TBC_BANK && filled($this->bank_account)
+            && $this->bank_account === self::issuerAccount();
+    }
+
     protected $guarded = ['id'];
 
     protected function casts(): array
@@ -71,7 +97,16 @@ class Estimate extends Model
                 return true;
             }
 
-            $cost = round((float) ($line['unit_cost'] ?? 0), 2);
+            // Legacy imports used cost_unit. A second key must not hide a cost.
+            $cost = 0.0;
+            foreach (['unit_cost', 'cost_unit', 'purchase_price'] as $key) {
+                if (isset($line[$key])) {
+                    if (! is_numeric($line[$key])) {
+                        return true;
+                    }
+                    $cost = max($cost, round((float) $line[$key], 2));
+                }
+            }
             $sale = round((float) $line['sell_unit'], 2);
             $total = round((float) $line['sell_total'], 2);
             if (! is_numeric($line['quantity'] ?? null)) {
@@ -229,6 +264,11 @@ class Estimate extends Model
     protected static function booted(): void
     {
         static::creating(function (Estimate $estimate): void {
+            if (blank($estimate->bank_name) && blank($estimate->bank_account) && ($iban = self::issuerAccount())) {
+                $estimate->bank_name = self::TBC_BANK;
+                $estimate->bank_account = $iban;
+            }
+
             $estimate->due_date ??= ($estimate->created_at ?? now())->copy()->timezone('Asia/Tbilisi')->addDays(7)->toDateString();
 
             if (filled($estimate->estimate_number)) {
