@@ -22,6 +22,8 @@ final class ForwardLeadToCrm implements ShouldQueue
         }
 
         $request = Http::acceptJson()
+            ->withoutRedirecting()
+            ->withHeaders(['Idempotency-Key' => 'safetech-lead-created-'.$event->lead->getKey()])
             ->connectTimeout((int) config('leads.crm_connect_timeout', 3))
             ->timeout((int) config('leads.crm_timeout', 10))
             ->retry(2, 250);
@@ -30,7 +32,7 @@ final class ForwardLeadToCrm implements ShouldQueue
             $request = $request->withToken($token);
         }
 
-        $request->post($url, $event->lead->only([
+        $response = $request->post($url, $event->lead->only([
             'id',
             'name',
             'first_name',
@@ -46,6 +48,9 @@ final class ForwardLeadToCrm implements ShouldQueue
             'message',
             'source',
             'created_at',
-        ]))->throw();
+        ]));
+        if (! $response->successful()) {
+            throw new \RuntimeException('CRM delivery failed (HTTP '.$response->status().')');
+        }
     }
 }

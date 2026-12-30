@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Events\LeadCreated;
+use App\Listeners\ForwardLeadToCrm;
 use App\Models\ContactLead;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -21,6 +23,34 @@ class AiLeadConversionResponseTest extends TestCase
             'services.openai.api_key' => 'test-key',
             'services.openai.model' => 'gpt-5.6',
         ]);
+    }
+
+    public function test_crm_retries_keep_the_same_key_across_job_deliveries(): void
+    {
+        config(['leads.crm_webhook_url' => 'https://crm.example.test/leads']);
+        Http::preventStrayRequests();
+        Http::fake(['crm.example.test/*' => Http::sequence()->push([], 503)->push([], 201)->push([], 201)->push([], 201)]);
+        $listener = new ForwardLeadToCrm;
+        $first = ContactLead::create(['source' => 'test']);
+        $second = ContactLead::create(['source' => 'test']);
+        foreach ([$first, $first, $second] as $lead) {
+            $listener->handle(new LeadCreated($lead));
+        }
+        $keys = Http::recorded()->map(fn ($pair) => $pair[0]->header('Idempotency-Key')[0])->all();
+        $this->assertCount(4, $keys);
+        $this->assertSame($keys[0], $keys[1]);
+        $this->assertSame($keys[1], $keys[2]);
+        $this->assertNotSame($keys[2], $keys[3]);
+    }
+
+    public function test_crm_does_not_forward_contact_details_on_redirect(): void
+    {
+        config(['leads.crm_webhook_url' => 'https://crm.example.test/leads']);
+        Http::preventStrayRequests();
+        Http::fake(['crm.example.test/*' => Http::response([], 307, ['Location' => 'https://other.example.test'])]);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('CRM delivery failed (HTTP 307)');
+        (new ForwardLeadToCrm)->handle(new LeadCreated(ContactLead::create(['source' => 'test'])));
     }
 
     public function test_chat_lead_crosses_database_queue_and_reaches_mock_crm_once(): void
