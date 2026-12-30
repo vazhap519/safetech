@@ -49,6 +49,23 @@ class AgentDeskTest extends TestCase
         }
     }
 
+    public function test_incomplete_or_mixed_model_output_never_enters_review(): void
+    {
+        $desk = $this->admin();
+        $mixed = $this->answer('Partial');
+        $mixed['output'][] = ['type' => 'function_call', 'name' => 'send'];
+        $refusal = $this->answer('Partial');
+        $refusal['output'][0]['content'][] = ['type' => 'refusal'];
+        $partial = $this->answer('Partial');
+        $partial['output'][0]['status'] = 'incomplete';
+        Http::fakeSequence()->push($mixed)->push($refusal)->push($partial);
+        foreach (['sales', 'support', 'management'] as $role) {
+            $id = $desk->run($role, 1, 7, true);
+            $this->assertDatabaseHas('agent_runs', ['id' => $id, 'status' => 'failed', 'error_code' => 'invalid_output', 'draft' => null]);
+        }
+        Http::assertSentCount(3);
+    }
+
     private function admin(): AgentDesk
     {
         $admin = User::factory()->create(['is_admin' => true]);

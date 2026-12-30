@@ -107,8 +107,19 @@ final class AgentDesk
                     $result['estimated_usd'] = round(($result['input_tokens'] * $inputRate
                         + $result['output_tokens'] * $outputRate) / 1000000, 8);
                 }
-                $messages = collect($response->json('output'))->where('type', 'message');
-                $part = data_get($messages->first(), 'content.0');
+                $output = $response->json('output');
+                if (! is_array($output) || ! array_is_list($output)) {
+                    throw new RuntimeException;
+                }
+                $messages = collect($output)->reject(fn ($entry) => data_get($entry, 'type') === 'reasoning');
+                $message = $messages->first();
+                $parts = $message['content'] ?? null;
+                if (($message['type'] ?? '') !== 'message' || ($message['status'] ?? 'completed') !== 'completed'
+                    || ($message['role'] ?? 'assistant') !== 'assistant'
+                    || ! is_array($parts) || count($parts) !== 1 || ! isset($parts[0])) {
+                    throw new RuntimeException;
+                }
+                $part = $parts[0];
                 $draft = $part['text'] ?? null;
                 if ($response->json('status') !== 'completed' || $messages->count() !== 1 ||
                     ($part['type'] ?? '') !== 'output_text' || ! is_string($draft) || trim($draft) === '' ||
