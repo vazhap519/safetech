@@ -74,12 +74,14 @@ final class SupplierCheck
                     $retry = trim((string) $response->header('Retry-After'));
                     $delay = ctype_digit($retry) ? (int) $retry : (int) strtotime($retry) - time();
                     Cache::put('supplier:pause', true, max(86400, $delay));
+
                     return;
                 }
             } catch (Throwable $error) {
                 Log::warning('Supplier unreachable', ['sku' => $code, 'error' => get_class($error)]);
             }
-            if (--$limit <= 0) {
+            $limit -= 1;
+            if ($limit <= 0) {
                 return;
             }
             sleep(2);
