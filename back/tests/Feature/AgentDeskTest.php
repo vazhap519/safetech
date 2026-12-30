@@ -5,9 +5,11 @@ namespace Tests\Feature;
 use App\Application\Ai\AgentDesk;
 use App\Application\Ai\AgentFacts;
 use App\Filament\Pages\AgentReviewPage;
+use App\Models\ContactLead;
 use App\Models\QuoteCatalogItem;
 use App\Models\Service;
 use App\Models\ServicePackage;
+use App\Models\TeamMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -171,6 +173,27 @@ class AgentDeskTest extends TestCase
         $this->travel(8)->days();
         $this->assertSame(0, app(AgentFacts::class)->collect('competitor', $package->id, 7)['observations']);
         $this->assertDatabaseCount('market_observations', 1);
+        Http::assertNothingSent();
+    }
+
+    public function test_followup_requires_active_owner_and_tracks_overdue_work_without_disclosing_contact(): void
+    {
+        $this->admin();
+        Http::fake();
+        $person = TeamMember::create(['first_name' => 'Agent', 'last_name' => 'Test', 'position' => 'Support', 'is_active' => false]);
+        $lead = ContactLead::create(['source' => 'test', 'message' => 'warranty case', 'phone' => '555123456']);
+        $panel = Livewire::test(AgentReviewPage::class)
+            ->set('role', 'support')->set('kind', 'warranty')->set('lead', $lead->id)
+            ->set('member', $person->id)->call('assign')->assertHasErrors(['member']);
+        $person->update(['is_active' => true]);
+        $panel->call('assign')->assertHasNoErrors()->assertSee('Agent Test')->assertDontSee('555123456')
+            ->set('lead', $lead->id)->call('assign')->assertHasErrors(['lead']);
+        $this->assertDatabaseCount('agent_followups', 1);
+        $this->travel(25)->hours();
+        $this->assertSame(1, app(AgentFacts::class)->collect('crm', 1, 7)['overdue_followups']);
+        $panel->call('complete', DB::table('agent_followups')->value('id'));
+        $this->assertDatabaseHas('agent_followups', ['completed_by' => auth()->id(), 'open_key' => null]);
+        $this->assertSame(0, app(AgentFacts::class)->collect('crm', 1, 7)['overdue_followups']);
         Http::assertNothingSent();
     }
 }

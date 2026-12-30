@@ -53,6 +53,43 @@
             <p>გარე AI გამორთულია. საჭიროა API გასაღები და დადებითი AI_DESK_DAILY_REQUESTS.</p>
         @endif
     </x-filament::section>
+    @if($tasks)
+        <x-filament::section heading="CRM · ღია დავალებები">
+            <p>დავალება იქმნება არსებული მოთხოვნისთვის. შეტყობინება არ იგზავნება.</p>
+            <div class="grid gap-3 my-4 md:grid-cols-2">
+                <label>მოთხოვნის ID
+                    <x-filament::input.wrapper><x-filament::input type="number" min="1" wire:model="lead"/></x-filament::input.wrapper>
+                </label>
+                <label>პასუხისმგებელი
+                    <x-filament::input.wrapper><x-filament::input.select wire:model="member">
+                        <option value="">აირჩიეთ თანამშრომელი</option>
+                        @foreach($members as $person)
+                            <option value="{{ $person->id }}">{{ $person->first_name }} {{ $person->last_name }}</option>
+                        @endforeach
+                    </x-filament::input.select></x-filament::input.wrapper>
+                </label>
+                @php($labels = ['followup'=>'დაკავშირება', 'warranty'=>'გარანტია', 'repair'=>'შეკეთება', 'escalation'=>'სპეციალისტთან გადამისამართება'])
+                <label>ტიპი
+                    <x-filament::input.wrapper><x-filament::input.select wire:model="kind">
+                        @foreach($labels as $key => $label)<option value="{{ $key }}">{{ $label }}</option>@endforeach
+                    </x-filament::input.select></x-filament::input.wrapper>
+                </label>
+                <label>ვადა საათებში
+                    <x-filament::input.wrapper><x-filament::input type="number" min="1" max="720" wire:model="hours"/></x-filament::input.wrapper>
+                </label>
+            </div>
+            <x-filament::button wire:click="assign" wire:loading.attr="disabled">დავალების შექმნა</x-filament::button>
+            @foreach($tasks as $task)
+                <div class="my-3" wire:key="followup-{{ $task->id }}">
+                    <a class="underline" href="{{ \App\Filament\Resources\ContactLeadResource::getUrl('edit', ['record'=>$task->contact_lead_id]) }}">#{{ $task->contact_lead_id }}</a>
+                    · {{ $labels[$task->kind] }} · {{ $task->first_name ?? 'პასუხისმგებელი უცნობია' }} {{ $task->last_name }}
+                    · {{ $task->due_at }} {{ $task->due_at < now()->toDateTimeString() ? 'ვადაგადაცილებულია' : '' }}
+                    <x-filament::button color="gray" wire:click="complete({{ $task->id }})" wire:confirm="დავხურო დავალება?">დასრულება</x-filament::button>
+                </div>
+            @endforeach
+            {{ $tasks->links() }}
+        </x-filament::section>
+    @endif
     <x-filament::section heading="დავალებების ჟურნალი">
         <label><input type="checkbox" wire:model.live="pendingOnly"> მხოლოდ დასამტკიცებელი</label>
         <p>დამტკიცება მხოლოდ განხილვის შედეგს აფიქსირებს. შეთავაზება არ იგზავნება და ფასი არ იცვლება.</p>

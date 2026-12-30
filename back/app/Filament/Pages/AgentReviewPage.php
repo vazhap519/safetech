@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Application\Ai\AgentDesk;
 use App\Filament\Support\NavigationGroup;
+use App\Models\TeamMember;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\DB;
 use Livewire\WithPagination;
@@ -31,6 +32,55 @@ class AgentReviewPage extends Page
     public string $price = '';
 
     public bool $promotion = false;
+
+    public ?int $lead = null;
+
+    public ?int $member = null;
+
+    public string $kind = 'followup';
+
+    public int $hours = 24;
+
+    public function assign(): void
+    {
+        abort_unless(static::canAccess(), 403);
+        $this->validate([
+            'role' => ['in:sales,crm,support'],
+            'lead' => ['required', 'integer', 'exists:contact_leads,id'],
+            'member' => ['required', 'integer', 'exists:team_members,id,is_active,1'],
+            'kind' => ['required', 'in:followup,warranty,repair,escalation'],
+            'hours' => ['required', 'integer', 'between:1,720'],
+        ]);
+        $key = $this->lead.':'.$this->kind;
+        $created = DB::transaction(function () use ($key) {
+            DB::table('contact_leads')->where('id', $this->lead)->lockForUpdate()->firstOrFail();
+            if (DB::table('agent_followups')->where('open_key', $key)->exists()) {
+                return false;
+            }
+
+            return DB::table('agent_followups')->insert([
+                'contact_lead_id' => $this->lead, 'team_member_id' => $this->member, 'kind' => $this->kind,
+                'open_key' => $key, 'due_at' => now()->addHours($this->hours), 'created_by' => auth()->id(),
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        });
+        if (! $created) {
+            $this->addError('lead', 'ამ ტიპის დავალება უკვე ღიაა.');
+
+            return;
+        }
+        $this->reset('lead');
+        $this->resetPage('tasks');
+    }
+
+    public function complete(int $task): void
+    {
+        abort_unless(static::canAccess(), 403);
+        abort_unless(DB::table('agent_followups')->where('id', $task)->whereNull('completed_at')->update([
+            'completed_at' => now(), 'completed_by' => auth()->id(), 'updated_at' => now(), 'open_key' => null,
+        ]) === 1, 409);
+        $this->resetPage('tasks');
+    }
 
     public function recordObservation(): void
     {
@@ -79,6 +129,12 @@ class AgentReviewPage extends Page
         $usage = $today->selectRaw('SUM(input_tokens) as inputs, SUM(output_tokens) as outputs')->first();
 
         return [
+            'members' => in_array($this->role, ['sales', 'crm', 'support'], true)
+                ? TeamMember::active()->get(['id', 'first_name', 'last_name']) : [],
+            'tasks' => in_array($this->role, ['sales', 'crm', 'support'], true)
+                ? DB::table('agent_followups as f')->leftJoin('team_members as m', 'm.id', '=', 'f.team_member_id')
+                    ->whereNull('f.completed_at')->orderBy('f.due_at')->orderBy('f.id')
+                    ->paginate(10, ['f.*', 'm.first_name', 'm.last_name'], 'tasks') : null,
             'history' => $this->role === 'competitor' ? DB::table('market_observations')
                 ->where('service_package_id', $this->selection)->latest('id')->limit(20)->get() : [],
             'roles' => array_keys(AgentDesk::TASKS),
