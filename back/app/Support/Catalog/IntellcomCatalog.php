@@ -77,7 +77,8 @@ final class IntellcomCatalog
             $categories = $this->get('categories', []);
             $locations = [];
             foreach ($warehouses['data'] as $location) {
-                $locations[$location['code']] = $location['name']['ka'] ?? $location['code'];
+                $code = $this->warehouseCode($location, $locations);
+                $locations[$code] = $location['name']['ka'] ?? $code;
             }
 
             $groups = [];
@@ -206,6 +207,16 @@ final class IntellcomCatalog
         }
 
         return (float) $price > 0 ? $price : null;
+    }
+
+    private function warehouseCode(mixed $location, array $seen): string
+    {
+        $code = $location['code'] ?? null;
+        if (! is_string($code) || trim($code) === '' || trim($code) !== $code || isset($seen[$code])) {
+            throw new RuntimeException('საწყობის კოდი არასწორია ან მეორდება.');
+        }
+
+        return $code;
     }
 
     private function stock(array $row): array
@@ -360,7 +371,8 @@ final class IntellcomCatalog
 
         $stock = [];
         foreach ($row['warehouses'] as $location) {
-            $stock[$location['code']] = $this->stock($location);
+            $code = $this->warehouseCode($location, $stock);
+            $stock[$code] = $this->stock($location);
         }
 
         return $this->stock($row) + $this->media($row) + [
