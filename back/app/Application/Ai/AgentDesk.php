@@ -99,6 +99,14 @@ final class AgentDesk
                         $result[$field] = $count;
                     }
                 }
+                $inputRate = config('services.openai.desk_input_rate');
+                $outputRate = config('services.openai.desk_output_rate');
+                if (isset($result['input_tokens'], $result['output_tokens']) &&
+                    is_numeric($inputRate) && is_numeric($outputRate) &&
+                    min($inputRate, $outputRate) >= 0 && max($inputRate, $outputRate) < 1000000) {
+                    $result['estimated_usd'] = round(($result['input_tokens'] * $inputRate
+                        + $result['output_tokens'] * $outputRate) / 1000000, 8);
+                }
                 $messages = collect($response->json('output'))->where('type', 'message');
                 $part = data_get($messages->first(), 'content.0');
                 $draft = $part['text'] ?? null;

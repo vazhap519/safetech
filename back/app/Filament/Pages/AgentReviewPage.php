@@ -126,7 +126,7 @@ class AgentReviewPage extends Page
     {
         abort_unless(static::canAccess(), 403);
         $today = DB::table('agent_runs')->where('created_at', '>=', today());
-        $usage = $today->selectRaw('SUM(input_tokens) as inputs, SUM(output_tokens) as outputs')->first();
+        $usage = $today->selectRaw('SUM(input_tokens) as inputs, SUM(output_tokens) as outputs, SUM(estimated_usd) as estimated, COUNT(model) - COUNT(estimated_usd) as unknown')->first();
 
         return [
             'members' => in_array($this->role, ['sales', 'crm', 'support'], true)

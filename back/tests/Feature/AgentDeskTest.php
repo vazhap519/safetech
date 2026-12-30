@@ -196,4 +196,17 @@ class AgentDeskTest extends TestCase
         $this->assertSame(0, app(AgentFacts::class)->collect('crm', 1, 7)['overdue_followups']);
         Http::assertNothingSent();
     }
+
+    public function test_usage_estimates_remain_unknown_without_rates_and_survive_rate_changes(): void
+    {
+        $desk = $this->admin();
+        Http::fake(['*' => Http::response($this->answer('Draft'))]);
+        config(['services.openai.desk_input_rate' => null, 'services.openai.desk_output_rate' => null]);
+        $first = $desk->run('finance', 1, 7, true);
+        $this->assertDatabaseHas('agent_runs', ['id' => $first, 'estimated_usd' => null]);
+        config(['services.openai.desk_input_rate' => 2, 'services.openai.desk_output_rate' => 5]);
+        $second = $desk->run('management', 1, 1, true);
+        config(['services.openai.desk_input_rate' => 0]);
+        $this->assertEqualsWithDelta(0.000412, (float) DB::table('agent_runs')->where('id', $second)->value('estimated_usd'), 0.00000001);
+    }
 }

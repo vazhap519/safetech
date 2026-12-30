@@ -1,6 +1,7 @@
 <x-filament-panels::page>
     <x-filament::section heading="ახალი ანალიზი">
         <p>დღეს აღრიცხული ტოკენები — შემავალი {{ $usage->inputs ?? 0 }}, გამომავალი {{ $usage->outputs ?? 0 }}. დასამტკიცებელი პროექტები — {{ $pending }}.</p>
+        <p>დღის სავარაუდო ხარჯი ცნობილი ტარიფებით — {{ $usage->estimated === null ? 'უცნობია' : '$'.number_format($usage->estimated, 8) }}. ხარჯის გარეშე აღრიცხული მოთხოვნები — {{ $usage->unknown }}.</p>
         <p>ლოკალური ანგარიში გარე მოთხოვნას არ აგზავნის. AI პროექტისთვის მოდელს გადაეცემა მხოლოდ რიცხვითი მაჩვენებლები, მათ შორის არჩეული როლის ფინანსური მონაცემები.</p>
         <div class="grid gap-4 my-4 md:grid-cols-3">
             <label>აგენტი
@@ -97,7 +98,7 @@
             <article wire:key="agent-run-{{ $run->id }}" class="border-t py-4 space-y-2">
                 <h3 class="font-semibold">#{{ $run->id }} · {{ ucfirst($run->agent) }} · {{ $run->status }} · {{ $run->created_at }}</h3>
                 @if($run->error_code)<p role="alert">შეცდომა — {{ $run->error_code }}</p>@endif
-                @if($run->model)<p>{{ $run->model }} · ტოკენები {{ $run->input_tokens ?? '—' }} / {{ $run->output_tokens ?? '—' }}</p>@endif
+                @if($run->model)<p>{{ $run->model }} · ტოკენები {{ $run->input_tokens ?? '—' }} / {{ $run->output_tokens ?? '—' }} · {{ $run->estimated_usd === null ? 'ხარჯი უცნობია' : '$'.number_format($run->estimated_usd, 8) }}</p>@endif
                 <dl class="grid gap-2 md:grid-cols-3">
                     @foreach(json_decode($run->facts ?? '{}', true) as $key => $value)
                         <div><dt>{{ str_replace('_', ' ', $key) }}</dt><dd class="font-semibold">{{ $value ?? 'უცნობია' }}</dd></div>

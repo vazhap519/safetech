@@ -42,6 +42,8 @@ return [
     ],
 
     'openai' => [
+        'desk_input_rate' => env('AI_DESK_INPUT_USD_PER_MILLION'),
+        'desk_output_rate' => env('AI_DESK_OUTPUT_USD_PER_MILLION'),
         'desk_daily_requests' => env('AI_DESK_DAILY_REQUESTS', 0),
         'public_daily_requests' => env('AI_PUBLIC_DAILY_REQUESTS', 0),
         'enabled' => env('AI_ASSISTANT_ENABLED', false),
