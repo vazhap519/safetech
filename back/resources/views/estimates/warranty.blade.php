@@ -10,14 +10,17 @@ tr{page-break-inside:avoid;border-bottom:1px solid #cee1ec}th{background:#e8f6fa
 <header><b style="font-size:19px">SAFETECH</b> &nbsp; IT &amp; SECURITY</header>
 <h1>საგარანტიო ტალონი</h1>
 ინვოისი № {{ $number }} · 12 თვე
-<h2>დამკვეთი</h2>{{ $customer }}
+<table style="margin-top:14px;table-layout:fixed">
+<tr><th>მიმწოდებელი</th><th>მყიდველი</th></tr>
+<tr><td>{{ config('invoices.issuer') ?: 'SafeTech Georgia' }}</td><td>{{ $customer }}</td></tr>
+</table>
 <table style="margin:20px 0"><tr><th>გადაცემის თარიღი</th><th>გარანტიის დასრულება</th></tr>
-<tr><td>{{ $start->format('d.m.Y') }}</td><td>{{ $start->addYearNoOverflow()->format('d.m.Y') }}</td></tr></table>
+<tr><td>{{ $start->format('d.m.Y') }}</td><td>{{ $start->copy()->addYearNoOverflow()->format('d.m.Y') }}</td></tr></table>
 <table><thead><tr><th style="width:7%">№</th><th>მოწყობილობა და რაოდენობა</th></tr></thead>
 @foreach($lines as $line)<tr><td>{{ $loop->iteration }}</td><td>{{ $line }}</td></tr>@endforeach</table>
 @if(filled($serials))<h2>მოდელები და სერიული ნომრები</h2><div class="note">{{ $serials }}</div>@endif
 <p>SafeTech მითითებულ მოწყობილობებზე გასცემს ერთწლიან გარანტიას გადაცემის თარიღიდან. საგარანტიო მომსახურებისთვის დაგვიკავშირდით ინვოისის ნომრით.</p>
 <p>ეს გარანტია არ ზღუდავს მომხმარებლის კანონით გათვალისწინებულ უფლებებს.</p>
 <p><b>SafeTech Georgia</b> · safetech.ge · {{ $contact['phone'] ?? '' }} {{ $contact['email'] ?? '' }}</p>
-<table style="margin-top:35px"><tr><td>მიმწოდებელი __________________</td><td>დამკვეთი __________________</td></tr></table>
+<table style="margin-top:35px"><tr><td>მიმწოდებელი __________________</td><td>მყიდველი __________________</td></tr></table>
 </body></html>

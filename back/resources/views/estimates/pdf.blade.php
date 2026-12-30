@@ -186,7 +186,15 @@
             <tr><td class="label">გადახდის ვადა</td><td><strong style="color:#075779">{{ $estimate->due_date->format('Y-m-d') }}</strong>
                 @if($estimate->created_at?->copy()->timezone('Asia/Tbilisi')->addDays(7)->toDateString() === $estimate->due_date->toDateString()) · 7 დღე @endif</td></tr>
         @endif
-        <tr><td class="label">გადახდის სტატუსი</td><td>{{ $estimate->payment_status }}</td></tr>
+        <tr><td class="label">გადახდის სტატუსი</td><td>{{ match ($estimate->payment_status) {
+            'paid' => 'გადახდილი',
+            'partial' => 'ნაწილობრივ გადახდილი',
+            'credited' => 'კრედიტ-ნოტით დახურული',
+            'overdue' => 'ვადაგადაცილებული',
+            'cancelled' => 'გაუქმებული',
+            'unpaid' => 'გადასახდელი',
+            default => 'დასაზუსტებელია',
+        } }}</td></tr>
         @if($estimate->phone)
             <tr>
                 <td class="label">ტელეფონი</td>
@@ -330,13 +338,17 @@
         </table>
     @endif
 
-    @if($estimate->bank_name || $estimate->bank_account || $paymentQr)
+    @if($estimate->payment_status !== 'cancelled' && $estimate->balanceDue() > 0 && ($estimate->bank_name || $estimate->bank_account || $paymentQr))
         <table class="meta" style="margin-top: 22px;">
             <tr>
                 <td>
                     <strong>გადახდის რეკვიზიტები</strong><br>
-                    @if($estimate->bank_name){{ $estimate->bank_name }}<br>@endif
-                    @if($estimate->bank_account){{ $estimate->bank_account }}<br>@endif
+                    @if($estimate->usesIssuerAccount())
+                        მიმღები: {{ config('invoices.issuer') }}<br>
+                        ბანკის კოდი: {{ $estimate::TBC_SWIFT }}<br>
+                    @endif
+                    @if($estimate->bank_name)მიმღები ბანკი: {{ $estimate->bank_name }}<br>@endif
+                    @if($estimate->bank_account)IBAN: {{ $estimate->bank_account }}<br>@endif
                     დანიშნულება: {{ $estimate->payment_reference ?: $estimate->estimate_number }}
                 </td>
                 @if($paymentQr)<td style="text-align:right"><img src="{{ $paymentQr }}" alt="Payment QR" width="110" height="110"></td>@endif
