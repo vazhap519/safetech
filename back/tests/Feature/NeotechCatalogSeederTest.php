@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\CatalogPriceImportPage;
+use App\Filament\Resources\QuoteCatalogItemResource;
 use App\Models\QuoteCatalogItem;
 use App\Models\ServicePackage;
 use App\Models\Supplier;
@@ -29,6 +30,21 @@ class NeotechCatalogSeederTest extends TestCase
             QuoteCatalogSeeder::class,
             ServicePackageSeeder::class,
         ]);
+    }
+
+    public function test_neotech_seed_prices_are_flagged_and_unknown_stock_is_not_a_confirmed_offer(): void
+    {
+        $this->seedAll();
+        $supplier = Supplier::query()->where('name', NeotechCatalogPriceSeeder::SUPPLIER_NAME)->firstOrFail();
+        $items = QuoteCatalogItem::query()->where('supplier_id', $supplier->getKey())->get();
+        $this->assertGreaterThanOrEqual(64, $items->count());
+        $equal = $items->filter(fn ($item) => (float) $item->purchase_price > 0 && $item->sale_price === $item->purchase_price);
+        $this->assertNotEmpty($equal);
+        foreach ($equal as $item) {
+            $this->assertSame('ფასები ემთხვევა', QuoteCatalogItemResource::priceReview($item));
+        }
+        $this->assertSame(0, SupplierOffer::query()->where('supplier_id', $supplier->getKey())
+            ->whereNull('stock_quantity')->available()->count());
     }
 
     public function test_neotech_seeder_populates_verified_supplier_offers_and_ready_kits(): void

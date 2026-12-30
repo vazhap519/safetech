@@ -81,15 +81,28 @@ class IntellcomCatalogTest extends TestCase
         $row = &$page['data'][0];
         $row['title'] = ['ka' => '', 'en' => 'Network cable'];
         foreach ([time() - 60, time() + 900] as $expiry) {
-            $row['images'][] = ['hash' => 'demo', 'bytes' => 1024, 'url' => 'https://intellcom.net/api/v2/media/img_demo?exp='.$expiry.'&sig=demo'];
+            $row['images'][] = ['hash' => $this->key, 'bytes' => 1024, 'url' => 'https://intellcom.net/api/v2/media/img_demo?exp='.$expiry.'&sig=demo'];
         }
-        Http::fakeSequence()->push(['data' => []])->push(['data' => []])->push($page);
+        ob_start();
+        imagepng(imagecreatetruecolor(32, 16));
+        $png = ob_get_clean();
+        Http::fakeSequence()->push(['data' => []])->push(['data' => []])->push($page)
+            ->push($png, 200, ['Content-Type' => 'image/png']);
         $catalog = app(IntellcomCatalog::class);
         $this->assertSame(1, $catalog->refresh());
         $product = $catalog->snapshot()['products']['01234'];
         $this->assertSame('Network cable', $product['name']);
         $this->assertSame($expiry, $product['photo']['expires']);
         Http::assertSentCount(3);
+        try {
+            $this->assertSame(1, $catalog->cachePhotos());
+            $this->assertStringStartsWith('data:image/jpeg;base64,', $catalog->thumbnail($product));
+            $this->assertSame(0, $catalog->cachePhotos());
+            Http::assertSentCount(4);
+            Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/media/') && $request->hasHeader('Authorization'));
+        } finally {
+            File::delete(storage_path('app/intellcom/photos/'.hash('sha256', $this->key).'.jpg'));
+        }
     }
 
     public function test_eleven_pages_keep_warehouse_stock_and_both_prices_separate(): void

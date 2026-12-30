@@ -7,11 +7,33 @@ use App\Models\Service;
 use App\Models\Supplier;
 use App\Models\SupplierOffer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class SupplierOfferTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_promotion_rechecks_stock_after_an_offer_was_selected(): void
+    {
+        $item = $this->catalogItem();
+        $supplier = Supplier::query()->create(['name' => 'Test', 'is_active' => true]);
+        $offer = SupplierOffer::query()->create([
+            'quote_catalog_item_id' => $item->getKey(), 'supplier_id' => $supplier->getKey(),
+            'purchase_price' => 10, 'currency' => 'GEL', 'exchange_rate' => 1,
+            'stock_quantity' => 4, 'minimum_order_quantity' => 4, 'is_active' => true,
+        ]);
+        $this->assertTrue($offer->is($item->bestAvailableSupplierOffer()));
+        $offer->fresh()->update(['stock_quantity' => 3]);
+        $before = $item->fresh()->getAttributes();
+        try {
+            $offer->promoteToCatalog();
+            $this->fail('Insufficient stock must stop promotion.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('offer_id', $exception->errors());
+        }
+        $this->assertSame($before, $item->fresh()->getAttributes());
+    }
 
     public function test_best_available_offer_compares_gel_cost_and_can_be_promoted(): void
     {
@@ -44,6 +66,8 @@ class SupplierOfferTest extends TestCase
         $item = $this->catalogItem();
         foreach ([
             ['name' => 'Expired', 'valid_until' => today()->subDay(), 'stock_quantity' => 10],
+            ['name' => 'Unknown', 'valid_until' => null, 'stock_quantity' => null],
+            ['name' => 'Insufficient', 'valid_until' => null, 'stock_quantity' => 0.5],
             ['name' => 'Empty', 'valid_until' => null, 'stock_quantity' => 0],
         ] as $index => $data) {
             $supplier = Supplier::query()->create(['name' => $data['name'], 'is_active' => true]);
