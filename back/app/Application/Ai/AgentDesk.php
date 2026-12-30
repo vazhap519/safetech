@@ -51,6 +51,7 @@ final class AgentDesk
             },
         ])->validate();
 
+        self::expireInterrupted();
         $actor = auth()->id();
         abort_if(RateLimiter::hit("desk:actor:$actor", 60) > 20, 429);
         $id = DB::table('agent_runs')->insertGetId([
@@ -81,12 +82,24 @@ final class AgentDesk
                 if (Cache::has('desk:paused')) {
                     throw new RuntimeException;
                 }
-                $stage = 'daily_limit';
-                if (RateLimiter::hit('desk:day:'.now()->toDateString(), 86400) > $limit) {
+                $stage = 'budget_busy';
+                $model = config('services.openai.model');
+                $reserved = Cache::lock('desk:reserve', 10)->get(function () use ($id, $limit, $model, &$stage) {
+                    $stage = 'daily_limit';
+                    $used = DB::table('agent_runs')->where('created_at', '>=', today())->whereNotNull('model')->count();
+                    if ($used >= $limit || blank($model)) {
+                        return false;
+                    }
+
+                    return DB::table('agent_runs')->where('id', $id)->where('status', 'running')
+                        ->where('created_at', '>=', today())->whereNull('model')
+                        ->update(['model' => $model, 'updated_at' => now()]) === 1;
+                });
+                if (! $reserved) {
                     throw new RuntimeException;
                 }
                 $stage = 'provider';
-                $result['model'] = config('services.openai.model');
+                $result['model'] = $model;
                 $response = Http::withToken($key)->acceptJson()->connectTimeout(4)->timeout(25)
                     ->post('https://api.openai.com/v1/responses', [
                         'store' => false, 'model' => $result['model'], 'max_output_tokens' => 800,
@@ -141,9 +154,17 @@ final class AgentDesk
             $result['status'] = 'failed';
             $result['error_code'] = $stage;
         }
-        DB::table('agent_runs')->where('id', $id)->update($result + ['updated_at' => now()]);
+        DB::table('agent_runs')->where('id', $id)->where('status', 'running')->update($result + ['updated_at' => now()]);
 
         return $id;
+    }
+
+    // Do not retry paid calls or overwrite an already reviewed draft.
+    public static function expireInterrupted(): int
+    {
+        return DB::table('agent_runs')->where('status', 'running')
+            ->where('updated_at', '<', now()->subMinutes(10))
+            ->update(['status' => 'failed', 'error_code' => 'interrupted', 'updated_at' => now()]);
     }
 
     public function review(int $id, bool $approve): void

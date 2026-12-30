@@ -18,8 +18,10 @@ use App\Models\User;
 use App\Support\Calculators\CctvEngineeringCalculator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -232,6 +234,41 @@ class AgentDeskTest extends TestCase
     public static function languages(): array
     {
         return [['ka', 'Georgian', 'პროექტი'], ['en', 'English', 'Draft'], ['ru', 'Russian', 'Черновик']];
+    }
+
+    public function test_budget_survives_cache_loss_and_interruptions_do_not_retry_or_overwrite(): void
+    {
+        $desk = $this->admin();
+        $this->freezeTime();
+        config(['services.openai.desk_daily_requests' => 1]);
+        Http::fake(['*' => function () {
+            $this->travel(11)->minutes();
+            $this->assertSame(1, AgentDesk::expireInterrupted());
+
+            return Http::response($this->answer('Late answer'));
+        }]);
+        $id = $desk->run('management', 1, 1, true);
+        $this->assertDatabaseHas('agent_runs', ['id' => $id, 'status' => 'failed', 'error_code' => 'interrupted', 'draft' => null]);
+        RateLimiter::clear('desk:day:'.now()->toDateString());
+        $blocked = $desk->run('sales', 1, 7, true);
+        $this->assertDatabaseHas('agent_runs', ['id' => $blocked, 'error_code' => 'daily_limit']);
+        Http::assertSentCount(1);
+        $this->assertSame(0, AgentDesk::expireInterrupted());
+    }
+
+    public function test_busy_shared_budget_lock_never_dispatches_an_unreserved_call(): void
+    {
+        $desk = $this->admin();
+        Http::fake();
+        $lock = Cache::lock('desk:reserve', 10);
+        $this->assertTrue($lock->get());
+        try {
+            $id = $desk->run('seo', 1, 7, true);
+            $this->assertDatabaseHas('agent_runs', ['id' => $id, 'status' => 'failed', 'model' => null]);
+            Http::assertNothingSent();
+        } finally {
+            $lock->release();
+        }
     }
 
     private function admin(): AgentDesk

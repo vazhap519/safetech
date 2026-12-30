@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Application\Ai\AgentDesk;
 use App\Application\Ai\AgentFacts;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
@@ -15,6 +16,7 @@ final class AgentBriefing extends Command
 
     public function handle(AgentFacts $facts): int
     {
+        AgentDesk::expireInterrupted();
         $weekly = $this->option('weekly');
         $days = $weekly ? 7 : 1;
         $period = now('Asia/Tbilisi')->startOfDay();
