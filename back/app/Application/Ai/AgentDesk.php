@@ -1,0 +1,135 @@
+<?php
+
+namespace App\Application\Ai;
+
+use App\Models\User;
+use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\Rule;
+use RuntimeException;
+use Throwable;
+
+final class AgentDesk
+{
+    public const TASKS = [
+        'sales' => 'Prioritize sales qualification, service discovery, consent and specialist handoff.',
+        'technical' => 'Draft an IP CCTV proposal using calculator defaults. Flag recorder, storage and network checks. Ask about coverage and site constraints.',
+        'quotation' => 'Draft a component estimate, separate installation, flag unknown costs and negative margin. Never promise a price or discount.',
+        'finance' => 'Review estimated costs and profit, flag non-profitable estimates. These are not realized earnings.',
+        'marketing' => 'Suggest an audience hypothesis and one Georgian ad draft. Events are not unique users or ad ROI.',
+        'seo' => 'Prioritize missing metadata and propose keyword research steps. Noindex can be intentional. Do not infer search engine index status.',
+        'competitor' => 'Compare manually sourced prices and promotions. State comparability limitations and missing evidence.',
+        'crm' => 'Draft follow-up priorities and proposed staff responsibilities. No assignments or contacts have occurred.',
+        'support' => 'Draft warranty intake questions and safe first-line triage. Escalate complex cases. Never request passwords or device access.',
+        'management' => 'Prepare a KPI briefing with failed jobs, pending reviews and proposed next steps for each relevant team.',
+    ];
+
+    public static function allowed(): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && $user->canAccessPanel(Filament::getPanel('admin'));
+    }
+
+    public function run(string $role, int $selection, int $days, bool $withModel): int
+    {
+        abort_unless(self::allowed(), 403);
+        validator(compact('role', 'days', 'selection'), [
+            'role' => ['required', Rule::in(array_keys(self::TASKS))],
+            'days' => ['required', Rule::in([1, 7])],
+            'selection' => match ($role) {
+                'technical' => ['integer', 'between:1,256'],
+                'quotation', 'competitor' => ['integer', 'min:1', 'exists:service_packages,id'],
+                default => ['integer'],
+            },
+        ])->validate();
+
+        $actor = auth()->id();
+        abort_if(RateLimiter::hit("desk:actor:$actor", 60) > 20, 429);
+        $id = DB::table('agent_runs')->insertGetId([
+            'agent' => $role, 'actor_id' => $actor, 'status' => 'running',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $result = [];
+        $stage = 'data';
+        try {
+            $facts = app(AgentFacts::class)->collect($role, $selection, $days);
+            $result['facts'] = json_encode(['days' => $days] + $facts, JSON_THROW_ON_ERROR);
+            $result['status'] = 'local';
+            if (in_array($role, ['quotation', 'competitor'], true)) {
+                $result['facts'] = json_encode(['package_id' => $selection, 'days' => $days] + $facts, JSON_THROW_ON_ERROR);
+            }
+            if ($withModel) {
+                $stage = 'disabled';
+                $limit = (int) config('services.openai.desk_daily_requests');
+                $key = config('services.openai.api_key');
+                if ($limit < 1 || blank($key)) {
+                    throw new RuntimeException;
+                }
+                $stage = 'insufficient_data';
+                if (isset($facts['incomplete']) || ($facts['observations'] ?? 1) === 0) {
+                    throw new RuntimeException;
+                }
+                $stage = 'circuit_open';
+                if (Cache::has('desk:paused')) {
+                    throw new RuntimeException;
+                }
+                $stage = 'daily_limit';
+                if (RateLimiter::hit('desk:day:'.now()->toDateString(), 86400) > $limit) {
+                    throw new RuntimeException;
+                }
+                $stage = 'provider';
+                $result['model'] = config('services.openai.model');
+                $response = Http::withToken($key)->acceptJson()->connectTimeout(4)->timeout(25)
+                    ->post('https://api.openai.com/v1/responses', [
+                        'store' => false, 'model' => $result['model'], 'max_output_tokens' => 800,
+                        'instructions' => self::TASKS[$role].' Write a short Georgian internal draft for human review. Use only supplied facts. No links, personal data, invented numbers, credentials or claims of completed actions.',
+                        'input' => json_encode(['period_days' => $days] + $facts, JSON_THROW_ON_ERROR),
+                    ]);
+                if (! $response->successful()) {
+                    throw new RuntimeException;
+                }
+                $stage = 'invalid_output';
+                foreach (['input_tokens', 'output_tokens'] as $field) {
+                    $count = $response->json("usage.$field");
+                    if (is_int($count) && $count >= 0 && $count < 1000000) {
+                        $result[$field] = $count;
+                    }
+                }
+                $messages = collect($response->json('output'))->where('type', 'message');
+                $part = data_get($messages->first(), 'content.0');
+                $draft = $part['text'] ?? null;
+                if ($response->json('status') !== 'completed' || $messages->count() !== 1 ||
+                    ($part['type'] ?? '') !== 'output_text' || ! is_string($draft) || trim($draft) === '' ||
+                    mb_strlen($draft) > 4000 || preg_match('~https?://|www\.|[<>@]|\d{9,}|[\x00-\x08]~iu', $draft)) {
+                    throw new RuntimeException;
+                }
+                RateLimiter::clear('desk:failures');
+                $result['draft'] = trim($draft);
+                $result['status'] = 'pending';
+            }
+        } catch (Throwable $e) {
+            if (in_array($stage, ['provider', 'invalid_output'], true) && RateLimiter::hit('desk:failures', 120) >= 3) {
+                Cache::put('desk:paused', true, 120);
+            }
+            $result['status'] = 'failed';
+            $result['error_code'] = $stage;
+        }
+        DB::table('agent_runs')->where('id', $id)->update($result + ['updated_at' => now()]);
+
+        return $id;
+    }
+
+    public function review(int $id, bool $approve): void
+    {
+        abort_unless(self::allowed(), 403);
+        $changed = DB::table('agent_runs')->where('id', $id)->where('status', 'pending')->update([
+            'status' => $approve ? 'approved' : 'rejected', 'reviewer_id' => auth()->id(),
+            'reviewed_at' => now(), 'updated_at' => now(),
+        ]);
+        abort_unless($changed === 1, 409);
+    }
+}

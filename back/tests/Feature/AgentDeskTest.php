@@ -2,10 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Application\Ai\AgentDesk;
 use App\Application\Ai\AgentFacts;
+use App\Models\QuoteCatalogItem;
 use App\Models\Service;
 use App\Models\ServicePackage;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class AgentDeskTest extends TestCase
@@ -36,5 +42,89 @@ class AgentDeskTest extends TestCase
                 $this->assertGreaterThan(0, $facts['storage_tb']);
             }
         }
+    }
+
+    private function admin(): AgentDesk
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        config(['cms.admin.email' => $admin->email, 'services.openai.desk_daily_requests' => 10,
+            'services.openai.api_key' => 'test-only']);
+        $this->actingAs($admin);
+
+        return app(AgentDesk::class);
+    }
+
+    private function answer(string $text): array
+    {
+        return ['status' => 'completed', 'output' => [['type' => 'message', 'content' => [['type' => 'output_text', 'text' => $text]]]],
+            'usage' => ['input_tokens' => 101, 'output_tokens' => 42]];
+    }
+
+    public function test_all_ten_roles_generate_reviewable_drafts_without_external_actions(): void
+    {
+        $desk = $this->admin();
+        $package = $this->package();
+        $item = QuoteCatalogItem::create(['name' => 'Private supplier', 'service_id' => $package->service_id,
+            'category' => 'camera', 'component_key' => 'camera', 'sale_price' => 100, 'purchase_price' => 70, 'is_active' => true]);
+        $package->items()->create(['quote_catalog_item_id' => $item->id, 'quantity' => 2]);
+        DB::table('market_observations')->insert(['service_package_id' => $package->id, 'actor_id' => auth()->id(),
+            'source' => 'https://example.org/test', 'price_gel' => 210, 'promotion' => true, 'created_at' => now()]);
+        Http::fake(['api.openai.com/*' => Http::response($this->answer('გადაამოწმეთ მონაცემები.'))]);
+        foreach (AgentDesk::TASKS as $role => $task) {
+            $id = $desk->run($role, $role === 'technical' ? 4 : $package->id, 7, true);
+            $this->assertDatabaseHas('agent_runs', ['id' => $id, 'status' => 'pending', 'agent' => $role, 'input_tokens' => 101]);
+            $desk->review($id, $role !== 'finance');
+            $this->assertDatabaseHas('agent_runs', ['id' => $id, 'status' => $role === 'finance' ? 'rejected' : 'approved']);
+        }
+        $this->assertCount(10, AgentDesk::TASKS);
+        Http::assertSentCount(10);
+        foreach (Http::recorded() as [$req]) {
+            $this->assertFalse($req['store']);
+            $this->assertFalse(isset($req['tools']));
+            $this->assertStringNotContainsString('example.org', $req['input']);
+            $this->assertStringNotContainsString('Private supplier', $req['input']);
+        }
+        $this->assertEquals(200, app(AgentFacts::class)->collect('quotation', $package->id, 7)['component_total_gel']);
+        $this->assertEquals(100, $item->fresh()->sale_price);
+        $this->expectException(HttpException::class);
+        $desk->review($id, false);
+    }
+
+    public function test_invalid_output_opens_circuit_and_does_not_store_content(): void
+    {
+        $desk = $this->admin();
+        Http::fake(['*' => Http::response($this->answer('<script>untrusted</script>'))]);
+        for ($i = 0; $i < 4; $i++) {
+            $desk->run('finance', 1, 1, true);
+        }
+        Http::assertSentCount(3);
+        $this->assertDatabaseHas('agent_runs', ['error_code' => 'circuit_open', 'draft' => null]);
+        $this->assertDatabaseCount('agent_runs', 4);
+        $this->assertSame(0, DB::table('agent_runs')->whereNotNull('draft')->count());
+    }
+
+    public function test_local_mode_and_disabled_or_exhausted_budget(): void
+    {
+        $desk = $this->admin();
+        Http::fake(['*' => Http::response($this->answer('Draft'))]);
+        config(['services.openai.desk_daily_requests' => 0]);
+        $desk->run('crm', 1, 1, false);
+        $desk->run('crm', 1, 1, true);
+        Http::assertNothingSent();
+        $this->assertDatabaseHas('agent_runs', ['status' => 'local']);
+        $this->assertDatabaseHas('agent_runs', ['error_code' => 'disabled']);
+        config(['services.openai.desk_daily_requests' => 1]);
+        $desk->run('crm', 1, 1, true);
+        $desk->run('crm', 1, 1, true);
+        Http::assertSentCount(1);
+        $this->assertDatabaseHas('agent_runs', ['error_code' => 'daily_limit']);
+    }
+
+    public function test_other_admin_cannot_run_agents(): void
+    {
+        $desk = $this->admin();
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        $this->expectException(HttpException::class);
+        $desk->run('sales',1,7,true);
     }
 }

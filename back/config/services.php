@@ -42,6 +42,7 @@ return [
     ],
 
     'openai' => [
+        'desk_daily_requests' => env('AI_DESK_DAILY_REQUESTS', 0),
         'public_daily_requests' => env('AI_PUBLIC_DAILY_REQUESTS', 0),
         'enabled' => env('AI_ASSISTANT_ENABLED', false),
         'api_key' => env('OPENAI_API_KEY'),
