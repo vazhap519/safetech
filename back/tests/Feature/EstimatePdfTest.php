@@ -14,6 +14,50 @@ class EstimatePdfTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_private_issuer_is_bound_to_matching_account_and_warranty_has_no_prices(): void
+    {
+        $account = 'GE70TB'.str_repeat('0', 16);
+        config(['invoices.issuer' => 'Demo Supplier', 'invoices.iban' => $account]);
+        $invoice = Estimate::query()->create([
+            'project_type' => 'service', 'client_name' => 'Buyer', 'final_total' => 100,
+            'payment_status' => 'unpaid',
+            'calculation' => ['line_items' => [[
+                'label' => 'Camera', 'quantity' => 1, 'unit_cost' => 71.51, 'retail_price' => 100,
+                'sell_unit' => 100, 'sell_total' => 100,
+            ]]],
+        ])->refresh();
+        $this->assertSame($account, $invoice->bank_account);
+        $this->assertTrue($invoice->usesIssuerAccount());
+        $render = fn () => view('estimates.pdf', [
+            'estimate' => $invoice, 'calculation' => $invoice->calculation, 'contact' => [], 'branding' => [],
+        ])->render();
+        $html = $render();
+        foreach (['Demo Supplier', 'TBCBGE22', $account, 'გადასახდელი', '7 დღე', '100.00 GEL'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+        $this->assertStringNotContainsString('71.51', $html);
+        $this->assertStringStartsWith('%PDF-', Pdf::loadHTML($html)->output());
+        $warranty = view('estimates.warranty', [
+            'number' => 'DEMO', 'lines' => EstimateResource::warrantyOptions($invoice),
+            'start' => CarbonImmutable::parse('2024-02-29'), 'customer' => 'Other & Buyer',
+            'serials' => 'CAM-001', 'contact' => [],
+        ])->render();
+        foreach (['Demo Supplier', 'Other &amp; Buyer', '28.02.2025', 'CAM-001'] as $text) {
+            $this->assertStringContainsString($text, $warranty);
+        }
+        foreach (['71.51', '100.00', $account] as $secret) {
+            $this->assertStringNotContainsString($secret, $warranty);
+        }
+        $this->assertStringStartsWith('%PDF-', Pdf::loadHTML($warranty)->output());
+        $invoice->payment_status = 'cancelled';
+        $this->assertSame([], EstimateResource::warrantyOptions($invoice));
+        $this->assertStringNotContainsString($account, $render());
+        config(['invoices.iban' => 'GE00TB'.str_repeat('0', 16)]);
+        $this->assertNull(Estimate::issuerAccount());
+        $this->assertFalse($invoice->usesIssuerAccount());
+        $this->assertSame($account, $invoice->fresh()->bank_account);
+    }
+
     public function test_invoice_deadline_and_warranty_are_independent_of_purchase_prices(): void
     {
         $this->freezeTime();

@@ -5,10 +5,26 @@ namespace Tests\Feature;
 use App\Support\Packages\EquipmentCatalog;
 use App\Support\Packages\SupplierCheck;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 final class EquipmentCheckTest extends TestCase
 {
+    public function test_neotech_failed_check_hides_old_offer_and_pauses_other_skus(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['shop.neotech.ge/*' => Http::response('', 429, ['Retry-After' => '90000'])]);
+        Cache::put('supplier:v1:19983', ['tetri' => 107600, 'available' => true, 'date' => now()->toDateString()]);
+        SupplierCheck::refresh(0);
+        Http::assertNothingSent();
+        SupplierCheck::refresh(1);
+        SupplierCheck::refresh(1);
+        Http::assertSentCount(1);
+        $this->assertFalse(SupplierCheck::latest()['19983']['available']);
+        $this->assertNull(collect(EquipmentCatalog::listings('ka'))->firstWhere('slug', 'equipment-19983')['price']['amount']);
+        $this->assertNull(SupplierCheck::read('კოდი: 19983 0.00 ₾ გაყიდვაშია', '19983'));
+    }
+
     public function test_supplier_price_and_sku_are_not_guessed(): void
     {
         $html = 'კოდი: <b>05099</b> 1<sup>32</sup> ₾ გაყიდვაშია';

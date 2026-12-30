@@ -73,6 +73,25 @@ class IntellcomCatalogTest extends TestCase
             ->push(['data' => []])->push(['data' => []])->push($one)->push($one);
     }
 
+    public function test_catalog_falls_back_to_valid_media_and_nonempty_title(): void
+    {
+        $page = $this->response(1, '01234');
+        $page['meta']['total'] = 1;
+        $page['meta']['has_next'] = false;
+        $row = &$page['data'][0];
+        $row['title'] = ['ka' => '', 'en' => 'Network cable'];
+        foreach ([time() - 60, time() + 900] as $expiry) {
+            $row['images'][] = ['hash' => 'demo', 'bytes' => 1024, 'url' => 'https://intellcom.net/api/v2/media/img_demo?exp='.$expiry.'&sig=demo'];
+        }
+        Http::fakeSequence()->push(['data' => []])->push(['data' => []])->push($page);
+        $catalog = app(IntellcomCatalog::class);
+        $this->assertSame(1, $catalog->refresh());
+        $product = $catalog->snapshot()['products']['01234'];
+        $this->assertSame('Network cable', $product['name']);
+        $this->assertSame($expiry, $product['photo']['expires']);
+        Http::assertSentCount(3);
+    }
+
     public function test_eleven_pages_keep_warehouse_stock_and_both_prices_separate(): void
     {
         $time = now()->toIso8601String();
