@@ -12,6 +12,7 @@ use App\Models\ServicePackage;
 use App\Models\TeamMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
@@ -208,5 +209,24 @@ class AgentDeskTest extends TestCase
         $second = $desk->run('management', 1, 1, true);
         config(['services.openai.desk_input_rate' => 0]);
         $this->assertEqualsWithDelta(0.000412, (float) DB::table('agent_runs')->where('id', $second)->value('estimated_usd'), 0.00000001);
+    }
+
+    public function test_scheduled_briefings_are_local_and_repeat_safe(): void
+    {
+        Http::fake();
+        $this->travelTo(Carbon::parse('2026-12-28 09:10:00', 'Asia/Tbilisi')->setTimezone(config('app.timezone')));
+        for ($i = 0; $i < 2; $i++) {
+            $this->artisan('agents:briefing')->assertSuccessful();
+            $this->artisan('agents:briefing --weekly')->assertSuccessful();
+        }
+        $this->assertDatabaseCount('agent_runs', 2);
+        $this->travel(1)->day();
+        $this->artisan('agents:briefing')->assertSuccessful();
+        $this->artisan('agents:briefing --weekly')->assertSuccessful();
+        $this->assertDatabaseCount('agent_runs', 3);
+        $data = json_decode(DB::table('agent_runs')->where('status', 'weekly')->value('facts'), true);
+        $this->assertArrayHasKey('management_failed_runs', $data);
+        $this->assertSame(7, $data['days']);
+        Http::assertNothingSent();
     }
 }

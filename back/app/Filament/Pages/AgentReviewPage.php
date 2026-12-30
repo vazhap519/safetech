@@ -141,6 +141,8 @@ class AgentReviewPage extends Page
             'limit' => (int) config('services.openai.desk_daily_requests'),
             'enabled' => filled(config('services.openai.api_key')) && (int) config('services.openai.desk_daily_requests') > 0,
             'usage' => $usage,
+            'failures' => DB::table('agent_runs')->where('status', 'failed')->where('created_at', '>=', now()->subDay())->count(),
+            'overdue' => DB::table('agent_followups')->whereNull('completed_at')->where('due_at', '<', now())->count(),
             'pending' => DB::table('agent_runs')->where('status', 'pending')->count(),
             'runs' => DB::table('agent_runs')->when($this->pendingOnly, fn ($q) => $q->where('status', 'pending'))
                 ->latest('id')->paginate(10),
