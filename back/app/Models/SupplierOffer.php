@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Validation\ValidationException;
 
 class SupplierOffer extends Model
 {
@@ -38,7 +39,11 @@ class SupplierOffer extends Model
     {
         return $query->where('is_active', true)
             ->where(fn (Builder $query): Builder => $query->whereNull('valid_until')->orWhereDate('valid_until', '>=', today()))
-            ->where(fn (Builder $query): Builder => $query->whereNull('stock_quantity')->orWhere('stock_quantity', '>', 0));
+            ->whereHas('supplier', fn (Builder $query): Builder => $query->where('is_active', true))
+            ->where('purchase_price', '>', 0)
+            ->where('exchange_rate', '>', 0)
+            ->where('stock_quantity', '>', 0)
+            ->whereColumn('stock_quantity', '>=', 'minimum_order_quantity');
     }
 
     public function costInGel(): float
@@ -49,6 +54,13 @@ class SupplierOffer extends Model
     public function promoteToCatalog(): void
     {
         $this->getConnection()->transaction(function (): void {
+            $current = self::query()->available()->whereKey($this->getKey())->lockForUpdate()->first();
+            if (! $current || $current->quote_catalog_item_id !== $this->quote_catalog_item_id) {
+                throw ValidationException::withMessages([
+                    'offer_id' => 'გადაამოწმეთ ფასი, მინიმალური შეკვეთა და მარაგი. შეთავაზება ვერ შეირჩა.',
+                ]);
+            }
+            $this->setRawAttributes($current->getAttributes(), true);
             self::query()->where('quote_catalog_item_id', $this->quote_catalog_item_id)
                 ->where('id', '<>', $this->getKey())->update(['is_preferred' => false]);
             $this->forceFill(['is_preferred' => true])->saveQuietly();
