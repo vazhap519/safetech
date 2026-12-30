@@ -228,18 +228,28 @@ export async function runSitewideSeoAudit({
     );
     assert(index.response.status === 200, "sitewide audit: sitemap.xml must return HTTP 200");
 
-    const sitemapUrls = extractXmlLocs(index.body).filter(
-        (url) => !/sitemap-images\.xml(?:$|\?)/i.test(url),
-    );
+    const sitemapUrls = extractXmlLocs(index.body);
     assert(sitemapUrls.length > 0, "sitewide audit: sitemap index has no child sitemaps");
+
+    // The existing CI flag simulates a complete CMS outage. The main sitemap
+    // remains static. Never accept a 503 in an ordinary, connected audit.
+    const cmsPaths = new Set([
+        "/sitemap-services.xml", "/sitemap-local-services.xml",
+        "/sitemap-service-categories.xml", "/sitemap-project-categories.xml",
+        "/sitemap-projects.xml", "/sitemap-videos.xml", "/sitemap-pages.xml",
+        "/sitemap-images.xml",
+    ]);
+    const listed = new Set(sitemapUrls.map((url) => toLocalPath(url, publicSiteUrl)));
+    for (const path of ["/sitemap-main.xml", ...cmsPaths]) {
+        assert(listed.has(path), `sitewide audit: missing sitemap ${path}`);
+    }
 
     const sitemapBodies = await mapConcurrent(sitemapUrls, async (url) => {
         const path = toLocalPath(url, publicSiteUrl);
         assert(path, `sitewide audit: foreign sitemap URL ${url}`);
         const result = await request(baseUrl, path, googlebotUserAgent, "application/xml");
-        if (expectCategorySitemapsUnavailable && (
-            path === "/sitemap-service-categories.xml" || path === "/sitemap-project-categories.xml"
-        )) {
+        if (expectCategorySitemapsUnavailable && cmsPaths.has(path)) {
+            assert(result.response.headers.get("retry-after") === "60", `${path}: expected Retry-After 60`);
             assert(result.response.status === 503, `${path}: sitemap must return HTTP 503 when the CMS is unavailable`);
             assert(/(?:^|,)\s*no-store\s*(?:,|$)/i.test(result.response.headers.get("cache-control") ?? ""),
                 `${path}: unavailable sitemap must set Cache-Control: no-store`);
@@ -247,7 +257,7 @@ export async function runSitewideSeoAudit({
             return "";
         }
         assert(result.response.status === 200, `${path}: sitemap must return HTTP 200`);
-        return result.body;
+        return path === "/sitemap-images.xml" ? "" : result.body;
     });
 
     const pageUrls = [...new Set(sitemapBodies.flatMap(extractXmlLocs))]
