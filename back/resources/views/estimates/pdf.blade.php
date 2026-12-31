@@ -140,6 +140,9 @@
         <tr>
             <td>
                 <div class="brand">{{ $siteName }}</div>
+                @if(filled(config('invoices.issuer')))
+                    <div style="font-size:12px; margin-top:5px; color:#064364">{{ config('invoices.issuer') }}</div>
+                @endif
                 @if(! empty($contact['phone']))
                     <div class="muted">Tel: {{ $contact['phone'] }}</div>
                 @endif

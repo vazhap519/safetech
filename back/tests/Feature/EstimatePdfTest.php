@@ -52,6 +52,13 @@ class EstimatePdfTest extends TestCase
         $invoice->payment_status = 'cancelled';
         $this->assertSame([], EstimateResource::warrantyOptions($invoice));
         $this->assertStringNotContainsString($account, $render());
+        $this->assertStringContainsString('Demo Supplier', $render());
+        $invoice->payment_status = 'unpaid';
+        $invoice->bank_account = null;
+        $invoice->bank_name = null;
+        $this->assertStringContainsString('Demo Supplier', $render());
+        $this->assertStringNotContainsString('TBCBGE22', $render());
+        $this->assertStringContainsString('მყიდველის ხელმოწერა', $warranty);
         config(['invoices.iban' => 'GE00TB'.str_repeat('0', 16)]);
         $this->assertNull(Estimate::issuerAccount());
         $this->assertFalse($invoice->usesIssuerAccount());
