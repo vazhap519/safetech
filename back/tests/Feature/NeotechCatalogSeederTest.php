@@ -189,8 +189,13 @@ class NeotechCatalogSeederTest extends TestCase
         $this->assertSame('99.00', $item->refresh()->sale_price);
         $this->assertSame($before, $offer->refresh()->getAttributes());
 
-        $row['data']['catalog_only'] = '0';
-        $row['data']['offer_only'] = '1';
+        $file = tempnam(sys_get_temp_dir(), 'qa-offer-');
+        try {
+            file_put_contents($file, "component_key,service_slug,supplier,purchase_price,offer_only,catalog_only\n".$item->component_key.','.$item->service->slug.',Roundtrip QA,50,1,0');
+            $row = app(CatalogPriceImporter::class)->preview($file, 'csv')['rows'][0];
+        } finally {
+            unlink($file);
+        }
         app(CatalogPriceImporter::class)->import([$row]);
         $this->assertSame('50.00', $offer->refresh()->purchase_price);
         $this->assertFalse($offer->is_active);

@@ -61,7 +61,7 @@ final class CatalogPriceImporter
                     $data[$header] = trim((string) ($values[$index] ?? ''));
                 }
             }
-            $rows[] = $this->validateRow($data, $offset + 2);
+            $rows[] = $this->validateRow($data, $offset + 2, preview: true);
         }
 
         return [
@@ -85,7 +85,7 @@ final class CatalogPriceImporter
                 ? array_intersect_key((array) ($row['data'] ?? []), array_flip($row['columns']))
                 : (array) ($row['data'] ?? []),
             (int) ($row['line'] ?? 0),
-        ))->all();
+        ) + ['revision' => $row['revision'] ?? null])->all();
 
         if (collect($validatedRows)->contains(fn (array $row): bool => $row['errors'] !== [])) {
             throw new RuntimeException('იმპორტამდე ყველა შეცდომა უნდა გამოსწორდეს.');
@@ -95,6 +95,7 @@ final class CatalogPriceImporter
             $count = 0;
             $snapshot = [];
             $touchedItems = [];
+            $revisions = [];
             $selectBest = [];
             foreach ($validatedRows as $row) {
                 $data = $row['data'];
@@ -106,11 +107,16 @@ final class CatalogPriceImporter
                 $item = QuoteCatalogItem::query()->lockForUpdate()->findOrFail($row['item_id']);
                 $itemId = (int) $item->getKey();
                 if (! isset($touchedItems[$itemId])) {
+                    $offers = $this->offerSnapshot($item);
+                    $revisions[$itemId] = $this->revision($item, $offers);
                     $touchedItems[$itemId] = [
                         'item' => $item,
                         'before' => $item->only(self::SNAPSHOT_FIELDS),
-                        'offers_before' => $this->offerSnapshot($item),
+                        'offers_before' => $offers,
                     ];
+                }
+                if ($row['revision'] !== $revisions[$itemId]) {
+                    throw new RuntimeException('კატალოგი ან შეთავაზება შეიცვალა. ხელახლა შეამოწმეთ ფაილი.');
                 }
                 $supplierName = $data['supplier'] ?: null;
                 $supplier = null;
@@ -338,8 +344,15 @@ final class CatalogPriceImporter
         return $trailingZeros === strlen($digits) || (int) $exponent >= strlen($fraction) - $trailingZeros - $scale;
     }
 
+    private function revision(QuoteCatalogItem $item, array $offers): string
+    {
+        $fields = [...self::SNAPSHOT_FIELDS, 'id', 'service_id', 'component_key', 'name', 'is_active'];
+
+        return hash('sha256', json_encode([$item->only($fields), $offers], JSON_THROW_ON_ERROR));
+    }
+
     /** @param array<string, string> $data @return array<string, mixed> */
-    private function validateRow(array $data, int $line): array
+    private function validateRow(array $data, int $line, bool $preview = false): array
     {
         $columns = array_keys($data);
         $data = array_merge(array_fill_keys(self::HEADERS, ''), $data);
@@ -421,6 +434,9 @@ final class CatalogPriceImporter
         }
 
         return [
+            ...($preview && $matches->count() === 1 ? [
+                'revision' => $this->revision($matches->first(), $this->offerSnapshot($matches->first())),
+            ] : []),
             'columns' => $columns,
             'line' => $line,
             'item_id' => $matches->count() === 1 ? $matches->first()->getKey() : null,

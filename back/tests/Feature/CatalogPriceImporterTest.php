@@ -18,6 +18,39 @@ class CatalogPriceImporterTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_stale_preview_rolls_back_the_whole_file_after_price_or_offer_edits(): void
+    {
+        $service = Service::create(['name' => 'QA', 'title' => 'QA', 'slug' => 'stale', 'description' => 'QA', 'is_published' => true]);
+        foreach (['first', 'second'] as $key) {
+            $items[$key] = QuoteCatalogItem::create(['service_id' => $service->id, 'component_key' => $key, 'category' => 'network',
+                'name' => $key, 'sale_price' => 75, 'is_active' => true]);
+        }
+        $supplier = Supplier::create(['name' => 'QA Supplier']);
+        $offer = $items['second']->supplierOffers()->create(['supplier_id' => $supplier->id, 'purchase_price' => 10]);
+        $path = tempnam(sys_get_temp_dir(), 'stale-');
+        $importer = app(CatalogPriceImporter::class);
+        try {
+            file_put_contents($path, "component_key,sale_price,supplier,purchase_price\nfirst,90,QA Supplier,12\nsecond,90,QA Supplier,12\n");
+            foreach ([$items['second'], $offer] as $record) {
+                $preview = $importer->preview($path, 'csv');
+                $record->update($record instanceof SupplierOffer ? ['purchase_price' => 15] : ['sale_price' => 95]);
+                try {
+                    $importer->import($preview['rows']);
+                    $this->fail('Stale import accepted');
+                } catch (\RuntimeException $error) {
+                    $this->assertStringContainsString('ხელახლა', $error->getMessage());
+                }
+                $this->assertSame('75.00', $items['first']->refresh()->sale_price);
+                $this->assertSame('95.00', $items['second']->refresh()->sale_price);
+                $this->assertDatabaseCount('supplier_offers', 1);
+                $this->assertDatabaseCount('catalog_price_imports', 0);
+            }
+            $this->assertSame('15.00', $offer->refresh()->purchase_price);
+        } finally {
+            unlink($path);
+        }
+    }
+
     public function test_currency_changes_cannot_reuse_an_unrelated_exchange_rate(): void
     {
         $service = Service::create(['name' => 'FX', 'title' => 'FX', 'slug' => 'fx', 'description' => 'FX', 'is_published' => true]);
