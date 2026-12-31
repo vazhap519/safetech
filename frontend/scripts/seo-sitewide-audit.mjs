@@ -71,6 +71,18 @@ function jsonLdPayloads(html) {
         .filter(Boolean);
 }
 
+export function checkSitemapResponse(path, { response, body }, publicSiteUrl) {
+    const root = path === "/sitemap.xml" ? "sitemapindex" : "urlset";
+    const mime = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+    assert(mime === "application/xml" || mime === "text/xml", `${path}: expected XML content type`);
+    const xml = body.replace(/^\s*(?:<\?[^?]*\?>\s*)*/u, "").trim();
+    assert(new RegExp("^<" + root + "(?:\\s[^>]*)?>[\\s\\S]*</" + root + ">$").test(xml),
+        `${path}: invalid ${root} envelope`);
+    for (const url of extractXmlLocs(xml)) {
+        assert(toLocalPath(url, publicSiteUrl), `${path}: foreign location ${url}`);
+    }
+}
+
 function extractXmlLocs(xml) {
     return [...xml.matchAll(/<loc>([\s\S]*?)<\/loc>/gi)]
         .map((match) => match[1]?.trim())
@@ -228,6 +240,7 @@ export async function runSitewideSeoAudit({
     );
     assert(index.response.status === 200, "sitewide audit: sitemap.xml must return HTTP 200");
 
+    checkSitemapResponse("/sitemap.xml", index, publicSiteUrl);
     const sitemapUrls = extractXmlLocs(index.body);
     assert(sitemapUrls.length > 0, "sitewide audit: sitemap index has no child sitemaps");
 
@@ -257,6 +270,7 @@ export async function runSitewideSeoAudit({
             return "";
         }
         assert(result.response.status === 200, `${path}: sitemap must return HTTP 200`);
+        checkSitemapResponse(path, result, publicSiteUrl);
         return path === "/sitemap-images.xml" ? "" : result.body;
     });
 
