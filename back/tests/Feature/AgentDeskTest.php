@@ -16,12 +16,14 @@ use App\Models\ServicePackage;
 use App\Models\TeamMember;
 use App\Models\User;
 use App\Support\Calculators\CctvEngineeringCalculator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
+use InvalidArgumentException;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -37,6 +39,48 @@ class AgentDeskTest extends TestCase
             'description' => 'Camera', 'is_published' => true]);
 
         return ServicePackage::create(['service_id' => $service->id, 'title' => 'Camera kit', 'currency' => 'GEL']);
+    }
+
+    public function test_only_lead_roles_have_an_inbox(): void
+    {
+        $facts = app(AgentFacts::class);
+        foreach (array_keys(AgentDesk::TASKS) as $role) {
+            if (in_array($role, ['sales', 'support', 'crm'], true)) {
+                $this->assertInstanceOf(Builder::class, $facts->inbox($role));
+
+                continue;
+            }
+
+            try {
+                $facts->inbox($role);
+                $this->fail($role);
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function test_catalog_facts_separate_unknown_stock_and_equal_gel_prices_without_returning_prices(): void
+    {
+        $id = $this->package()->service_id;
+        foreach ([null, 0, 5, 6, null] as $i => $stock) {
+            QuoteCatalogItem::create([
+                'service_id' => $id, 'name' => 'Test', 'category' => 'camera', 'component_key' => 'sku-'.$i,
+                'stock_quantity' => $stock, 'is_active' => $i !== 4, 'currency' => $i === 1 ? 'USD' : 'GEL',
+                'exchange_rate' => 1, 'purchase_price' => 37, 'sale_price' => $i === 2 ? null : ($i === 3 ? 42 : 37),
+            ]);
+        }
+        $facts = app(AgentFacts::class);
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            $this->assertSame(['depleted' => 1, 'low' => 1, 'unknown_stock' => 1], $facts->collect('inventory', 0, 7));
+            $this->assertSame(['missing_cost' => 0, 'no_explicit_retail' => 1, 'equal_gel_prices' => 1], $facts->collect('pricing', 0, 7));
+            $this->assertCount(2, DB::getQueryLog());
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
     }
 
     public function test_twenty_scoped_fact_sets_exclude_raw_customer_and_supplier_fields(): void
