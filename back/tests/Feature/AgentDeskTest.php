@@ -409,6 +409,28 @@ class AgentDeskTest extends TestCase
         $desk->review($id, false);
     }
 
+    public function test_failure_pause_survives_switching_local_caches_and_expires(): void
+    {
+        $desk = $this->admin();
+        $this->freezeTime();
+        Http::preventStrayRequests();
+        Http::fake(['api.openai.com/*' => Http::sequence()->pushStatus(503)->pushStatus(503)->pushStatus(503)
+            ->push($this->answer('Recovered'))]);
+        for ($i = 0; $i < 3; $i++) {
+            $desk->run('sales', 1, 1, true);
+            Cache::store('array')->flush();
+        }
+        $blocked = $desk->run('finance', 1, 1, true);
+        Http::assertSentCount(3);
+        $this->assertDatabaseHas('agent_runs', ['id' => $blocked, 'error_code' => 'circuit_open', 'model' => null]);
+        $local = $desk->run('inventory', 1, 1, false);
+        $this->assertDatabaseHas('agent_runs', ['id' => $local, 'status' => 'local']);
+        $this->travel(121)->seconds();
+        $resumed = $desk->run('finance', 1, 1, true);
+        Http::assertSentCount(4);
+        $this->assertDatabaseHas('agent_runs', ['id' => $resumed, 'status' => 'pending']);
+    }
+
     public function test_invalid_output_opens_circuit_and_does_not_store_content(): void
     {
         $desk = $this->admin();

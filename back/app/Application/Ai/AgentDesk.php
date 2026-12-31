@@ -4,11 +4,11 @@ namespace App\Application\Ai;
 
 use App\Models\User;
 use Filament\Facades\Filament;
+use Illuminate\Cache\RateLimiter;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 use RuntimeException;
 use Throwable;
@@ -65,16 +65,16 @@ final class AgentDesk
 
     private const RUNS_PER_MINUTE = 20;
 
-    private static function actorLimiter(): \Illuminate\Cache\RateLimiter
+    private static function sharedLimiter(): RateLimiter
     {
-        return new \Illuminate\Cache\RateLimiter(Cache::store('database'));
+        return new RateLimiter(Cache::store('database'));
     }
 
-    private static function recordAttempt(int $actor): int
+    private static function recordAttempt(string $key, int $seconds): int
     {
         // SQLite can be busy upgrading a read transaction to a write. Only
         // retry the counter, never report creation or provider dispatch.
-        return retry(4, fn () => self::actorLimiter()->hit("desk:actor:$actor", 60), 25,
+        return retry(4, fn () => self::sharedLimiter()->hit($key, $seconds), 25,
             fn (Throwable $error) => $error instanceof QueryException
                 && ($error->errorInfo[1] ?? null) === 5
                 && str_contains($error->getMessage(), 'database is locked'));
@@ -84,7 +84,7 @@ final class AgentDesk
     {
         $key = 'desk:actor:'.auth()->id();
 
-        $limiter = self::actorLimiter();
+        $limiter = self::sharedLimiter();
 
         return $limiter->remaining($key, self::RUNS_PER_MINUTE) >= $runs
             ? 0 : max(1, $limiter->availableIn($key));
@@ -114,7 +114,7 @@ final class AgentDesk
 
         self::expireInterrupted();
         $actor = auth()->id();
-        abort_if(self::recordAttempt($actor) > self::RUNS_PER_MINUTE, 429);
+        abort_if(self::recordAttempt("desk:actor:$actor", 60) > self::RUNS_PER_MINUTE, 429);
         $id = DB::table('agent_runs')->insertGetId([
             'agent' => $role, 'actor_id' => $actor, 'status' => 'running',
             'created_at' => now(), 'updated_at' => now(),
@@ -140,7 +140,7 @@ final class AgentDesk
                     throw new RuntimeException;
                 }
                 $stage = 'circuit_open';
-                if (Cache::has('desk:paused')) {
+                if (Cache::store('database')->has('desk:paused') || Cache::has('desk:paused')) {
                     throw new RuntimeException;
                 }
                 $stage = 'budget_busy';
@@ -209,13 +209,13 @@ final class AgentDesk
                     mb_strlen($draft) > 4000 || preg_match('~https?://|www\.|[<>@]|\d{9,}|[\x00-\x08]~iu', $draft)) {
                     throw new RuntimeException;
                 }
-                RateLimiter::clear('desk:failures');
+                self::sharedLimiter()->clear('desk:failures');
                 $result['draft'] = trim($draft);
                 $result['status'] = 'pending';
             }
         } catch (Throwable $e) {
-            if (in_array($stage, ['provider', 'invalid_output'], true) && RateLimiter::hit('desk:failures', 120) >= 3) {
-                Cache::put('desk:paused', true, 120);
+            if (in_array($stage, ['provider', 'invalid_output'], true) && self::recordAttempt('desk:failures', 120) >= 3) {
+                Cache::store('database')->put('desk:paused', true, 120);
             }
             $result['status'] = 'failed';
             $result['error_code'] = $stage;
