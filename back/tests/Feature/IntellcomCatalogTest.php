@@ -219,6 +219,31 @@ class IntellcomCatalogTest extends TestCase
         $importer->import(false);
     }
 
+    public function test_confirmed_availability_requires_at_least_one_full_pack(): void
+    {
+        $page = $this->response(1, '01234');
+        $page['meta']['total'] = 1;
+        $page['meta']['has_next'] = false;
+        $page['data'][0]['qty'] = '4+';
+        $page['data'][0]['warehouses'][0]['qty'] = '4+';
+        Http::fakeSequence()->push(['data' => [['code' => 'tb']]])->push(['data' => []])->push($page);
+        Supplier::create(['name' => 'Intellcom Group']);
+        app(IntellcomCatalog::class)->refresh();
+        $report = app(IntellcomProductImporter::class)->import(false);
+        $this->assertSame(0, $report['in_stock']);
+        $item = SupplierProduct::sole();
+        $this->assertSame('4+', $item->stock_label);
+        $this->assertFalse(SupplierProduct::available()->exists());
+        $item->update(['stock_quantity' => 5, 'stock_label' => '5']);
+        $this->assertTrue(SupplierProduct::available()->exists());
+        $owner = User::factory()->create(['is_admin' => true]);
+        config(['cms.admin.email' => $owner->email]);
+        $this->actingAs($owner);
+        Livewire::test(IntellcomCatalogPage::class)->assertSee('4+')->assertSee('შეფუთება გადასამოწმებელია')
+            ->set('onlyAvailable', true)->assertDontSee('01234')
+            ->set('warehouse', 'tb')->assertDontSee('01234');
+    }
+
     public function test_incompatible_warehouse_totals_cannot_confirm_availability(): void
     {
         $page = $this->response(1, '01234');

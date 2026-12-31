@@ -61,6 +61,7 @@ class IntellcomCatalogPage extends Page
 
             return $stock !== null
                 && (! $this->onlyAvailable || ($fresh && $stock['available'] && ! $item['by_order']
+                    && IntellcomCatalog::hasFullPack($stock, $item['pack'])
                     && ! IntellcomCatalog::stockConflict($item, $snapshot['locations'] ?? [])))
                 && ($this->category === '' || in_array((int) $this->category, $item['categories'], true))
                 && ($term === '' || str_contains(mb_strtolower(implode(' ', [

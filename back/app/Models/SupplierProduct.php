@@ -58,7 +58,8 @@ class SupplierProduct extends Model
             ->where('source_present', true)
             ->where('in_stock', true)
             ->where('by_order', false)
-            ->where('stock_quantity', '>', 0)
+            ->where('pack_quantity', '>', 0)
+            ->whereColumn('stock_quantity', '>=', 'pack_quantity')
             ->whereBetween('last_synced_at', [$at->copy()->subHour(), $at->copy()->addMinutes(5)])
             ->whereHas('supplier', fn (Builder $supplier) => $supplier->where('is_active', true));
     }

@@ -70,6 +70,7 @@
                     <p>რაოდენობა · @if (! $fresh || $conflict) გადასამოწმებელია
                         @elseif ($item['by_order']) წინასწარი შეკვეთით
                         @elseif ($stock['available']) {{ $stock['qty'] }}
+                            @if (! \App\Support\Catalog\IntellcomCatalog::hasFullPack($stock, $item['pack'])) · შეფუთება გადასამოწმებელია @endif
                         @else არ არის
                         @endif
                     </p>
@@ -77,10 +78,11 @@
                         @php($local = $item['stock'][$code] ?? null)
                         <div class="ic-location">
                             <span>{{ $location }}</span>
-                            <b @class(['ic-qty','available' => $fresh && ! $item['by_order'] && ($local['available'] ?? false)])>
+                            <b @class(['ic-qty','available' => $fresh && ! $conflict && ! $item['by_order'] && ($local['available'] ?? false) && \App\Support\Catalog\IntellcomCatalog::hasFullPack($local, $item['pack'])])>
                                 @if (! $fresh || ! $local) უცნობია
                                 @elseif ($item['by_order']) შეკვეთით
                                 @elseif ($local['available']) {{ $local['qty'] }}
+                                    @if (! \App\Support\Catalog\IntellcomCatalog::hasFullPack($local, $item['pack'])) · შეფუთება გადასამოწმებელია @endif
                                 @else არ არის
                                 @endif
                             </b>

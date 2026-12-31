@@ -61,6 +61,10 @@ class SupplierProductsTable
                             return 'უცნობია';
                         }
 
+                        if ($record->in_stock && $record->stock_quantity > 0 && ($record->pack_quantity < 1 || $record->stock_quantity < $record->pack_quantity)) {
+                            return ($record->stock_label ?: $record->stock_quantity).' · შეფუთება გადასამოწმებელია';
+                        }
+
                         return $record->in_stock && $record->stock_quantity > 0
                             ? ($record->stock_label ?: $record->stock_quantity) : 'არ არის';
                     }),

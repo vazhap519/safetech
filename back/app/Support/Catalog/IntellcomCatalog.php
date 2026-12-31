@@ -219,6 +219,11 @@ final class IntellcomCatalog
         return $code;
     }
 
+    public static function hasFullPack(array $stock, int $pack): bool
+    {
+        return $pack > 0 && (float) rtrim($stock['qty'], '+') >= $pack;
+    }
+
     // A trailing plus is a lower bound. Flag only incompatible quantities
     // when every advertised warehouse supplied a value.
     public static function stockConflict(array $item, array $locations): bool

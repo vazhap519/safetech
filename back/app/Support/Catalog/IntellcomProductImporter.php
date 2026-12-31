@@ -73,7 +73,7 @@ final class IntellcomProductImporter
             'stock_conflicts' => $conflicts,
             'with_purchase_price' => collect($rows)->where('purchase_price', '>', 0)->count(),
             'with_retail_price' => collect($rows)->where('retail_price', '>', 0)->count(),
-            'in_stock' => collect($rows)->where('in_stock', true)->where('by_order', false)->where('stock_quantity', '>', 0)->count(),
+            'in_stock' => collect($rows)->where('in_stock', true)->where('by_order', false)->filter(fn (array $row): bool => IntellcomCatalog::hasFullPack(['qty' => $row['stock_label']], $row['pack_quantity']))->count(),
             'by_order' => collect($rows)->where('by_order', true)->count(),
             'dry_run' => $dryRun,
         ];
