@@ -16,6 +16,7 @@ use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -217,6 +218,34 @@ class IntellcomCatalogTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Missing or stale snapshot');
         $importer->import(false);
+    }
+
+    public function test_sync_rejects_values_that_would_be_rounded_or_overflow_storage(): void
+    {
+        $this->sequence();
+        Supplier::create(['name' => 'Intellcom Group']);
+        $catalog = app(IntellcomCatalog::class);
+        $catalog->refresh();
+        $snapshot = $catalog->snapshot();
+        $path = storage_path('app/intellcom/'.hash('sha256', $this->key.'|demo').'.enc');
+        $importer = app(IntellcomProductImporter::class);
+        $code = array_key_first($snapshot['products']);
+        foreach (['qty' => '4.999+', 'cost' => '0.001', 'retail' => '1000000000000'] as $field => $bad) {
+            $copy = $snapshot;
+            $copy['products'][$code][$field] = $bad;
+            File::put($path, Crypt::encryptString(json_encode($copy, JSON_THROW_ON_ERROR)));
+            foreach ([true, false] as $dryRun) {
+                try {
+                    $importer->import($dryRun);
+                } catch (RuntimeException $error) {
+                    $this->assertSame('Invalid product data', $error->getMessage());
+
+                    continue;
+                }
+                $this->fail('Invalid '.$field.' was accepted');
+            }
+            $this->assertDatabaseCount('supplier_products', 0);
+        }
     }
 
     public function test_confirmed_availability_requires_at_least_one_full_pack(): void

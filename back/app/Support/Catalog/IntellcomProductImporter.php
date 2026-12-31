@@ -11,6 +11,13 @@ final class IntellcomProductImporter
 {
     public function __construct(private IntellcomCatalog $catalog) {}
 
+    // Supplier prices and stock are DECIMAL(14, 2). Never round a lower
+    // bound up to a full pack or silently change a quoted price.
+    private static function fitsStorage(?string $value): bool
+    {
+        return $value === null || preg_match('/^0*[0-9]{1,12}(?:\.[0-9]{1,2}0*)?$/D', $value) === 1;
+    }
+
     public function import(bool $dryRun = true): array
     {
         $snapshot = $this->catalog->snapshot();
@@ -36,7 +43,9 @@ final class IntellcomProductImporter
             $code = (string) $item['code'];
             $qty = (string) $item['qty'];
             if (! preg_match('/^[0-9]{5}$/D', $code) || isset($rows[$code])
-                || ! preg_match('/^\d+(?:\.\d+)?\+?$/D', $qty)) {
+                || strlen($qty) > 64 || ! preg_match('/^\d+(?:\.\d+)?\+?$/D', $qty)
+                || ! self::fitsStorage(rtrim($qty, '+'))
+                || ! self::fitsStorage($item['cost']) || ! self::fitsStorage($item['retail'])) {
                 throw new RuntimeException('Invalid product data');
             }
 
