@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\IntellcomCatalogPage;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Support\Catalog\IntellcomCatalog;
+use App\Support\Catalog\IntellcomProductDetails;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
@@ -97,6 +99,37 @@ class IntellcomCatalogTest extends TestCase
         try {
             $this->assertSame(1, $catalog->cachePhotos());
             $this->assertStringStartsWith('data:image/jpeg;base64,', $catalog->thumbnail($product));
+            $record = new Supplier;
+            $record->forceFill([
+                'source_present' => true, 'external_code' => '01234',
+                'last_synced_at' => now()->setTimestamp($catalog->snapshot()['generated_at']),
+            ]);
+            $record->setRelation('supplier', new Supplier(['name' => 'Intellcom Group']));
+            $details = app(IntellcomProductDetails::class);
+            $this->assertSame([], $details->details($record));
+            $owner = User::factory()->create(['is_admin' => true]);
+            config(['cms.admin.email' => $owner->email]);
+            $this->actingAs($owner);
+            $state = $details->details($record);
+            $this->assertSame($state, $details->column()->record($record)->getState());
+            $this->assertSame(['thumbnail', 'description', 'features'], array_keys($state));
+            $this->assertSame('FTP cable', $state['description']);
+            $this->view('filament.pages.intellcom-details', ['getState' => fn () => $state])
+                ->assertSee('data:image/jpeg;base64,')->assertSee('305 მ')->assertDontSee('sig=demo');
+            $record->description = '<b>Manual</b>';
+            $record->image = 'manual.jpg';
+            $manual = $details->details($record);
+            $this->assertNull($manual['thumbnail']);
+            $this->view('filament.pages.intellcom-details', ['getState' => fn () => $manual])
+                ->assertSee('<b>Manual</b>')->assertDontSee('FTP cable');
+            $record->supplier->name = 'Other';
+            $this->assertSame([], $details->details($record));
+            $record->supplier->name = 'Intellcom Group';
+            $record->source_present = false;
+            $this->assertSame([], $details->details($record));
+            $record->source_present = true;
+            $record->last_synced_at = now()->subDay();
+            $this->assertSame([], $details->details($record));
             $this->assertSame(0, $catalog->cachePhotos());
             Http::assertSentCount(4);
             Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/media/') && $request->hasHeader('Authorization'));
