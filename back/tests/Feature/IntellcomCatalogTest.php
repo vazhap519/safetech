@@ -3,10 +3,14 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\IntellcomCatalogPage;
+use App\Filament\Resources\QuoteCatalogItemResource\Pages\ListQuoteCatalogItems;
 use App\Models\Supplier;
+use App\Models\SupplierProduct;
 use App\Models\User;
 use App\Support\Catalog\IntellcomCatalog;
 use App\Support\Catalog\IntellcomProductDetails;
+use App\Support\Catalog\IntellcomProductImporter;
+use Filament\Tables\Table;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
@@ -99,19 +103,17 @@ class IntellcomCatalogTest extends TestCase
         try {
             $this->assertSame(1, $catalog->cachePhotos());
             $this->assertStringStartsWith('data:image/jpeg;base64,', $catalog->thumbnail($product));
-            $record = new Supplier;
-            $record->forceFill([
-                'source_present' => true, 'external_code' => '01234',
-                'last_synced_at' => now()->setTimestamp($catalog->snapshot()['generated_at']),
-            ]);
-            $record->setRelation('supplier', new Supplier(['name' => 'Intellcom Group']));
+            Supplier::create(['name' => 'Intellcom Group']);
+            app(IntellcomProductImporter::class)->import(false);
+            $record = SupplierProduct::with('supplier')->sole();
             $details = app(IntellcomProductDetails::class);
             $this->assertSame([], $details->details($record));
             $owner = User::factory()->create(['is_admin' => true]);
             config(['cms.admin.email' => $owner->email]);
             $this->actingAs($owner);
             $state = $details->details($record);
-            $this->assertSame($state, $details->column()->record($record)->getState());
+            $table = Table::make(new ListQuoteCatalogItems)->query(SupplierProduct::query())->columns([$details->column()]);
+            $this->assertSame($state, $table->getColumn('intellcom_details')->record($record)->getState());
             $this->assertSame(['thumbnail', 'description', 'features'], array_keys($state));
             $this->assertSame('FTP cable', $state['description']);
             $this->view('filament.pages.intellcom-details', ['getState' => fn () => $state])
@@ -136,6 +138,45 @@ class IntellcomCatalogTest extends TestCase
         } finally {
             File::delete(storage_path('app/intellcom/photos/'.hash('sha256', $this->key).'.jpg'));
         }
+    }
+
+    public function test_supplier_sync_separates_order_only_stock_and_keeps_local_edits(): void
+    {
+        $this->sequence();
+        $supplier = Supplier::create(['name' => 'Intellcom Group']);
+        app(IntellcomCatalog::class)->refresh();
+        $importer = app(IntellcomProductImporter::class);
+        $preview = $importer->import();
+        $this->assertSame(1, $preview['in_stock']);
+        $this->assertSame(1, $preview['by_order']);
+        $this->assertSame(1, $preview['with_retail_price']);
+        $this->assertDatabaseCount('supplier_products', 0);
+        $this->assertSame(2, $importer->import(false)['processed']);
+        $item = SupplierProduct::available()->sole();
+        $this->assertSame('01407', $item->external_code);
+        $this->assertSame('10+', $item->stock_label);
+        $this->assertSame('0.67', $item->purchase_price);
+        $this->assertNull($item->retail_price);
+        $this->assertArrayNotHasKey('purchase_price', $item->toArray());
+        $this->assertArrayNotHasKey('warehouse_stock', $item->toArray());
+        $item->update(['stock_quantity' => 0]);
+        $this->assertSame(0, SupplierProduct::available()->count());
+        $item->update(['description' => 'Manual', 'image' => 'manual.jpg', 'is_active' => false]);
+        $this->assertSame(2, $importer->import(false)['total_saved']);
+        $item->refresh();
+        $this->assertSame('Manual', $item->description);
+        $this->assertSame('manual.jpg', $item->image);
+        $this->assertFalse($item->is_active);
+        $item->update(['is_active' => true]);
+        $supplier->update(['is_active' => false]);
+        $this->assertSame(0, SupplierProduct::available()->count());
+        $supplier->update(['is_active' => true]);
+        $this->assertSame(1, SupplierProduct::available()->count());
+        $this->travel(61)->minutes();
+        $this->assertSame(0, SupplierProduct::available()->count());
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Missing or stale snapshot');
+        $importer->import(false);
     }
 
     public function test_eleven_pages_keep_warehouse_stock_and_both_prices_separate(): void
