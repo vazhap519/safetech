@@ -30,7 +30,7 @@ class SupplierProductForm
                     $read('retail_price', 'მომწოდებლის საცალო ფასი'),
                     $read('currency', 'ვალუტა'),
                     $read('stock_label', 'ბოლო რაოდენობა'),
-                    $read('warranty_days', 'მომწოდებლის გარანტია დღეებში'),
+                    $read('warranty_days', 'მომწოდებლის გარანტია დღეებში')->integer()->minValue(0),
                     $read('last_synced_at', 'ბოლო განახლება'),
                 ])->columns(2)->columnSpanFull(),
             Section::make('SafeTech — პროდუქტის მართვა')
