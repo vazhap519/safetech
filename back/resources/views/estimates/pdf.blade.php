@@ -16,6 +16,10 @@
             line-height: 1.45;
         }
 
+        @page { margin: 44px; }
+        .document-footer { position: fixed; bottom: -30px; left: 0; right: 0; text-align: right; color: #475569; font-size: 10px; }
+        .document-footer:after { content: " · გვერდი " counter(page); }
+
         .page {
             padding: 28px 32px;
         }
@@ -130,6 +134,7 @@
         : number_format((float) $value, 2, '.', ',');
 @endphp
 
+<div class="document-footer">ინვოისი № {{ $estimate->estimate_number }}</div>
 <div class="page">
     <table class="header">
         <tr>
@@ -321,7 +326,7 @@
 
     @if($estimate->payments->isNotEmpty())
         <h2>გადახდების ისტორია</h2>
-        <table>
+        <table class="items" style="table-layout:fixed">
             <thead>
                 <tr><th>თარიღი</th><th>მეთოდი</th><th>ტრანზაქცია</th><th class="text-right">თანხა</th></tr>
             </thead>
@@ -329,7 +334,7 @@
                 @foreach($estimate->payments as $payment)
                     <tr>
                         <td>{{ $payment->paid_at?->format('Y-m-d H:i') }}</td>
-                        <td>{{ $payment->method }}</td>
+                        <td>{{ $payment::METHODS[$payment->method] ?? $payment->method }}</td>
                         <td>{{ $payment->reference ?: '—' }}</td>
                         <td class="text-right">{{ $money($payment->amount) }}</td>
                     </tr>

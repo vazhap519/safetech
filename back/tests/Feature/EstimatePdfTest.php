@@ -58,6 +58,18 @@ class EstimatePdfTest extends TestCase
         $this->assertSame($account, $invoice->fresh()->bank_account);
     }
 
+    public function test_partial_payment_prints_localized_method_and_balance_without_private_notes(): void
+    {
+        $invoice = Estimate::create(['project_type' => 'service', 'final_total' => 118, 'vat_rate' => 18,
+            'vat_included' => true, 'vat_amount' => 18, 'calculation' => ['line_items' => [[
+                'label' => 'Camera', 'quantity' => 1, 'retail_price' => 100, 'sell_unit' => 100, 'sell_total' => 100,
+            ]]]]);
+        $invoice->payments()->create(['paid_at' => now(), 'amount' => 40.25, 'method' => 'bank_transfer', 'note' => 'PRIVATE-PAYMENT']);
+        $this->view('estimates.pdf', ['estimate' => $invoice->refresh(), 'calculation' => $invoice->calculation,
+            'branding' => [], 'contact' => []])->assertSee('საბანკო გადარიცხვა')->assertSee('77.75 GEL')
+            ->assertDontSee('bank_transfer')->assertDontSee('PRIVATE-PAYMENT');
+    }
+
     public function test_invoice_deadline_and_warranty_are_independent_of_purchase_prices(): void
     {
         $this->freezeTime();

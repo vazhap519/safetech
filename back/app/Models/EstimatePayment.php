@@ -7,6 +7,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class EstimatePayment extends Model
 {
+    public const METHODS = [
+        'bank_transfer' => 'საბანკო გადარიცხვა',
+        'cash' => 'ნაღდი',
+        'card' => 'ბარათი',
+        'other' => 'სხვა',
+    ];
+
     protected $guarded = ['id'];
 
     protected function casts(): array
