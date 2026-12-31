@@ -8,6 +8,7 @@ use App\Models\QuoteCatalogItem;
 use App\Models\ServicePackage;
 use App\Models\Supplier;
 use App\Models\SupplierOffer;
+use App\Models\User;
 use App\Support\Catalog\CatalogPriceImporter;
 use Database\Seeders\IntercomConfiguratorSeeder;
 use Database\Seeders\NeotechCatalogPriceSeeder;
@@ -153,6 +154,9 @@ class NeotechCatalogSeederTest extends TestCase
     {
         $this->seedAll();
 
+        $owner = User::factory()->create(['is_admin' => true]);
+        $this->actingAs($owner);
+        config(['cms.admin.email' => $owner->email]);
         $page = new CatalogPriceImportPage;
         $response = $page->exportCatalogXlsx();
 

@@ -2,13 +2,16 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Resources\QuoteCatalogItemResource;
 use App\Filament\Support\NavigationGroup;
 use App\Models\CatalogPriceImport;
 use App\Models\QuoteCatalogItem;
 use App\Support\Catalog\CatalogPriceImporter;
+use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Http\Response;
+use Livewire\Attributes\Locked;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
 use OpenSpout\Common\Entity\Row;
@@ -32,22 +35,32 @@ class CatalogPriceImportPage extends Page
 
     protected string $view = 'filament.pages.catalog-price-import';
 
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->canAccessPanel(Filament::getPanel('admin')) && QuoteCatalogItemResource::canViewAny();
+    }
+
     public ?TemporaryUploadedFile $upload = null;
 
     /** @var array<int, array<string, mixed>> */
+    #[Locked]
     public array $previewRows = [];
 
+    #[Locked]
     public int $validRows = 0;
 
+    #[Locked]
     public int $invalidRows = 0;
 
     public function updatedUpload(): void
     {
+        abort_unless(static::canAccess(), 403);
         $this->reset(['previewRows', 'validRows', 'invalidRows']);
     }
 
     public function previewImport(CatalogPriceImporter $importer): void
     {
+        abort_unless(static::canAccess(), 403);
         $this->validate(['upload' => ['required', 'file', 'mimes:csv,txt,xlsx', 'max:10240']]);
         try {
             $preview = $importer->preview(
@@ -67,6 +80,7 @@ class CatalogPriceImportPage extends Page
 
     public function import(CatalogPriceImporter $importer): void
     {
+        abort_unless(static::canAccess(), 403);
         if ($this->previewRows === [] || $this->invalidRows > 0) {
             Notification::make()->title('ჯერ გაასწორეთ preview-ში ნაჩვენები შეცდომები')->danger()->send();
 
@@ -83,6 +97,7 @@ class CatalogPriceImportPage extends Page
 
     public function rollbackImport(int $importId, CatalogPriceImporter $importer): void
     {
+        abort_unless(static::canAccess(), 403);
         try {
             $count = $importer->rollback(CatalogPriceImport::query()->findOrFail($importId));
             Notification::make()->title("აღდგენილია {$count} პოზიციის წინა ფასი")->success()->send();
@@ -93,6 +108,7 @@ class CatalogPriceImportPage extends Page
 
     public function getImportHistoryProperty()
     {
+        abort_unless(static::canAccess(), 403);
         $importer = app(CatalogPriceImporter::class);
 
         return CatalogPriceImport::query()->with(['importedBy', 'rolledBackBy'])->latest()->limit(20)->get()
@@ -105,6 +121,7 @@ class CatalogPriceImportPage extends Page
 
     public function downloadTemplate(): Response
     {
+        abort_unless(static::canAccess(), 403);
         $header = 'component_key,service_slug,supplier,brand,model,sku,purchase_price,currency,exchange_rate,markup_percentage,sale_price,stock_quantity,offer_only,select_best,minimum_order_quantity,lead_time_days,valid_until';
         $example = 'ip-camera-4mp,security-camera-installation,Example Supplier,Hikvision,DS-2CD,SKU-001,100,USD,2.70,60,,10,1,1,1,3,2026-12-31';
 
@@ -116,6 +133,7 @@ class CatalogPriceImportPage extends Page
 
     public function exportCatalogXlsx(): BinaryFileResponse|Response
     {
+        abort_unless(static::canAccess(), 403);
         $headers = [
             'component_key', 'service_slug', 'supplier', 'brand', 'model', 'sku',
             'purchase_price', 'currency', 'exchange_rate', 'markup_percentage',
