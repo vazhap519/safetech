@@ -272,6 +272,9 @@ final class ServiceQuoteCalculator
                 $salePrice = $this->money($override['sale_price']);
             } elseif ($catalogItem && is_numeric($catalogItem->sale_price) && (float) $catalogItem->sale_price > 0) {
                 $salePrice = $this->money($catalogItem->sale_price);
+            } elseif ($catalogItem && ! $hasPurchaseOverride && ! array_key_exists('markup_percentage', $override)) {
+                // Use the catalog's single rounding step after currency conversion and markup.
+                $salePrice = $retailPrice;
             } elseif ($purchasePrice !== null && $purchasePrice > 0) {
                 $salePrice = round($purchasePrice * (1 + $markupPercentage / 100), 2);
                 if ($salePrice <= $purchasePrice) {

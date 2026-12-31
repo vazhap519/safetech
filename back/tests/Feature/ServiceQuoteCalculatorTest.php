@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Estimate;
 use App\Models\QuoteCatalogItem;
 use App\Models\Service;
 use App\Support\Calculators\CalculatorProfileBuilder;
@@ -13,6 +14,50 @@ use Tests\TestCase;
 class ServiceQuoteCalculatorTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_canonical_profiles_reconcile_lines_cost_and_vat_at_input_bounds(): void
+    {
+        $calculator = app(ServiceQuoteCalculator::class);
+        foreach (CanonicalServiceCalculator::slugs() as $slug) {
+            $profile = CanonicalServiceCalculator::for($slug);
+            $service = Service::create(['slug' => $slug, 'name' => $slug, 'title' => $slug, 'description' => 'Fixture',
+                'lead_form' => $profile, 'is_published' => true]);
+            $calculator->syncCatalog($service->id);
+            QuoteCatalogItem::where('service_id', $service->id)->update([
+                'purchase_price' => 11.25, 'currency' => 'USD', 'exchange_rate' => 2.7, 'sale_price' => null, 'markup_percentage' => 60,
+            ]);
+            foreach (['min', 'max'] as $bound) {
+                $context = "$slug $bound";
+                $values = $calculator->initialValues($service);
+                foreach ($profile['extra_fields'] ?? [] as $field) {
+                    if (($field['type'] ?? '') === 'number' && isset($field[$bound])) {
+                        $values[$field['key']] = $field[$bound];
+                    }
+                }
+                $quote = $calculator->calculate($service, ['values' => $values, 'labor_price' => 79.99, 'discount_percentage' => 7.5]);
+                $lines = $quote['calculation']['line_items'];
+                $this->assertNotEmpty($lines, $context);
+                foreach ($lines as $line) {
+                    if (isset($line['retail_price'])) {
+                        $this->assertEquals(30.38, $line['unit_cost'], $context);
+                        $this->assertEquals(48.60, $line['retail_price'], $context);
+                        $this->assertEquals($line['retail_price'], $line['sell_unit'], $context);
+                    }
+                }
+                $net = round(array_sum(array_column($lines, 'sell_total')), 2);
+                $this->assertSame($net, $quote['final_total'], $context);
+                $this->assertSame(round(array_sum(array_column($lines, 'cost_total')), 2), $quote['known_cost_total'], $context);
+                foreach ([0, 18] as $rate) {
+                    $tax = round($net * $rate / 100, 2);
+                    $invoice = new Estimate(['calculation' => $quote['calculation'], 'vat_rate' => $rate,
+                        'vat_included' => $rate > 0, 'vat_amount' => $tax, 'final_total' => round($net + $tax, 2)]);
+                    $this->assertFalse($invoice->hasInvalidInvoice(), $context);
+                    $invoice->final_total = $net + $tax + 0.01;
+                    $this->assertTrue($invoice->hasInvalidInvoice(), $context);
+                }
+            }
+        }
+    }
 
     public function test_it_builds_a_service_quote_from_catalog_costs_markup_labor_and_discount(): void
     {
