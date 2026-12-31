@@ -18,6 +18,42 @@ class CatalogPriceImporterTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_partial_files_preserve_omitted_catalog_and_offer_fields(): void
+    {
+        $service = Service::create(['name' => 'QA', 'title' => 'QA', 'slug' => 'partial', 'description' => 'QA', 'is_published' => true]);
+        $supplier = Supplier::create(['name' => 'QA Partner']);
+        $prices = ['purchase_price' => 20, 'currency' => 'USD', 'exchange_rate' => 2.7, 'stock_quantity' => 7];
+        $item = QuoteCatalogItem::create($prices + ['service_id' => $service->id, 'component_key' => 'partial', 'category' => 'network',
+            'name' => 'Test', 'supplier_id' => $supplier->id, 'sale_price' => 80, 'markup_percentage' => 30, 'is_active' => true]);
+        $offer = $item->supplierOffers()->create($prices + ['supplier_id' => $supplier->id, 'minimum_order_quantity' => 5,
+            'lead_time_days' => 10, 'valid_until' => '2028-01-01']);
+        $importer = app(CatalogPriceImporter::class);
+        $path = tempnam(sys_get_temp_dir(), 'partial-');
+        try {
+            file_put_contents($path, "component_key,stock\npartial,0\n");
+            $importer->import($importer->preview($path, 'csv')['rows']);
+            $this->assertSame('0.00', $item->refresh()->stock_quantity);
+            $this->assertSame($supplier->id, $item->supplier_id);
+            $this->assertSame('80.00', $item->sale_price);
+            $this->assertSame('20.00', $item->purchase_price);
+            $this->assertSame('30.00', $item->markup_percentage);
+            $this->assertSame('USD', $item->currency);
+            $this->assertSame('2.700000', $item->exchange_rate);
+
+            file_put_contents($path, "component_key,supplier,purchase_price,offer_only\npartial,QA Partner,21,1\n");
+            $importer->import($importer->preview($path, 'csv')['rows']);
+            $this->assertSame('21.00', $offer->refresh()->purchase_price);
+            $this->assertSame('USD', $offer->currency);
+            $this->assertSame('2.700000', $offer->exchange_rate);
+            $this->assertSame('7.00', $offer->stock_quantity);
+            $this->assertSame('5.00', $offer->minimum_order_quantity);
+            $this->assertSame(10, $offer->lead_time_days);
+            $this->assertSame('2028-01-01', $offer->valid_until->toDateString());
+        } finally {
+            unlink($path);
+        }
+    }
+
     public function test_explicit_zero_markup_and_stock_are_not_missing_values(): void
     {
         $service = Service::create(['name' => 'QA', 'title' => 'QA', 'slug' => 'zero-import', 'description' => 'QA', 'is_published' => true]);
@@ -27,8 +63,8 @@ class CatalogPriceImporterTest extends TestCase
         $importer = app(CatalogPriceImporter::class);
         try {
             file_put_contents($path, implode("\n", [
-                "\xEF\xBB\xBFcomponent_key,purchase_price,exchange_rate,markup_percentage,stock_quantity,minimum_order_quantity,valid_until",
-                'zero-test,100,1,0,0,1,2028-02-29',
+                "\xEF\xBB\xBFcomponent_key,purchase_price,exchange_rate,markup_percentage,stock_quantity,minimum_order_quantity,valid_until,sale_price",
+                'zero-test,100,1,0,0,1,2028-02-29,',
                 'zero-test,100,0,20,1,1,',
                 'zero-test,100,1,20,1,0,',
                 'zero-test,100,1,20,1,1,2027-02-29',

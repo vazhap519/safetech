@@ -81,7 +81,9 @@ final class CatalogPriceImporter
     public function importWithHistory(array $rows, ?string $fileName = null): CatalogPriceImport
     {
         $validatedRows = collect($rows)->map(fn (array $row): array => $this->validateRow(
-            (array) ($row['data'] ?? []),
+            isset($row['columns'])
+                ? array_intersect_key((array) ($row['data'] ?? []), array_flip($row['columns']))
+                : (array) ($row['data'] ?? []),
             (int) ($row['line'] ?? 0),
         ))->all();
 
@@ -96,6 +98,11 @@ final class CatalogPriceImporter
             $selectBest = [];
             foreach ($validatedRows as $row) {
                 $data = $row['data'];
+                // Defaults validate blank cells. Absent columns must not erase saved values.
+                $fields = array_fill_keys($row['columns'], true);
+                if (isset($fields['supplier'])) {
+                    $fields['supplier_id'] = $fields['supplier_url'] = true;
+                }
                 $item = QuoteCatalogItem::query()->lockForUpdate()->findOrFail($row['item_id']);
                 $itemId = (int) $item->getKey();
                 if (! isset($touchedItems[$itemId])) {
@@ -115,7 +122,7 @@ final class CatalogPriceImporter
                     SupplierOffer::query()->updateOrCreate([
                         'quote_catalog_item_id' => $itemId,
                         'supplier_id' => $supplier->getKey(),
-                    ], [
+                    ], array_intersect_key([
                         'purchase_price' => (float) $data['purchase_price'],
                         'currency' => $data['currency'],
                         'exchange_rate' => (float) $data['exchange_rate'],
@@ -123,10 +130,10 @@ final class CatalogPriceImporter
                         'minimum_order_quantity' => (float) $data['minimum_order_quantity'],
                         'lead_time_days' => $data['lead_time_days'] === '' ? null : (int) $data['lead_time_days'],
                         'valid_until' => $data['valid_until'] ?: null,
-                    ]);
+                    ], $fields));
                 }
                 if (! $this->booleanValue($data['offer_only'])) {
-                    $item->update([
+                    $item->update(array_intersect_key([
                         'supplier_id' => $supplier?->getKey(),
                         'supplier' => $supplier?->name,
                         'supplier_url' => $item->supplier_id === $supplier?->getKey() ? $item->supplier_url : null,
@@ -139,7 +146,7 @@ final class CatalogPriceImporter
                         'markup_percentage' => (float) $data['markup_percentage'],
                         'sale_price' => $this->nullableFloat($data['sale_price']),
                         'stock_quantity' => $this->nullableFloat($data['stock_quantity']),
-                    ]);
+                    ], $fields));
                 }
                 $selectBest[$itemId] = ($selectBest[$itemId] ?? false) || $this->booleanValue($data['select_best']);
                 $count++;
@@ -334,6 +341,7 @@ final class CatalogPriceImporter
     /** @param array<string, string> $data @return array<string, mixed> */
     private function validateRow(array $data, int $line): array
     {
+        $columns = array_keys($data);
         $data = array_merge(array_fill_keys(self::HEADERS, ''), $data);
         foreach (['currency' => 'GEL', 'exchange_rate' => '1', 'markup_percentage' => '60',
             'offer_only' => '0', 'select_best' => '0', 'catalog_only' => '0', 'minimum_order_quantity' => '1'] as $key => $default) {
@@ -397,6 +405,7 @@ final class CatalogPriceImporter
         }
 
         return [
+            'columns' => $columns,
             'line' => $line,
             'item_id' => $matches->count() === 1 ? $matches->first()->getKey() : null,
             'name' => $matches->count() === 1 ? $matches->first()->name : $data['component_key'],
