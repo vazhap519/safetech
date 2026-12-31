@@ -17,6 +17,38 @@ class CatalogPriceImporterTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_explicit_zero_markup_and_stock_are_not_missing_values(): void
+    {
+        $service = Service::create(['name' => 'QA', 'title' => 'QA', 'slug' => 'zero-import', 'description' => 'QA', 'is_published' => true]);
+        $item = QuoteCatalogItem::create(['service_id' => $service->id, 'component_key' => 'zero-test', 'category' => 'network',
+            'name' => 'Test', 'sale_price' => 75, 'stock_quantity' => 8, 'is_active' => true]);
+        $path = tempnam(sys_get_temp_dir(), 'zero-');
+        $importer = app(CatalogPriceImporter::class);
+        try {
+            file_put_contents($path, implode("\n", [
+                'component_key,purchase_price,exchange_rate,markup_percentage,stock_quantity,minimum_order_quantity,valid_until',
+                'zero-test,100,1,0,0,1,2028-02-29',
+                'zero-test,100,0,20,1,1,',
+                'zero-test,100,1,20,1,0,',
+                'zero-test,100,1,20,1,1,2027-02-29',
+                'zero-test,100,,,1,,',
+            ]));
+            $preview = $importer->preview($path, 'csv');
+        } finally {
+            unlink($path);
+        }
+        $this->assertSame('0', $preview['rows'][0]['data']['markup_percentage']);
+        $this->assertSame(3, $preview['invalid']);
+        $this->assertSame('60', $preview['rows'][4]['data']['markup_percentage']);
+        $batch = $importer->importWithHistory([$preview['rows'][0]]);
+        $this->assertSame('0.00', $item->refresh()->markup_percentage);
+        $this->assertSame('0.00', $item->stock_quantity);
+        $this->assertSame(0.0, $item->effectiveSalePrice());
+        $this->assertSame(0, $importer->changeSummary($batch)['price_increased']);
+        $this->assertSame(1, $importer->rollback($batch));
+        $this->assertSame(75.0, $item->refresh()->effectiveSalePrice());
+    }
+
     public function test_csv_preview_and_import_updates_supplier_currency_stock_and_effective_price(): void
     {
         $service = Service::query()->create([

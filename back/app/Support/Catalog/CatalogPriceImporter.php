@@ -7,7 +7,6 @@ use App\Models\QuoteCatalogItem;
 use App\Models\ServicePackage;
 use App\Models\Supplier;
 use App\Models\SupplierOffer;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use OpenSpout\Reader\XLSX\Reader as XlsxReader;
 use RuntimeException;
@@ -291,20 +290,9 @@ final class CatalogPriceImporter
     /** @param array<string, mixed> $snapshot */
     private function effectiveSnapshotPrice(array $snapshot): ?float
     {
-        $salePrice = $this->nullableSnapshotFloat($snapshot['sale_price'] ?? null);
-        if ($salePrice !== null) {
-            return $salePrice;
-        }
+        $price = (new QuoteCatalogItem($snapshot))->effectiveSalePrice();
 
-        $purchasePrice = $this->nullableSnapshotFloat($snapshot['purchase_price'] ?? null);
-        if ($purchasePrice === null) {
-            return null;
-        }
-
-        $exchangeRate = $this->nullableSnapshotFloat($snapshot['exchange_rate'] ?? null) ?? 1;
-        $markup = $this->nullableSnapshotFloat($snapshot['markup_percentage'] ?? null) ?? 0;
-
-        return round($purchasePrice * $exchangeRate * (1 + ($markup / 100)), 2);
+        return $price > 0 ? $price : null;
     }
 
     private function nullableSnapshotFloat(mixed $value): ?float
@@ -328,12 +316,13 @@ final class CatalogPriceImporter
     private function validateRow(array $data, int $line): array
     {
         $data = array_merge(array_fill_keys(self::HEADERS, ''), $data);
-        $data['currency'] = strtoupper($data['currency'] ?: 'GEL');
-        $data['exchange_rate'] = $data['exchange_rate'] ?: '1';
-        $data['markup_percentage'] = $data['markup_percentage'] ?: '60';
-        $data['offer_only'] = $data['offer_only'] ?: '0';
-        $data['select_best'] = $data['select_best'] ?: '0';
-        $data['minimum_order_quantity'] = $data['minimum_order_quantity'] ?: '1';
+        foreach (['currency' => 'GEL', 'exchange_rate' => '1', 'markup_percentage' => '60',
+            'offer_only' => '0', 'select_best' => '0', 'minimum_order_quantity' => '1'] as $key => $default) {
+            if ($data[$key] === '') {
+                $data[$key] = $default;
+            }
+        }
+        $data['currency'] = strtoupper($data['currency']);
         $errors = [];
 
         if ($data['component_key'] === '') {
@@ -369,7 +358,8 @@ final class CatalogPriceImporter
         if ($data['lead_time_days'] !== '' && (! ctype_digit($data['lead_time_days']) || (int) $data['lead_time_days'] < 0)) {
             $errors[] = 'lead_time_days უნდა იყოს დადებითი მთელი რიცხვი';
         }
-        if ($data['valid_until'] !== '' && ! Carbon::canBeCreatedFromFormat($data['valid_until'], 'Y-m-d')) {
+        if ($data['valid_until'] !== '' && (! preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $data['valid_until'], $parts)
+            || ! checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]))) {
             $errors[] = 'valid_until ფორმატი უნდა იყოს YYYY-MM-DD';
         }
 
