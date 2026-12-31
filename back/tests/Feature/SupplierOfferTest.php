@@ -6,6 +6,7 @@ use App\Models\QuoteCatalogItem;
 use App\Models\Service;
 use App\Models\Supplier;
 use App\Models\SupplierOffer;
+use App\Support\Calculators\CctvSupplierDirectory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -13,6 +14,27 @@ use Tests\TestCase;
 class SupplierOfferTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_directory_does_not_revive_expired_or_disabled_prices_from_the_catalog(): void
+    {
+        $item = $this->catalogItem();
+        $supplier = Supplier::create(['name' => 'QA Partner', 'is_active' => true]);
+        $item->update(['supplier_id' => $supplier->id, 'supplier_url' => 'https://example.test/item', 'purchase_price' => 99]);
+        $offer = $item->supplierOffers()->create([
+            'supplier_id' => $supplier->id, 'purchase_price' => 42, 'currency' => 'EUR',
+            'stock_quantity' => 10, 'valid_until' => today()->subDay(), 'is_preferred' => true,
+        ]);
+        $links = fn () => CctvSupplierDirectory::linksForCatalogItem($item->fresh());
+        $this->assertNull($links()[0]['price']);
+        $this->assertFalse($links()[0]['is_preferred']);
+        $offer->update(['valid_until' => today()]);
+        $this->assertSame('QA Partner (42.00 EUR)', CctvSupplierDirectory::linkLabel($links()[0]));
+        $offer->update(['is_active' => false]);
+        $this->assertNull($links()[0]['price']);
+        $offer->update(['is_active' => true, 'product_url' => 'https://example.test/offer']);
+        $supplier->update(['is_active' => false]);
+        $this->assertSame([], $links());
+    }
 
     public function test_promotion_rechecks_stock_after_an_offer_was_selected(): void
     {
