@@ -44,6 +44,7 @@
             @foreach ($items as $item)
                 @php
                     $stock = $warehouse === '' ? $item : $item['stock'][$warehouse];
+                    $conflict = \App\Support\Catalog\IntellcomCatalog::stockConflict($item, $locations);
                     $thumb = app(\App\Support\Catalog\IntellcomCatalog::class)->thumbnail($item);
                 @endphp
                 <article wire:key="intellcom-{{ $item['code'] }}">
@@ -63,7 +64,10 @@
                         <div><small>ჩემი ფასი</small><b>{{ $fresh && $item['cost'] !== null ? $item['cost'].' ₾' : '—' }}</b></div>
                         <div><small>სავიტრინო ფასი</small><b>{{ ! $fresh ? '—' : ($item['retail'] !== null ? $item['retail'].' ₾' : 'მოთხოვნით') }}</b></div>
                     </div>
-                    <p>რაოდენობა · @if (! $fresh) გადასამოწმებელია
+                    @if ($fresh && $conflict)
+                        <p class="ic-note">საწყობების ჯამი საერთო რაოდენობას არ ემთხვევა.</p>
+                    @endif
+                    <p>რაოდენობა · @if (! $fresh || $conflict) გადასამოწმებელია
                         @elseif ($item['by_order']) წინასწარი შეკვეთით
                         @elseif ($stock['available']) {{ $stock['qty'] }}
                         @else არ არის

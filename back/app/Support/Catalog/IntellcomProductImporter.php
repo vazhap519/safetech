@@ -29,6 +29,7 @@ final class IntellcomProductImporter
             throw new RuntimeException('Supplier is disabled');
         }
 
+        $conflicts = 0;
         $rows = [];
         $syncedAt = now()->setTimestamp($stamp);
         foreach ($products as $item) {
@@ -39,6 +40,8 @@ final class IntellcomProductImporter
                 throw new RuntimeException('Invalid product data');
             }
 
+            $conflict = IntellcomCatalog::stockConflict($item, $snapshot['locations'] ?? []);
+            $conflicts += (int) $conflict;
             $rows[$code] = [
                 'supplier_id' => $supplier->id,
                 'external_code' => $code,
@@ -51,7 +54,7 @@ final class IntellcomProductImporter
                 'stock_quantity' => rtrim($qty, '+'),
                 'stock_label' => $qty,
                 'stock_is_lower_bound' => str_ends_with($qty, '+'),
-                'in_stock' => $item['available'],
+                'in_stock' => $conflict ? null : $item['available'],
                 'by_order' => $item['by_order'],
                 'warehouse_stock' => json_encode($item['stock'], JSON_THROW_ON_ERROR),
                 'category_ids' => json_encode($item['categories'], JSON_THROW_ON_ERROR),
@@ -67,6 +70,7 @@ final class IntellcomProductImporter
         $summary = [
             'supplier_id' => $supplier->id,
             'products' => count($rows),
+            'stock_conflicts' => $conflicts,
             'with_purchase_price' => collect($rows)->where('purchase_price', '>', 0)->count(),
             'with_retail_price' => collect($rows)->where('retail_price', '>', 0)->count(),
             'in_stock' => collect($rows)->where('in_stock', true)->where('by_order', false)->where('stock_quantity', '>', 0)->count(),

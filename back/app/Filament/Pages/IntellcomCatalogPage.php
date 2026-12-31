@@ -56,11 +56,12 @@ class IntellcomCatalogPage extends Page
         $stamp = $snapshot['generated_at'] ?? 0;
         $fresh = $stamp >= now()->timestamp - 3600 && $stamp <= now()->timestamp + 300;
         $term = mb_strtolower(trim($this->search));
-        $items = collect($snapshot['products'] ?? [])->filter(function (array $item) use ($term, $fresh): bool {
+        $items = collect($snapshot['products'] ?? [])->filter(function (array $item) use ($term, $fresh, $snapshot): bool {
             $stock = $this->warehouse === '' ? $item : ($item['stock'][$this->warehouse] ?? null);
 
             return $stock !== null
-                && (! $this->onlyAvailable || ($fresh && $stock['available'] && ! $item['by_order']))
+                && (! $this->onlyAvailable || ($fresh && $stock['available'] && ! $item['by_order']
+                    && ! IntellcomCatalog::stockConflict($item, $snapshot['locations'] ?? [])))
                 && ($this->category === '' || in_array((int) $this->category, $item['categories'], true))
                 && ($term === '' || str_contains(mb_strtolower(implode(' ', [
                     $item['code'], $item['brand'], $item['model'], $item['name'],

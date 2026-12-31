@@ -219,6 +219,29 @@ final class IntellcomCatalog
         return $code;
     }
 
+    // A trailing plus is a lower bound. Flag only incompatible quantities
+    // when every advertised warehouse supplied a value.
+    public static function stockConflict(array $item, array $locations): bool
+    {
+        $stock = $item['stock'] ?? [];
+        if (! $locations || count($stock) !== count($locations) || array_diff_key($locations, $stock)) {
+            return false;
+        }
+
+        $minimum = 0;
+        $bounded = false;
+        foreach ($stock as $warehouse) {
+            $qty = $warehouse['qty'];
+            $bounded = $bounded || str_ends_with($qty, '+');
+            $minimum += (float) rtrim($qty, '+');
+        }
+
+        $total = (float) rtrim($item['qty'], '+');
+        $delta = round($minimum - $total, 6);
+
+        return ($delta > 0 && ! str_ends_with($item['qty'], '+')) || ($delta < 0 && ! $bounded);
+    }
+
     private function stock(array $row): array
     {
         if (! is_bool($row['in_stock'] ?? null) || ! is_string($row['qty'] ?? null)

@@ -219,6 +219,34 @@ class IntellcomCatalogTest extends TestCase
         $importer->import(false);
     }
 
+    public function test_incompatible_warehouse_totals_cannot_confirm_availability(): void
+    {
+        $page = $this->response(1, '01234');
+        $page['meta']['total'] = 1;
+        $page['meta']['has_next'] = false;
+        $page['data'][0]['qty'] = '9';
+        Http::fakeSequence()->push(['data' => [['code' => 'tb']]])->push(['data' => []])->push($page);
+        Supplier::create(['name' => 'Intellcom Group']);
+        $catalog = app(IntellcomCatalog::class);
+        $catalog->refresh();
+        $report = app(IntellcomProductImporter::class)->import(false);
+        $this->assertSame(1, $report['stock_conflicts']);
+        $this->assertSame(0, $report['in_stock']);
+        $this->assertNull(SupplierProduct::sole()->in_stock);
+        $this->assertFalse(SupplierProduct::available()->exists());
+        $owner = User::factory()->create(['is_admin' => true]);
+        config(['cms.admin.email' => $owner->email]);
+        $this->actingAs($owner);
+        Livewire::test(IntellcomCatalogPage::class)->assertSee('საწყობების ჯამი')
+            ->set('onlyAvailable', true)->assertDontSee('01234');
+        $item = ['qty' => '10+', 'stock' => ['a' => ['qty' => '2.5'], 'b' => ['qty' => '7.49']]];
+        $this->assertTrue(IntellcomCatalog::stockConflict($item, ['a' => 1, 'b' => 2]));
+        $item['stock']['b']['qty'] = '7.50';
+        $this->assertFalse(IntellcomCatalog::stockConflict($item, ['a' => 1, 'b' => 2]));
+        $item['stock']['a']['qty'] = '1+';
+        $this->assertFalse(IntellcomCatalog::stockConflict($item, ['a' => 1, 'b' => 2]));
+    }
+
     public function test_eleven_pages_keep_warehouse_stock_and_both_prices_separate(): void
     {
         $time = now()->toIso8601String();
