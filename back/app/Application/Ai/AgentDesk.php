@@ -62,6 +62,16 @@ final class AgentDesk
 
     public const LANGUAGES = ['ka' => 'Georgian', 'en' => 'English', 'ru' => 'Russian'];
 
+    private const RUNS_PER_MINUTE = 20;
+
+    public static function secondsUntilCapacity(int $runs): int
+    {
+        $key = 'desk:actor:'.auth()->id();
+
+        return RateLimiter::remaining($key, self::RUNS_PER_MINUTE) >= $runs
+            ? 0 : max(1, RateLimiter::availableIn($key));
+    }
+
     public static function allowed(): bool
     {
         $user = auth()->user();
@@ -86,7 +96,7 @@ final class AgentDesk
 
         self::expireInterrupted();
         $actor = auth()->id();
-        abort_if(RateLimiter::hit("desk:actor:$actor", 60) > 20, 429);
+        abort_if(RateLimiter::hit("desk:actor:$actor", 60) > self::RUNS_PER_MINUTE, 429);
         $id = DB::table('agent_runs')->insertGetId([
             'agent' => $role, 'actor_id' => $actor, 'status' => 'running',
             'created_at' => now(), 'updated_at' => now(),

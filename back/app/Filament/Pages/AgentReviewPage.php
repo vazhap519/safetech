@@ -41,6 +41,9 @@ class AgentReviewPage extends Page
             'packageId' => ['required', 'integer', 'exists:service_packages,id'],
             'cameraCount' => ['required', 'integer', 'between:1,256'],
         ]);
+        if (! $this->hasCapacity(count(AgentDesk::TASKS))) {
+            return;
+        }
         $desk = app(AgentDesk::class);
         DB::transaction(function () use ($desk) {
             foreach (array_keys(AgentDesk::TASKS) as $role) {
@@ -148,8 +151,25 @@ class AgentReviewPage extends Page
         return AgentDesk::allowed();
     }
 
+    private function hasCapacity(int $runs): bool
+    {
+        abort_unless(static::canAccess(), 403);
+        $this->resetErrorBag('capacity');
+        $seconds = AgentDesk::secondsUntilCapacity($runs);
+        if ($seconds > 0) {
+            $this->addError('capacity', "წუთის ლიმიტი არასაკმარისია. სცადეთ ხელახლა {$seconds} წამში.");
+
+            return false;
+        }
+
+        return true;
+    }
+
     public function generate(bool $withModel = false): void
     {
+        if (! $this->hasCapacity(1)) {
+            return;
+        }
         app(AgentDesk::class)->run($this->role, $this->selection, $this->days, $withModel, $this->role === 'technical' ? $this->planId : null, $this->locale);
         $this->pendingOnly = false;
         $this->resetPage();

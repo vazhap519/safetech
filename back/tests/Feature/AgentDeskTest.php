@@ -240,6 +240,22 @@ class AgentDeskTest extends TestCase
         });
     }
 
+    public function test_batch_waits_for_capacity_without_spending_the_remaining_slots(): void
+    {
+        $this->admin();
+        Http::fake();
+        $panel = Livewire::test(AgentReviewPage::class)->set('role', 'management')
+            ->set('packageId', $this->package()->id)->assertSee('შეიქმნება 20 ანგარიში')
+            ->call('generate', false)->call('coordinate')->assertHasErrors(['capacity'])
+            ->assertSee('სცადეთ ხელახლა');
+        $this->assertDatabaseCount('agent_runs', 1);
+        $this->assertSame(0, AgentDesk::secondsUntilCapacity(19));
+        $this->travel(61)->seconds();
+        $panel->call('coordinate')->assertHasNoErrors()->call('generate', false)->assertHasErrors(['capacity']);
+        $this->assertDatabaseCount('agent_runs', 21);
+        Http::assertNothingSent();
+    }
+
     public function test_management_coordinates_twenty_local_reports_with_no_paid_requests(): void
     {
         $this->admin();

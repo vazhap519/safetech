@@ -1,5 +1,5 @@
 <x-filament-panels::page>
-    <x-filament::section heading="AI აგენტები · 20 როლი">
+    <x-filament::section heading="AI აგენტები · {{ count($roles) }} როლი">
         @if($failures || $overdue)
             <p role="alert" class="font-semibold">ბოლო 24 საათში წარუმატებელი გაშვებები — {{ $failures }}. ვადაგადაცილებული დავალებები — {{ $overdue }}.</p>
         @endif
@@ -74,7 +74,7 @@
     </x-filament::section>
     @if($role === 'management')
         <x-filament::section heading="ოცივე აგენტის ლოკალური შემოწმება">
-            <p>შეიქმნება ათი ანგარიში არჩეული პერიოდისთვის. კამერების რაოდენობა ხელით შეიყვანეთ. ფასი და შედარება დაეყრდნობა არჩეულ პაკეტს. მოდელთან მოთხოვნა არ გაიგზავნება.</p>
+            <p>შეიქმნება {{ count($roles) }} ანგარიში არჩეული პერიოდისთვის. კამერების რაოდენობა ხელით შეიყვანეთ. ფასი და შედარება დაეყრდნობა არჩეულ პაკეტს. მოდელთან მოთხოვნა არ გაიგზავნება.</p>
             <div class="grid gap-3 my-4 md:grid-cols-2">
                 <label>პაკეტის ID
                     <x-filament::input.wrapper><x-filament::input type="number" min="1" wire:model="packageId"/></x-filament::input.wrapper>
