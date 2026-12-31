@@ -263,7 +263,7 @@
                                                 href="{{ $link['url'] }}"
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                            >{{ $link['label'] }}@if($link['price'] !== null) ({{ number_format((float)$link['price'], 2) }}₾)@endif ↗</a>
+                                            >{{ \App\Support\Calculators\CctvSupplierDirectory::linkLabel($link) }} ↗</a>
                                         @endforeach
                                     </div>
                                 @endif

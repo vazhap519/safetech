@@ -90,6 +90,18 @@ final class CctvSupplierDirectory
         return array_values($linksBySupplier);
     }
 
+    public static function linkLabel(array $link): string
+    {
+        if ($link['price'] === null) {
+            return $link['label'];
+        }
+
+        $currency = strtoupper(trim((string) ($link['currency'] ?? '')));
+        $suffix = $currency === 'GEL' ? '₾' : ($currency === '' ? '' : ' '.$currency);
+
+        return $link['label'].' ('.number_format((float) $link['price'], 2).$suffix.')';
+    }
+
     public static function neotechUrlForKey(string $componentKey): ?string
     {
         return match ($componentKey) {

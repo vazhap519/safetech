@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\CctvEngineeringPage;
 use App\Filament\Pages\QuoteEnginePage;
+use App\Models\QuoteCatalogItem;
 use App\Models\Service;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Support\Calculators\CctvCompatibilityService;
 use App\Support\Calculators\CctvEngineeringCalculator;
@@ -264,7 +266,15 @@ class CctvCompatibilityAndSuppliersTest extends TestCase
 
     public function test_admin_pages_display_neotech_and_intellcom_links_while_client_text_hides_them(): void
     {
-        $this->seedCatalog();
+        $service = $this->seedCatalog();
+        $supplier = Supplier::create(['name' => 'QA Partner', 'is_active' => true]);
+        foreach (QuoteCatalogItem::where('service_id', $service->id)->where('component_key', 'like', 'ip-camera-%')->get() as $item) {
+            $item->supplierOffers()->create([
+                'supplier_id' => $supplier->id, 'product_url' => 'https://qa.example.test/camera',
+                'purchase_price' => 123.45, 'currency' => 'USD', 'exchange_rate' => 2.70,
+                'stock_quantity' => 10, 'is_active' => true,
+            ]);
+        }
 
         $admin = User::factory()->create(['is_admin' => true]);
         config()->set('cms.admin.email', $admin->email);
@@ -272,6 +282,8 @@ class CctvCompatibilityAndSuppliersTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('admin'));
 
         Livewire::test(CctvEngineeringPage::class)
+            ->assertSee('QA Partner (123.45 USD)')
+            ->assertDontSee('123.45₾')
             ->assertSee('https://shop.neotech.ge/', false)
             ->assertSee('https://www.intellcom.ge/', false)
             ->assertSee('გრძელვადიანი Online UPS', false)
@@ -285,11 +297,15 @@ class CctvCompatibilityAndSuppliersTest extends TestCase
             'cctv_cameras' => 5,
             'cctv_runtime' => 4,
         ])->test(QuoteEnginePage::class)
+            ->assertSee('QA Partner (123.45 USD)')
+            ->assertDontSee('123.45₾')
             ->assertSee('https://shop.neotech.ge/', false)
             ->assertSee('https://www.intellcom.ge/', false)
             ->assertSee('CCTV საინჟინრო კონტროლი', false);
 
         $clientText = $quotePage->instance()->clientText();
+        $this->assertStringNotContainsString('QA Partner', $clientText);
+        $this->assertStringNotContainsString('123.45 USD', $clientText);
         $this->assertStringNotContainsString('neotech.ge', mb_strtolower($clientText));
         $this->assertStringNotContainsString('intellcom.ge', mb_strtolower($clientText));
     }
