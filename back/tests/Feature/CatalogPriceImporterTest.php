@@ -32,13 +32,21 @@ class CatalogPriceImporterTest extends TestCase
                 'zero-test,100,1,20,1,0,',
                 'zero-test,100,1,20,1,1,2027-02-29',
                 'zero-test,100,,,1,,',
+                'zero-test,1e999,1,1,1,1,',
+                'zero-test,100,0.0000001,1,1,1,',
+                'zero-test,100,1,10000,1,1,',
+                'zero-test,100,1,1,10000000000,1,',
+                'zero-test,100,1,1,1,0.001,',
+                'zero-test,100.001,1,1,1,1,',
+                'zero-test,9999999999.99,1e-6,9999.99,0.01,0.01,',
             ]));
             $preview = $importer->preview($path, 'csv');
         } finally {
             unlink($path);
         }
         $this->assertSame('0', $preview['rows'][0]['data']['markup_percentage']);
-        $this->assertSame(3, $preview['invalid']);
+        $this->assertSame(9, $preview['invalid']);
+        $this->assertSame([], $preview['rows'][11]['errors']);
         $this->assertSame('60', $preview['rows'][4]['data']['markup_percentage']);
         $batch = $importer->importWithHistory([$preview['rows'][0]]);
         $this->assertSame('0.00', $item->refresh()->markup_percentage);

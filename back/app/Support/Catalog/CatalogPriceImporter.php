@@ -312,6 +312,21 @@ final class CatalogPriceImporter
         return true;
     }
 
+    // Check decimal places before float conversion, including scientific notation from XLSX.
+    private function fitsDecimal(string $value, int $precision, int $scale): bool
+    {
+        if (! is_numeric($value) || ! is_finite((float) $value) || (float) $value < 0 || (float) $value >= 10 ** ($precision - $scale)) {
+            return false;
+        }
+
+        [$mantissa, $exponent] = array_pad(explode('e', strtolower($value)), 2, '0');
+        $fraction = explode('.', $mantissa, 2)[1] ?? '';
+        $digits = str_replace('.', '', ltrim($mantissa, '+-'));
+        $trailingZeros = strlen($digits) - strlen(rtrim($digits, '0'));
+
+        return $trailingZeros === strlen($digits) || (int) $exponent >= strlen($fraction) - $trailingZeros - $scale;
+    }
+
     /** @param array<string, string> $data @return array<string, mixed> */
     private function validateRow(array $data, int $line): array
     {
@@ -331,16 +346,16 @@ final class CatalogPriceImporter
         if (! in_array($data['currency'], ['GEL', 'USD', 'EUR', 'GBP', 'TRY', 'CNY'], true)) {
             $errors[] = 'ვალუტა არ არის მხარდაჭერილი';
         }
-        if (! is_numeric($data['exchange_rate']) || (float) $data['exchange_rate'] <= 0) {
+        if (! $this->fitsDecimal($data['exchange_rate'], 12, 6) || (float) $data['exchange_rate'] <= 0) {
             $errors[] = 'exchange_rate უნდა იყოს ნულზე მეტი რიცხვი';
         }
         foreach (['markup_percentage'] as $field) {
-            if (! is_numeric($data[$field]) || (float) $data[$field] < 0) {
-                $errors[] = "{$field} უნდა იყოს დადებითი რიცხვი";
+            if (! $this->fitsDecimal($data[$field], 6, 2)) {
+                $errors[] = "{$field} უნდა იყოს 0-დან 9999.99-მდე, მაქსიმუმ 2 ათწილადით";
             }
         }
         foreach (['purchase_price', 'sale_price', 'stock_quantity'] as $field) {
-            if ($data[$field] !== '' && (! is_numeric($data[$field]) || (float) $data[$field] < 0)) {
+            if ($data[$field] !== '' && ! $this->fitsDecimal($data[$field], 12, 2)) {
                 $errors[] = "{$field} არასწორია";
             }
         }
@@ -352,7 +367,7 @@ final class CatalogPriceImporter
         if ($this->booleanValue($data['offer_only']) && ($data['supplier'] === '' || $data['purchase_price'] === '')) {
             $errors[] = 'offer_only სტრიქონს supplier და purchase_price სჭირდება';
         }
-        if (! is_numeric($data['minimum_order_quantity']) || (float) $data['minimum_order_quantity'] <= 0) {
+        if (! $this->fitsDecimal($data['minimum_order_quantity'], 12, 2) || (float) $data['minimum_order_quantity'] <= 0) {
             $errors[] = 'minimum_order_quantity უნდა იყოს ნულზე მეტი';
         }
         if ($data['lead_time_days'] !== '' && (! ctype_digit($data['lead_time_days']) || (int) $data['lead_time_days'] < 0)) {
