@@ -250,6 +250,8 @@ class AgentDeskTest extends TestCase
             ->assertSee('სცადეთ ხელახლა');
         $this->assertDatabaseCount('agent_runs', 1);
         $this->assertSame(0, AgentDesk::secondsUntilCapacity(19));
+        $this->assertSame(1, Cache::store('database')->get('desk:actor:'.auth()->id()));
+        $this->assertGreaterThan(0, AgentDesk::secondsUntilCapacity(20));
         $this->travel(61)->seconds();
         $panel->call('coordinate')->assertHasNoErrors()->call('generate', false)->assertHasErrors(['capacity']);
         $this->assertDatabaseCount('agent_runs', 21);
@@ -325,6 +327,25 @@ class AgentDeskTest extends TestCase
         $this->assertDatabaseHas('agent_runs', ['id' => $blocked, 'error_code' => 'daily_limit']);
         Http::assertSentCount(1);
         $this->assertSame(0, AgentDesk::expireInterrupted());
+    }
+
+    public function test_separate_local_caches_respect_the_shared_database_reservation(): void
+    {
+        $desk = $this->admin();
+        Http::preventStrayRequests();
+        Http::fake(['api.openai.com/*' => Http::response($this->answer('Draft'))]);
+        $lock = Cache::store('database')->lock('desk:shared-reserve', 10);
+        $this->assertTrue($lock->get());
+        try {
+            $id = $desk->run('sales', 1, 7, true);
+            Http::assertNothingSent();
+            $this->assertDatabaseHas('agent_runs', ['id' => $id, 'error_code' => 'budget_busy', 'model' => null]);
+        } finally {
+            $lock->release();
+        }
+        $id = $desk->run('sales', 1, 7, true);
+        $this->assertDatabaseHas('agent_runs', ['id' => $id, 'status' => 'pending']);
+        Http::assertSentCount(1);
     }
 
     public function test_busy_shared_budget_lock_never_dispatches_an_unreserved_call(): void

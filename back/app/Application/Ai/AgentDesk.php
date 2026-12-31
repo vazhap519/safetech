@@ -4,6 +4,7 @@ namespace App\Application\Ai;
 
 use App\Models\User;
 use Filament\Facades\Filament;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -64,12 +65,29 @@ final class AgentDesk
 
     private const RUNS_PER_MINUTE = 20;
 
+    private static function actorLimiter(): \Illuminate\Cache\RateLimiter
+    {
+        return new \Illuminate\Cache\RateLimiter(Cache::store('database'));
+    }
+
+    private static function recordAttempt(int $actor): int
+    {
+        // SQLite can be busy upgrading a read transaction to a write. Only
+        // retry the counter, never report creation or provider dispatch.
+        return retry(4, fn () => self::actorLimiter()->hit("desk:actor:$actor", 60), 25,
+            fn (Throwable $error) => $error instanceof QueryException
+                && ($error->errorInfo[1] ?? null) === 5
+                && str_contains($error->getMessage(), 'database is locked'));
+    }
+
     public static function secondsUntilCapacity(int $runs): int
     {
         $key = 'desk:actor:'.auth()->id();
 
-        return RateLimiter::remaining($key, self::RUNS_PER_MINUTE) >= $runs
-            ? 0 : max(1, RateLimiter::availableIn($key));
+        $limiter = self::actorLimiter();
+
+        return $limiter->remaining($key, self::RUNS_PER_MINUTE) >= $runs
+            ? 0 : max(1, $limiter->availableIn($key));
     }
 
     public static function allowed(): bool
@@ -96,7 +114,7 @@ final class AgentDesk
 
         self::expireInterrupted();
         $actor = auth()->id();
-        abort_if(RateLimiter::hit("desk:actor:$actor", 60) > self::RUNS_PER_MINUTE, 429);
+        abort_if(self::recordAttempt($actor) > self::RUNS_PER_MINUTE, 429);
         $id = DB::table('agent_runs')->insertGetId([
             'agent' => $role, 'actor_id' => $actor, 'status' => 'running',
             'created_at' => now(), 'updated_at' => now(),
@@ -127,7 +145,7 @@ final class AgentDesk
                 }
                 $stage = 'budget_busy';
                 $model = config('services.openai.model');
-                $reserved = Cache::lock('desk:reserve', 10)->get(function () use ($id, $limit, $model, &$stage) {
+                $reserve = function () use ($id, $limit, $model, &$stage) {
                     $stage = 'daily_limit';
                     $used = DB::table('agent_runs')->where('created_at', '>=', today())->whereNotNull('model')->count();
                     if ($used >= $limit || blank($model)) {
@@ -137,7 +155,12 @@ final class AgentDesk
                     return DB::table('agent_runs')->where('id', $id)->where('status', 'running')
                         ->where('created_at', '>=', today())->whereNull('model')
                         ->update(['model' => $model, 'updated_at' => now()]) === 1;
-                });
+                };
+                // Nodes may have independent local caches. Serialize the count and
+                // reservation in the shared database before any model request.
+                $reserved = Cache::lock('desk:reserve', 10)->get(
+                    fn () => Cache::store('database')->lock('desk:shared-reserve', 10)->get($reserve)
+                );
                 if (! $reserved) {
                     throw new RuntimeException;
                 }
