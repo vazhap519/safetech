@@ -4,14 +4,46 @@ namespace Tests\Feature;
 
 use App\Events\LeadCreated;
 use App\Models\Service;
+use App\Notifications\NewContactLeadNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class ContactLeadIdempotencyTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_receiver_stores_one_lead_after_lost_acknowledgement_and_form_replay(): void
+    {
+        config(['queue.default' => 'sync', 'leads.notification_email' => 'qa@example.org',
+            'leads.high_priority_email' => '', 'leads.telegram.bot_token' => '',
+            'leads.crm_webhook_url' => 'https://crm.example.test/leads']);
+        Notification::fake();
+        Http::preventStrayRequests();
+        $receiver = new \PDO('sqlite::memory:');
+        $receiver->exec('CREATE TABLE inbox (delivery_key TEXT PRIMARY KEY, lead_id INTEGER NOT NULL)');
+        $attempts = 0;
+        Http::fake(['crm.example.test/*' => function ($request) use ($receiver, &$attempts) {
+            $key = $request->header('Idempotency-Key')[0] ?? '';
+            $this->assertNotEmpty($key);
+            $receiver->prepare('INSERT INTO inbox VALUES (?, ?) ON CONFLICT(delivery_key) DO NOTHING')
+                ->execute([$key, $request['id']]);
+
+            return Http::response([], ++$attempts === 1 ? 503 : 200);
+        }]);
+        $payload = $this->payload($this->publishedService());
+        $headers = ['Idempotency-Key' => 'receiver-test-12345678'];
+        $id = $this->withHeaders($headers)->postJson('/api/contact-leads', $payload)->assertCreated()->json('data.id');
+        Cache::flush();
+        $this->withHeaders($headers)->postJson('/api/contact-leads', $payload)->assertOk()->assertJsonPath('data.replayed', true);
+        $this->assertDatabaseCount('contact_leads', 1);
+        $this->assertSame(2, $attempts);
+        $this->assertEquals([$id], $receiver->query('SELECT lead_id FROM inbox')->fetchAll(\PDO::FETCH_COLUMN));
+        Notification::assertSentOnDemandTimes(NewContactLeadNotification::class, 1);
+    }
 
     public function test_retrying_the_same_submission_key_creates_only_one_lead_and_one_event(): void
     {
