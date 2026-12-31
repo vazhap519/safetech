@@ -20,3 +20,10 @@ A. ინვოისის სტატუსი, გაუქმების �
 ## 2026-12-31 00:28 Asia/Tbilisi • improvement/full-audit
 
 A03a. 84220cd IntellcomCatalogTest.php და 8b17b58 IntellcomCatalog.php. [Quality 1519](https://github.com/vazhap519/safetech/actions/runs/52833441743) 3/3, php artisan test — 493 ტესტი, 10752 შემოწმება. 11 გვერდის იმიტაციაში 1060 პროდუქტისთვის შემოწმდა საცალო და შიდა ფასები, რაოდენობა და მეორე საწყობის მიუწვდომლობა. განმეორებული საწყობის წინააღმდეგობრივი მარაგი არ ანაცვლებს ბოლო ასლს. ცოცხალი კატალოგისა და კლიენტის PDF-ის შემოწმება ცალკე რჩება. B04 წყარო ჯერ დაუდასტურებელია. [შემდეგი ნაბიჯი](CHECKPOINT.md).
+
+## 2026-12-31 · სამუშაო განშტოება
+
+- 1521–1522. SupplierCheck, SupplierOffer, QuoteCatalogItemResource, IntellcomCatalog, Estimate, EstimateResource, invoices კონფიგურაცია და estimates-ის ორივე PDF შაბლონი. ფასის, ვადის, მყიდველის, მარაგისა და ფოტოების რეგრესიული ტესტები.
+- 2df7425 და 3cc56cc. AgentFacts და AgentDeskTest. შესაბამისი როლების ცალკე შემოწმება და რაოდენობრივი მაჩვენებლები.
+- b99847c–40c7f2c. IntellcomProductDetails, intellcom-details.blade.php, SupplierProduct, არსებული 000002 მიგრაცია, IntellcomProductImporter, IntellcomCatalogTest.
+- e3c0e35–50e1c97. SupplierProducts-ის ორი გვერდი, ფორმა, ცხრილი, რესურსი და ინტეგრაციის ტესტი. შექმნის აკრძალული მოქმედებისთვის ცალკე მარშრუტი არ დამატებულა.
