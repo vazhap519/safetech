@@ -50,6 +50,8 @@ final class EquipmentCatalog
             '16121' => 8, '17842' => 8, '19983' => 1, '21513' => 1, '05099' => 305, '19050' => 1,
         ]];
         $checks = SupplierCheck::latest();
+        $today = now('Asia/Tbilisi');
+        $validDates = array_map(fn (int $days) => $today->copy()->subDays($days)->toDateString(), range(0, 7));
         foreach (self::PARTS as $code => $part) {
             $entries[$code] = ['', [$code => $part[0] === 'low-voltage-cabling' ? 305 : 1]];
         }
@@ -66,8 +68,13 @@ final class EquipmentCatalog
             foreach ($quantities as $code => $quantity) {
                 $part = self::PARTS[$code];
                 $check = $checks[$code] ?? null;
-                $checked[] = $check['date'] ?? '2026-12-18';
-                if ($check && (! $check['available'] || $check['tetri'] !== $part[2])) {
+                $checkedAt = $check === null ? '2026-12-18' : ($check['date'] ?? null);
+                if (! in_array($checkedAt, $validDates, true)) {
+                    $current = false;
+                } else {
+                    $checked[] = $checkedAt;
+                }
+                if ($check !== null && (($check['available'] ?? null) !== true || ($check['tetri'] ?? null) !== $part[2])) {
                     $current = false;
                 }
                 $line = $quantity * $part[2];
@@ -101,8 +108,7 @@ final class EquipmentCatalog
                 ][$lang];
             }
 
-            $date = min($checked);
-            $current = $current && $date >= now('Asia/Tbilisi')->subDays(7)->toDateString();
+            $date = $current ? min($checked) : null;
             if (! $current) {
                 foreach ($items as &$item) {
                     $item['unitPrice'] = $item['lineTotal'] = null;

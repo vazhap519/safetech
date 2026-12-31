@@ -35,6 +35,21 @@ final class EquipmentCheckTest extends TestCase
         $this->assertSame(310100, SupplierCheck::read('კოდი: 17193 3,101 00 ₾ გაყიდვაშია', '17193')['tetri']);
     }
 
+    public function test_each_component_must_have_a_valid_non_future_check_before_quoting(): void
+    {
+        $this->travelTo(now('Asia/Tbilisi')->setDate(2026, 12, 19)->startOfDay());
+        $archive = fn () => collect(EquipmentCatalog::listings('ka'))->firstWhere('slug', 'equipment-standard-4-archive');
+        $valid = ['available' => true, 'tetri' => 132, 'date' => '2026-12-19'];
+        Cache::put('supplier:v1:05099', $valid);
+        $this->assertEquals(2906.60, $archive()['price']['amount']);
+        foreach ([['date' => '2026-12-20'], ['date' => '2026-12-18xxx'], ['date' => null], ['available' => 'false']] as $bad) {
+            Cache::put('supplier:v1:05099', $bad + $valid);
+            $offer = $archive();
+            $this->assertNull($offer['price']['amount']);
+            $this->assertNull($offer['items'][4]['unitPrice']);
+        }
+    }
+
     public function test_changed_and_expired_prices_never_leak_into_kits(): void
     {
         $this->travelTo(now()->setDate(2026, 12, 19));
