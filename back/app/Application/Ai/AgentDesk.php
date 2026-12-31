@@ -74,7 +74,9 @@ final class AgentDesk
     {
         // SQLite can be busy upgrading a read transaction to a write. Only
         // retry the counter, never report creation or provider dispatch.
-        return retry(4, fn () => self::sharedLimiter()->hit($key, $seconds), 25,
+        // Stagger workers so simultaneous retries do not collide at fixed intervals.
+        return retry(8, fn () => self::sharedLimiter()->hit($key, $seconds),
+            fn (int $attempt): int => random_int(10, min(160, 20 * $attempt)),
             fn (Throwable $error) => $error instanceof QueryException
                 && ($error->errorInfo[1] ?? null) === 5
                 && str_contains($error->getMessage(), 'database is locked'));

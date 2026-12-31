@@ -17,6 +17,7 @@ use App\Models\TeamMember;
 use App\Models\User;
 use App\Support\Calculators\CctvEngineeringCalculator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -407,6 +408,27 @@ class AgentDeskTest extends TestCase
         $this->assertEquals(100, $item->fresh()->sale_price);
         $this->expectException(HttpException::class);
         $desk->review($id, false);
+    }
+
+    public function test_transient_sqlite_contention_does_not_duplicate_agent_work(): void
+    {
+        $desk = $this->admin();
+        Http::fake(['api.openai.com/*' => Http::response($this->answer('Local draft'))]);
+        $busy = 0;
+        DB::connection()->beforeExecuting(function ($sql, $bindings) use (&$busy) {
+            if ($busy < 5 && str_starts_with($sql, 'insert or ignore into "cache"') && str_contains(implode(' ', $bindings), 'desk:actor:')) {
+                $busy++;
+                $cause = new \PDOException('database is locked');
+                $cause->errorInfo = ['HY000', 5, 'database is locked'];
+                throw new QueryException('sqlite', $sql, $bindings, $cause);
+            }
+        });
+
+        $id = $desk->run('sales', 1, 1, true);
+        $this->assertSame(5, $busy);
+        $this->assertDatabaseCount('agent_runs', 1);
+        $this->assertDatabaseHas('agent_runs', ['id' => $id, 'status' => 'pending']);
+        Http::assertSentCount(1);
     }
 
     public function test_failure_pause_survives_switching_local_caches_and_expires(): void
