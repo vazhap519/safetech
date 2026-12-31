@@ -160,12 +160,22 @@ class IntellcomCatalogTest extends TestCase
         config(['cms.admin.email' => $owner->email]);
         $this->actingAs($owner);
         Livewire::test(ListSupplierProducts::class)
+            ->assertTableColumnStateSet('purchase_price', '0.67', $item)
+            ->assertTableColumnStateSet('retail_price', '1.01', $order)
             ->assertCanSeeTableRecords([$item, $order])->filterTable('available')
             ->assertCanSeeTableRecords([$item])->assertCanNotSeeTableRecords([$order]);
         Livewire::test(EditSupplierProduct::class, ['record' => $item->getRouteKey()])
             ->fillForm(['description' => 'Manual note', 'purchase_price' => '99', 'retail_price' => '98'])
             ->call('save')->assertHasNoFormErrors();
         $this->assertSame('Manual note', $item->refresh()->description);
+        $this->travel(2)->hours();
+        Livewire::test(ListSupplierProducts::class)
+            ->assertTableColumnStateSet('purchase_price', null, $item)
+            ->assertTableColumnStateSet('retail_price', null, $order)
+            ->assertTableColumnStateSet('stock_label', 'გადასამოწმებელია', $item);
+        Livewire::test(EditSupplierProduct::class, ['record' => $order->getRouteKey()])
+            ->assertFormSet(['purchase_price' => null, 'retail_price' => null, 'stock_label' => null]);
+        $this->assertSame('1.01', $order->refresh()->retail_price);
         $this->assertSame('0.67', $item->purchase_price);
         $this->assertNull($item->retail_price);
     }

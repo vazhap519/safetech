@@ -42,16 +42,16 @@ class SupplierProductsTable
                 TextColumn::make('name')->label('პროდუქტი')->searchable()->wrap()->limit(85)
                     ->description(fn (SupplierProduct $record) => trim($record->brand.' '.$record->model)),
                 app(IntellcomProductDetails::class)->column(),
-                TextColumn::make('purchase_price')->label('სადილერო · შიდა')
+                TextColumn::make('purchase_price')->state(fn (SupplierProduct $record) => $record->hasCurrentSource() ? $record->purchase_price : null)->label('სადილერო · შიდა')
                     ->money(fn (SupplierProduct $record) => $record->currency)->placeholder('უცნობია')->sortable(),
-                TextColumn::make('retail_price')->label('მომწოდებლის საცალო')
+                TextColumn::make('retail_price')->state(fn (SupplierProduct $record) => $record->hasCurrentSource() ? $record->retail_price : null)->label('მომწოდებლის საცალო')
                     ->money(fn (SupplierProduct $record) => $record->currency)->placeholder('მოთხოვნით')->sortable(),
                 TextColumn::make('stock_label')->label('მარაგი')->badge()
                     ->state(function (SupplierProduct $record): string {
                         if (! $record->source_present || ! $record->is_active || ! $record->supplier?->is_active) {
                             return 'არააქტიური';
                         }
-                        if (! $record->last_synced_at?->between(now()->subHour(), now()->addMinutes(5))) {
+                        if (! $record->hasCurrentSource()) {
                             return 'გადასამოწმებელია';
                         }
                         if ($record->by_order) {

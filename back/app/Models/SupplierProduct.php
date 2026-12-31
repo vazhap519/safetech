@@ -41,6 +41,14 @@ class SupplierProduct extends Model
         return $this->belongsTo(Supplier::class);
     }
 
+    public function hasCurrentSource(): bool
+    {
+        $at = now()->startOfSecond();
+
+        return $this->source_present && $this->is_active && $this->supplier?->is_active
+            && $this->last_synced_at?->between($at->copy()->subHour(), $at->copy()->addMinutes(5));
+    }
+
     public function scopeAvailable(Builder $query): Builder
     {
         $at = now();
