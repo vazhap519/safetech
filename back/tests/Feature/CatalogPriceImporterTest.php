@@ -415,6 +415,18 @@ class CatalogPriceImporterTest extends TestCase
         $importer = app(CatalogPriceImporter::class);
         $preview = $importer->preview($path, 'csv');
         $this->assertSame(2, $preview['valid']);
+        file_put_contents($path, "\ncamera-offer-import,offer-import-test,vendor usd,80,USD,2.70,20,1,1,1,3,2027-12-31", FILE_APPEND);
+        $duplicate = $importer->preview($path, 'csv');
+        $this->assertSame(2, $duplicate['invalid']);
+        $this->assertSame([], $duplicate['rows'][1]['errors']);
+        $this->assertStringContainsString('2, 4', implode(' ', $duplicate['rows'][0]['errors']));
+        try {
+            $importer->import($duplicate['rows']);
+            $this->fail('Duplicate supplier quote was accepted');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('იმპორტამდე', $exception->getMessage());
+        }
+        $this->assertDatabaseCount('supplier_offers', 0);
         $batch = $importer->importWithHistory($preview['rows'], 'supplier-offers.csv');
 
         $this->assertSame(2, SupplierOffer::query()->count());

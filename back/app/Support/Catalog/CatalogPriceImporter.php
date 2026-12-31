@@ -64,6 +64,8 @@ final class CatalogPriceImporter
             $rows[] = $this->validateRow($data, $offset + 2, preview: true);
         }
 
+        $this->flagDuplicateOffers($rows);
+
         return [
             'rows' => $rows,
             'valid' => count(array_filter($rows, fn (array $row): bool => $row['errors'] === [])),
@@ -87,6 +89,7 @@ final class CatalogPriceImporter
             (int) ($row['line'] ?? 0),
         ) + ['revision' => $row['revision'] ?? null])->all();
 
+        $this->flagDuplicateOffers($validatedRows);
         if (collect($validatedRows)->contains(fn (array $row): bool => $row['errors'] !== [])) {
             throw new RuntimeException('იმპორტამდე ყველა შეცდომა უნდა გამოსწორდეს.');
         }
@@ -347,6 +350,31 @@ final class CatalogPriceImporter
         $trailingZeros = strlen($digits) - strlen(rtrim($digits, '0'));
 
         return $trailingZeros === strlen($digits) || (int) $exponent >= strlen($fraction) - $trailingZeros - $scale;
+    }
+
+    /** @param array<int, array<string, mixed>> $rows */
+    private function flagDuplicateOffers(array &$rows): void
+    {
+        $groups = [];
+        foreach ($rows as $index => $row) {
+            $data = $row['data'];
+            if ($row['item_id'] === null || $data['supplier'] === '' || $data['purchase_price'] === ''
+                || $this->booleanValue($data['catalog_only'])) {
+                continue;
+            }
+            // SupplierOffer has one record per catalog item and supplier.
+            $groups[$row['item_id'].'|'.mb_strtolower($data['supplier'])][$index] = $row['line'];
+        }
+        foreach ($groups as $lines) {
+            if (count($lines) < 2) {
+                continue;
+            }
+            $message = 'ერთი მომწოდებლის შეთავაზება მეორდება. სტრიქონები '.implode(', ', array_slice($lines, 0, 5))
+                .(count($lines) > 5 ? '…' : '');
+            foreach ($lines as $index => $line) {
+                $rows[$index]['errors'][] = $message;
+            }
+        }
     }
 
     private function missingSupplierFields(QuoteCatalogItem $item, array $columns): array
