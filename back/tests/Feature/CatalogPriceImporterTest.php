@@ -18,6 +18,44 @@ class CatalogPriceImporterTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_supplier_switch_cannot_carry_over_old_cost_currency_or_stock(): void
+    {
+        $service = Service::create(['name' => 'QA', 'title' => 'QA', 'slug' => 'switch', 'description' => 'QA', 'is_published' => true]);
+        $supplier = Supplier::create(['name' => 'Original']);
+        $item = QuoteCatalogItem::create(['service_id' => $service->id, 'component_key' => 'switch', 'category' => 'network',
+            'name' => 'Switch', 'supplier_id' => $supplier->id, 'purchase_price' => 20, 'currency' => 'USD',
+            'exchange_rate' => 2.7, 'stock_quantity' => 9, 'is_active' => true]);
+        $path = tempnam(sys_get_temp_dir(), 'supplier-');
+        $importer = app(CatalogPriceImporter::class);
+        try {
+            foreach ([
+                "component_key,supplier,purchase_price,stock\nswitch,New,25,8",
+                "component_key,supplier,purchase_price,currency\nswitch,New,25,GEL",
+                "component_key,supplier,currency,stock\nswitch,New,GEL,8",
+            ] as $csv) {
+                file_put_contents($path, $csv);
+                $preview = $importer->preview($path, 'csv');
+                $this->assertSame(1, $preview['invalid']);
+                try {
+                    $importer->import($preview['rows']);
+                    $this->fail('Incomplete supplier switch was accepted');
+                } catch (\RuntimeException $exception) {
+                    $this->assertStringContainsString('იმპორტამდე', $exception->getMessage());
+                }
+            }
+            $this->assertSame($supplier->id, $item->refresh()->supplier_id);
+            $this->assertDatabaseCount('suppliers', 1);
+            file_put_contents($path, "component_key,supplier,purchase_price,currency,stock\nswitch,New,25,GEL,0");
+            $importer->import($importer->preview($path, 'csv')['rows']);
+            $this->assertSame('New', $item->refresh()->supplier);
+            $this->assertSame('0.00', $item->stock_quantity);
+            $this->assertSame('1.000000', $item->exchange_rate);
+            $this->assertSame('25.00', $item->purchase_price);
+        } finally {
+            unlink($path);
+        }
+    }
+
     public function test_stale_preview_rolls_back_the_whole_file_after_price_or_offer_edits(): void
     {
         $service = Service::create(['name' => 'QA', 'title' => 'QA', 'slug' => 'stale', 'description' => 'QA', 'is_published' => true]);

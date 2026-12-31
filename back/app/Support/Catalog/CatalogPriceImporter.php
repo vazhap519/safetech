@@ -139,6 +139,11 @@ final class CatalogPriceImporter
                     ], $fields));
                 }
                 if (! $this->booleanValue($data['offer_only'])) {
+                    // Prior rows in this same file may have switched the supplier.
+                    if ($supplier && $item->supplier_id !== $supplier->getKey()
+                        && $this->missingSupplierFields($item, $row['columns'])) {
+                        throw new RuntimeException('მომწოდებლის შეცვლისთვის მონაცემები არასრულია.');
+                    }
                     $item->update(array_intersect_key([
                         'supplier_id' => $supplier?->getKey(),
                         'supplier' => $supplier?->name,
@@ -344,6 +349,22 @@ final class CatalogPriceImporter
         return $trailingZeros === strlen($digits) || (int) $exponent >= strlen($fraction) - $trailingZeros - $scale;
     }
 
+    private function missingSupplierFields(QuoteCatalogItem $item, array $columns): array
+    {
+        $required = [];
+        if ($item->purchase_price !== null) {
+            $required[] = 'purchase_price';
+        }
+        if ($item->currency !== 'GEL' || (float) $item->exchange_rate !== 1.0) {
+            $required[] = 'currency';
+        }
+        if ($item->stock_quantity !== null) {
+            $required[] = 'stock_quantity';
+        }
+
+        return array_diff($required, $columns);
+    }
+
     private function revision(QuoteCatalogItem $item, array $offers): string
     {
         $fields = [...self::SNAPSHOT_FIELDS, 'id', 'service_id', 'component_key', 'name', 'is_active'];
@@ -431,6 +452,15 @@ final class CatalogPriceImporter
             $errors[] = 'კომპონენტი ვერ მოიძებნა';
         } elseif ($matches->count() > 1) {
             $errors[] = 'component_key რამდენიმე სერვისშია — მიუთითეთ service_slug';
+        }
+
+        if ($matches->count() === 1 && $data['supplier'] !== '' && ! $this->booleanValue($data['offer_only'])) {
+            $item = $matches->first();
+            $current = $item->supplierRelation?->name ?? $item->supplier;
+            if (mb_strtolower((string) $current) !== mb_strtolower($data['supplier'])
+                && ($missing = $this->missingSupplierFields($item, $columns))) {
+                $errors[] = 'მომწოდებლის შეცვლისას მიუთითეთ '.implode(', ', $missing);
+            }
         }
 
         return [
