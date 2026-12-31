@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\IntellcomCatalogPage;
-use App\Filament\Resources\QuoteCatalogItemResource\Pages\ListQuoteCatalogItems;
+use App\Filament\Resources\SupplierProducts\Pages\EditSupplierProduct;
+use App\Filament\Resources\SupplierProducts\Pages\ListSupplierProducts;
+use App\Filament\Resources\SupplierProducts\SupplierProductResource;
 use App\Models\Supplier;
 use App\Models\SupplierProduct;
 use App\Models\User;
@@ -113,8 +115,8 @@ class IntellcomCatalogTest extends TestCase
             $this->actingAs($owner);
             $state = $details->details($record);
             Filament::setCurrentPanel(Filament::getPanel('admin'));
-            $table = Livewire::test(ListQuoteCatalogItems::class)->instance()->getTable();
-            $table->query(SupplierProduct::query())->columns([$details->column()]);
+            $table = Livewire::test(ListSupplierProducts::class)->assertSuccessful()
+                ->assertSee('FTP cable')->assertSee('305 მ')->assertDontSee('sig=demo')->instance()->getTable();
             $this->assertSame($state, $table->getColumn('intellcom_details')->record($record)->getState());
             $this->assertSame(['thumbnail', 'description', 'features'], array_keys($state));
             $this->assertSame('FTP cable', $state['description']);
@@ -140,6 +142,32 @@ class IntellcomCatalogTest extends TestCase
         } finally {
             File::delete(storage_path('app/intellcom/photos/'.hash('sha256', $this->key).'.jpg'));
         }
+    }
+
+    public function test_supplier_panel_filters_available_rows_and_limits_edits_to_manual_fields(): void
+    {
+        $this->sequence();
+        Supplier::create(['name' => 'Intellcom Group']);
+        app(IntellcomCatalog::class)->refresh();
+        app(IntellcomProductImporter::class)->import(false);
+        $item = SupplierProduct::available()->sole();
+        $order = SupplierProduct::where('by_order', true)->sole();
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $this->actingAs(User::factory()->create(['is_admin' => false]));
+        $this->assertFalse(SupplierProductResource::canViewAny());
+        $this->assertFalse(SupplierProductResource::canEdit($item));
+        $owner = User::factory()->create(['is_admin' => true]);
+        config(['cms.admin.email' => $owner->email]);
+        $this->actingAs($owner);
+        Livewire::test(ListSupplierProducts::class)
+            ->assertCanSeeTableRecords([$item, $order])->filterTable('available')
+            ->assertCanSeeTableRecords([$item])->assertCanNotSeeTableRecords([$order]);
+        Livewire::test(EditSupplierProduct::class, ['record' => $item->getRouteKey()])
+            ->fillForm(['description' => 'Manual note', 'purchase_price' => '99', 'retail_price' => '98'])
+            ->call('save')->assertHasNoFormErrors();
+        $this->assertSame('Manual note', $item->refresh()->description);
+        $this->assertSame('0.67', $item->purchase_price);
+        $this->assertNull($item->retail_price);
     }
 
     public function test_supplier_sync_separates_order_only_stock_and_keeps_local_edits(): void
