@@ -18,6 +18,35 @@ class CatalogPriceImporterTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_currency_changes_cannot_reuse_an_unrelated_exchange_rate(): void
+    {
+        $service = Service::create(['name' => 'FX', 'title' => 'FX', 'slug' => 'fx', 'description' => 'FX', 'is_published' => true]);
+        $item = QuoteCatalogItem::create(['service_id' => $service->id, 'component_key' => 'fx', 'category' => 'network',
+            'name' => 'FX', 'currency' => 'USD', 'exchange_rate' => 2.7, 'purchase_price' => 100, 'markup_percentage' => 20, 'is_active' => true]);
+        $importer = app(CatalogPriceImporter::class);
+        $path = tempnam(sys_get_temp_dir(), 'currency-');
+        try {
+            file_put_contents($path, "component_key,currency,purchase_price\nfx,GEL,100\nfx,EUR,100\n");
+            $preview = $importer->preview($path, 'csv');
+            $batch = $importer->importWithHistory([$preview['rows'][0]]);
+            $this->assertSame(120.0, $item->refresh()->effectiveSalePrice());
+            $this->assertSame('1.000000', $item->exchange_rate);
+            $this->assertSame(1, $preview['invalid']);
+            $importer->rollback($batch);
+            $this->assertSame(324.0, $item->refresh()->effectiveSalePrice());
+            file_put_contents($path, "component_key,exchange_rate\nfx,3.1\n");
+            $this->assertSame(1, $importer->preview($path, 'csv')['invalid']);
+
+            file_put_contents($path, "component_key,currency,exchange_rate\nfx,EUR,\nfx,GEL,2.7\nfx,EUR,3.1\n");
+            $preview = $importer->preview($path, 'csv');
+            $this->assertSame(2, $preview['invalid']);
+            $this->expectException(\RuntimeException::class);
+            $importer->import([$preview['rows'][0]]);
+        } finally {
+            unlink($path);
+        }
+    }
+
     public function test_partial_files_preserve_omitted_catalog_and_offer_fields(): void
     {
         $service = Service::create(['name' => 'QA', 'title' => 'QA', 'slug' => 'partial', 'description' => 'QA', 'is_published' => true]);
@@ -63,19 +92,19 @@ class CatalogPriceImporterTest extends TestCase
         $importer = app(CatalogPriceImporter::class);
         try {
             file_put_contents($path, implode("\n", [
-                "\xEF\xBB\xBFcomponent_key,purchase_price,exchange_rate,markup_percentage,stock_quantity,minimum_order_quantity,valid_until,sale_price",
+                "\xEF\xBB\xBFcomponent_key,purchase_price,exchange_rate,markup_percentage,stock_quantity,minimum_order_quantity,valid_until,sale_price,currency",
                 'zero-test,100,1,0,0,1,2028-02-29,',
                 'zero-test,100,0,20,1,1,',
                 'zero-test,100,1,20,1,0,',
                 'zero-test,100,1,20,1,1,2027-02-29',
                 'zero-test,100,,,1,,',
                 'zero-test,1e999,1,1,1,1,',
-                'zero-test,100,0.0000001,1,1,1,',
+                'zero-test,100,0.0000001,1,1,1,,,USD',
                 'zero-test,100,1,10000,1,1,',
                 'zero-test,100,1,1,10000000000,1,',
                 'zero-test,100,1,1,1,0.001,',
                 'zero-test,100.001,1,1,1,1,',
-                'zero-test,9999999999.99,1e-6,9999.99,0.01,0.01,',
+                'zero-test,9999999999.99,1e-6,9999.99,0.01,0.01,,,USD',
             ]));
             $preview = $importer->preview($path, 'csv');
         } finally {

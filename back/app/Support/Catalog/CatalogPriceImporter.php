@@ -343,7 +343,7 @@ final class CatalogPriceImporter
     {
         $columns = array_keys($data);
         $data = array_merge(array_fill_keys(self::HEADERS, ''), $data);
-        foreach (['currency' => 'GEL', 'exchange_rate' => '1', 'markup_percentage' => '60',
+        foreach (['currency' => 'GEL', 'markup_percentage' => '60',
             'offer_only' => '0', 'select_best' => '0', 'catalog_only' => '0', 'minimum_order_quantity' => '1'] as $key => $default) {
             if ($data[$key] === '') {
                 $data[$key] = $default;
@@ -351,6 +351,22 @@ final class CatalogPriceImporter
         }
         $data['currency'] = strtoupper($data['currency']);
         $errors = [];
+        $currencyProvided = in_array('currency', $columns, true);
+        if (! $currencyProvided && in_array('exchange_rate', $columns, true)) {
+            $errors[] = 'კურსის შესაცვლელად მიუთითეთ ვალუტის სვეტიც (currency)';
+        }
+        if ($data['currency'] === 'GEL') {
+            if ($data['exchange_rate'] === '') {
+                $data['exchange_rate'] = '1';
+            }
+            if ($currencyProvided && ! in_array('exchange_rate', $columns, true)) {
+                // Changing to GEL must replace the previous currency's conversion factor.
+                $columns[] = 'exchange_rate';
+            }
+            if ($currencyProvided && (float) $data['exchange_rate'] !== 1.0) {
+                $errors[] = 'GEL-ის კურსი უნდა იყოს 1';
+            }
+        }
 
         if ($data['component_key'] === '') {
             $errors[] = 'component_key აუცილებელია';
