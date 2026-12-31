@@ -32,7 +32,7 @@ class EstimatePdfTest extends TestCase
             'estimate' => $invoice, 'calculation' => $invoice->calculation, 'contact' => [], 'branding' => [],
         ])->render();
         $html = $render();
-        foreach (['Demo Supplier', 'TBCBGE22', $account, 'გადასახდელი', '7 დღე', '100.00 GEL'] as $text) {
+        foreach (['Demo Supplier', 'გადახდის რეკვიზიტები', 'TBCBGE22', $account, 'გადასახდელი', '7 დღე', '100.00 GEL'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
         $this->assertStringNotContainsString('71.51', $html);
@@ -55,6 +55,7 @@ class EstimatePdfTest extends TestCase
         $this->assertStringContainsString('Demo Supplier', $render());
         $invoice->payment_status = 'unpaid';
         $invoice->bank_account = null;
+        $this->assertStringNotContainsString('გადახდის რეკვიზიტები', $render());
         $invoice->bank_name = null;
         $this->assertStringContainsString('Demo Supplier', $render());
         $this->assertStringNotContainsString('TBCBGE22', $render());

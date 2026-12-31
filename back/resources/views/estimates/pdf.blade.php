@@ -346,7 +346,7 @@
         </table>
     @endif
 
-    @if($estimate->payment_status !== 'cancelled' && $estimate->balanceDue() > 0 && ($estimate->bank_name || $estimate->bank_account || $paymentQr))
+    @if($estimate->payment_status !== 'cancelled' && $estimate->balanceDue() > 0 && filled($estimate->bank_account))
         <table class="meta" style="margin-top: 22px;">
             <tr>
                 <td>
