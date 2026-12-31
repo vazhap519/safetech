@@ -157,6 +157,15 @@ class NeotechCatalogSeederTest extends TestCase
         $owner = User::factory()->create(['is_admin' => true]);
         $this->actingAs($owner);
         config(['cms.admin.email' => $owner->email]);
+        $item = QuoteCatalogItem::where('is_active', true)->firstOrFail();
+        $supplier = Supplier::create(['name' => 'Roundtrip QA']);
+        $item->update(['supplier_id' => $supplier->id, 'purchase_price' => 50]);
+        $offer = $item->supplierOffers()->create([
+            'supplier_id' => $supplier->id, 'purchase_price' => 42,
+            'minimum_order_quantity' => 12, 'lead_time_days' => 7,
+            'valid_until' => '2025-01-01', 'is_active' => false,
+        ]);
+        $before = $offer->refresh()->getAttributes();
         $page = new CatalogPriceImportPage;
         $response = $page->exportCatalogXlsx();
 
@@ -174,5 +183,20 @@ class NeotechCatalogSeederTest extends TestCase
         $activeCount = QuoteCatalogItem::query()->where('is_active', true)->count();
         $this->assertSame($activeCount, $preview['valid']);
         $this->assertSame(0, $preview['invalid']);
+        $row = collect($preview['rows'])->firstWhere('item_id', $item->id);
+        $row['data']['sale_price'] = '99';
+        app(CatalogPriceImporter::class)->import([$row]);
+        $this->assertSame('99.00', $item->refresh()->sale_price);
+        $this->assertSame($before, $offer->refresh()->getAttributes());
+
+        $row['data']['catalog_only'] = '0';
+        $row['data']['offer_only'] = '1';
+        app(CatalogPriceImporter::class)->import([$row]);
+        $this->assertSame('50.00', $offer->refresh()->purchase_price);
+        $this->assertFalse($offer->is_active);
+
+        $row['data']['catalog_only'] = '1';
+        $this->expectException(\RuntimeException::class);
+        app(CatalogPriceImporter::class)->import([$row]);
     }
 }

@@ -23,7 +23,7 @@ final class CatalogPriceImporter
         'component_key', 'service_slug', 'supplier', 'brand', 'model', 'sku',
         'purchase_price', 'currency', 'exchange_rate', 'markup_percentage',
         'sale_price', 'stock_quantity', 'offer_only', 'select_best',
-        'minimum_order_quantity', 'lead_time_days', 'valid_until',
+        'minimum_order_quantity', 'lead_time_days', 'valid_until', 'catalog_only',
     ];
 
     /** @return array{rows: array<int, array<string, mixed>>, valid: int, invalid: int} */
@@ -111,7 +111,7 @@ final class CatalogPriceImporter
                     $supplier = Supplier::query()->whereRaw('LOWER(name) = ?', [mb_strtolower($supplierName)])->first()
                         ?? Supplier::query()->create(['name' => $supplierName]);
                 }
-                if ($supplier && $data['purchase_price'] !== '') {
+                if (! $this->booleanValue($data['catalog_only']) && $supplier && $data['purchase_price'] !== '') {
                     SupplierOffer::query()->updateOrCreate([
                         'quote_catalog_item_id' => $itemId,
                         'supplier_id' => $supplier->getKey(),
@@ -123,7 +123,6 @@ final class CatalogPriceImporter
                         'minimum_order_quantity' => (float) $data['minimum_order_quantity'],
                         'lead_time_days' => $data['lead_time_days'] === '' ? null : (int) $data['lead_time_days'],
                         'valid_until' => $data['valid_until'] ?: null,
-                        'is_active' => true,
                     ]);
                 }
                 if (! $this->booleanValue($data['offer_only'])) {
@@ -337,7 +336,7 @@ final class CatalogPriceImporter
     {
         $data = array_merge(array_fill_keys(self::HEADERS, ''), $data);
         foreach (['currency' => 'GEL', 'exchange_rate' => '1', 'markup_percentage' => '60',
-            'offer_only' => '0', 'select_best' => '0', 'minimum_order_quantity' => '1'] as $key => $default) {
+            'offer_only' => '0', 'select_best' => '0', 'catalog_only' => '0', 'minimum_order_quantity' => '1'] as $key => $default) {
             if ($data[$key] === '') {
                 $data[$key] = $default;
             }
@@ -364,10 +363,13 @@ final class CatalogPriceImporter
                 $errors[] = "{$field} არასწორია";
             }
         }
-        foreach (['offer_only', 'select_best'] as $field) {
+        foreach (['offer_only', 'select_best', 'catalog_only'] as $field) {
             if (! in_array(strtolower($data[$field]), ['0', '1', 'true', 'false', 'yes', 'no'], true)) {
                 $errors[] = "{$field} უნდა იყოს 0/1, yes/no ან true/false";
             }
+        }
+        if ($this->booleanValue($data['catalog_only']) && ($this->booleanValue($data['offer_only']) || $this->booleanValue($data['select_best']))) {
+            $errors[] = 'catalog_only რეჟიმში offer_only და select_best გამორთული უნდა იყოს';
         }
         if ($this->booleanValue($data['offer_only']) && ($data['supplier'] === '' || $data['purchase_price'] === '')) {
             $errors[] = 'offer_only სტრიქონს supplier და purchase_price სჭირდება';

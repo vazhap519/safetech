@@ -138,7 +138,7 @@ class CatalogPriceImportPage extends Page
             'component_key', 'service_slug', 'supplier', 'brand', 'model', 'sku',
             'purchase_price', 'currency', 'exchange_rate', 'markup_percentage',
             'sale_price', 'stock_quantity', 'offer_only', 'select_best',
-            'minimum_order_quantity', 'lead_time_days', 'valid_until',
+            'minimum_order_quantity', 'lead_time_days', 'valid_until', 'catalog_only',
         ];
 
         $items = QuoteCatalogItem::query()
@@ -163,9 +163,10 @@ class CatalogPriceImportPage extends Page
             $item->stock_quantity !== null ? (string) $item->stock_quantity : '',
             '0',
             '0',
+            '',
+            '',
+            '',
             '1',
-            '',
-            '',
         ])->all();
 
         if (! class_exists(XlsxWriter::class) || ! class_exists(\ZipArchive::class)) {
