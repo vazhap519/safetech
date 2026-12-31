@@ -104,6 +104,36 @@ class CatalogPriceImporterTest extends TestCase
         @unlink($path);
     }
 
+    public function test_rollback_preserves_offer_identity_and_links_and_blocks_later_edits(): void
+    {
+        $service = Service::create(['name' => 'QA', 'title' => 'QA', 'slug' => 'rollback-qa', 'description' => 'QA', 'is_published' => true]);
+        $supplier = Supplier::create(['name' => 'Vendor A', 'is_active' => true]);
+        $url = 'https://supplier.example.test/product';
+        $item = QuoteCatalogItem::create(['service_id' => $service->id, 'component_key' => 'qa-item', 'name' => 'QA',
+            'category' => 'network', 'supplier_id' => $supplier->id, 'supplier_url' => $url, 'is_active' => true]);
+        $offer = $item->supplierOffers()->create(['supplier_id' => $supplier->id, 'product_url' => $url,
+            'purchase_price' => 100, 'stock_quantity' => 5, 'currency' => 'GEL', 'exchange_rate' => 1]);
+        $file = tempnam(sys_get_temp_dir(), 'qa-');
+        $importer = app(CatalogPriceImporter::class);
+        try {
+            file_put_contents($file, "component_key,service_slug,supplier,purchase_price,currency,exchange_rate,stock_quantity\nqa-item,rollback-qa,Vendor B,120,GEL,1,7\n");
+            $batch = $importer->importWithHistory($importer->preview($file, 'csv')['rows'], 'qa.csv');
+        } finally {
+            unlink($file);
+        }
+        $offer->update(['product_url' => $url.'-changed']);
+        $this->assertNotNull($importer->rollbackBlocker($batch));
+        $offer->update(['product_url' => $url]);
+        $this->assertNull($item->refresh()->supplier_url);
+        $item->update(['supplier_url' => 'https://vendor-b.example.test']);
+        $this->assertNotNull($importer->rollbackBlocker($batch));
+        $item->update(['supplier_url' => null]);
+        $this->assertSame(1, $importer->rollback($batch));
+        $this->assertSame($url, $item->refresh()->supplier_url);
+        $this->assertSame($url, $offer->refresh()->product_url);
+        $this->assertSame($offer->id, $item->supplierOffers()->sole()->id);
+    }
+
     public function test_import_history_can_safely_restore_previous_catalog_values(): void
     {
         $service = Service::query()->create([

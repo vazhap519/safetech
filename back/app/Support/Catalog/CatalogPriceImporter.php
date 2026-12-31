@@ -16,7 +16,7 @@ use Throwable;
 final class CatalogPriceImporter
 {
     private const SNAPSHOT_FIELDS = [
-        'supplier_id', 'supplier', 'brand', 'model', 'sku', 'purchase_price',
+        'supplier_id', 'supplier', 'supplier_url', 'brand', 'model', 'sku', 'purchase_price',
         'currency', 'exchange_rate', 'markup_percentage', 'sale_price', 'stock_quantity',
     ];
 
@@ -92,7 +92,7 @@ final class CatalogPriceImporter
             $selectBest = [];
             foreach ($validatedRows as $row) {
                 $data = $row['data'];
-                $item = QuoteCatalogItem::query()->findOrFail($row['item_id']);
+                $item = QuoteCatalogItem::query()->lockForUpdate()->findOrFail($row['item_id']);
                 $itemId = (int) $item->getKey();
                 if (! isset($touchedItems[$itemId])) {
                     $touchedItems[$itemId] = [
@@ -126,6 +126,7 @@ final class CatalogPriceImporter
                     $item->update([
                         'supplier_id' => $supplier?->getKey(),
                         'supplier' => $supplier?->name,
+                        'supplier_url' => $item->supplier_id === $supplier?->getKey() ? $item->supplier_url : null,
                         'brand' => $data['brand'] ?: $item->brand,
                         'model' => $data['model'] ?: $item->model,
                         'sku' => $data['sku'] ?: $item->sku,
@@ -178,6 +179,10 @@ final class CatalogPriceImporter
         }
 
         return DB::transaction(function () use ($import): int {
+            $import = CatalogPriceImport::query()->lockForUpdate()->findOrFail($import->getKey());
+            if ($import->rolled_back_at !== null || CatalogPriceImport::whereNull('rolled_back_at')->where('id', '>', $import->getKey())->exists()) {
+                throw new RuntimeException('იმპორტის მდგომარეობა შეიცვალა. განაახლეთ სია.');
+            }
             $snapshot = (array) $import->snapshot;
             foreach ($snapshot as $entry) {
                 $item = QuoteCatalogItem::query()->lockForUpdate()->findOrFail($entry['item_id']);
@@ -192,9 +197,11 @@ final class CatalogPriceImporter
             foreach ($snapshot as $entry) {
                 $item = QuoteCatalogItem::query()->findOrFail($entry['item_id']);
                 if (array_key_exists('offers_before', $entry)) {
-                    $item->supplierOffers()->delete();
-                    foreach ((array) $entry['offers_before'] as $offer) {
-                        $item->supplierOffers()->create($offer);
+                    $before = (array) $entry['offers_before'];
+                    $added = array_diff(array_column($entry['offers_after'] ?? [], 'supplier_id'), array_column($before, 'supplier_id'));
+                    $item->supplierOffers()->whereIn('supplier_id', $added)->delete();
+                    foreach ($before as $offer) {
+                        $item->supplierOffers()->updateOrCreate(['supplier_id' => $offer['supplier_id']], $offer);
                     }
                 }
                 $item->update((array) $entry['before']);
@@ -473,8 +480,9 @@ final class CatalogPriceImporter
     /** @return array<int, array<string, mixed>> */
     private function offerSnapshot(QuoteCatalogItem $item): array
     {
-        return $item->supplierOffers()->orderBy('supplier_id')->get()->map(fn (SupplierOffer $offer): array => [
+        return $item->supplierOffers()->orderBy('supplier_id')->when(DB::transactionLevel() > 0, fn ($query) => $query->lockForUpdate())->get()->map(fn (SupplierOffer $offer): array => [
             'supplier_id' => $offer->supplier_id,
+            ...($offer->product_url === null ? [] : ['product_url' => $offer->product_url]),
             'purchase_price' => (string) $offer->purchase_price,
             'currency' => $offer->currency,
             'exchange_rate' => (string) $offer->exchange_rate,

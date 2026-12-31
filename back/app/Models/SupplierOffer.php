@@ -67,7 +67,7 @@ class SupplierOffer extends Model
             $catalogItem = $this->catalogItem()->firstOrFail();
             $catalogItem->update([
                 'supplier_id' => $this->supplier_id,
-                'supplier_url' => $this->product_url ?: $catalogItem->supplier_url,
+                'supplier_url' => $this->product_url ?: ($catalogItem->supplier_id === $this->supplier_id ? $catalogItem->supplier_url : null),
                 'purchase_price' => $this->purchase_price,
                 'currency' => $this->currency,
                 'exchange_rate' => $this->exchange_rate,

@@ -51,10 +51,15 @@ class SupplierOfferTest extends TestCase
             'stock_quantity' => 4, 'minimum_order_quantity' => 1, 'is_active' => true,
         ]);
 
+        $item->update(['supplier_id' => $supplierA->id, 'supplier_url' => 'https://a.example.test/product']);
         $this->assertTrue($best->is($item->bestAvailableSupplierOffer()));
         $best->promoteToCatalog();
         $item->refresh();
         $this->assertSame($supplierB->getKey(), $item->supplier_id);
+        $this->assertNull($item->supplier_url);
+        $item->update(['supplier_url' => 'https://b.example.test/product']);
+        $best->promoteToCatalog();
+        $this->assertSame('https://b.example.test/product', $item->refresh()->supplier_url);
         $this->assertSame(250.0, (float) $item->purchase_price);
         $this->assertSame('GEL', $item->currency);
         $this->assertSame(4.0, (float) $item->stock_quantity);
