@@ -10,6 +10,7 @@ use App\Models\SupplierOffer;
 use App\Support\Catalog\CatalogPriceImporter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use OpenSpout\Common\Entity\Row;
+use OpenSpout\Common\Entity\Style\Style;
 use OpenSpout\Writer\XLSX\Writer as XlsxWriter;
 use Tests\TestCase;
 
@@ -26,7 +27,7 @@ class CatalogPriceImporterTest extends TestCase
         $importer = app(CatalogPriceImporter::class);
         try {
             file_put_contents($path, implode("\n", [
-                'component_key,purchase_price,exchange_rate,markup_percentage,stock_quantity,minimum_order_quantity,valid_until',
+                "\xEF\xBB\xBFcomponent_key,purchase_price,exchange_rate,markup_percentage,stock_quantity,minimum_order_quantity,valid_until",
                 'zero-test,100,1,0,0,1,2028-02-29',
                 'zero-test,100,0,20,1,1,',
                 'zero-test,100,1,20,1,0,',
@@ -113,6 +114,19 @@ class CatalogPriceImporterTest extends TestCase
         @unlink($path);
     }
 
+    public function test_price_alias_cannot_replace_another_sale_price(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'price-');
+        try {
+            file_put_contents($path, "component_key,sale_price,price\ncamera,120,10\n");
+            $this->expectException(\RuntimeException::class);
+            $this->expectExceptionMessage('sale_price');
+            app(CatalogPriceImporter::class)->preview($path, 'csv');
+        } finally {
+            unlink($path);
+        }
+    }
+
     public function test_xlsx_shared_strings_are_read_with_excel_namespaces(): void
     {
         if (! class_exists(\ZipArchive::class)) {
@@ -131,16 +145,17 @@ class CatalogPriceImporterTest extends TestCase
         $temporaryPath = tempnam(sys_get_temp_dir(), 'catalog-xlsx-');
         $path = $temporaryPath.'.xlsx';
         @unlink($temporaryPath);
-        $headers = ['component_key', 'service_slug', 'purchase_price', 'currency', 'exchange_rate', 'markup_percentage'];
+        $headers = ['component_key', 'service_slug', 'purchase_price', 'currency', 'exchange_rate', 'markup_percentage', 'valid_until'];
         $writer = new XlsxWriter;
         $writer->openToFile($path);
         $writer->addRow(Row::fromValues($headers));
-        $writer->addRow(Row::fromValues(['xlsx-camera', 'xlsx-service', '100', 'USD', '2.70', '50']));
+        $writer->addRow(Row::fromValuesWithStyles(['xlsx-camera', 'xlsx-service', '100', 'USD', '2.70', '50', new \DateTimeImmutable('2028-02-29')], columnStyles: [6 => (new Style)->setFormat('yyyy-mm-dd')]));
         $writer->close();
 
         $preview = app(CatalogPriceImporter::class)->preview($path, 'xlsx');
         $this->assertSame(1, $preview['valid']);
         $this->assertSame('USD', $preview['rows'][0]['data']['currency']);
+        $this->assertSame('2028-02-29', $preview['rows'][0]['data']['valid_until']);
         @unlink($path);
     }
 

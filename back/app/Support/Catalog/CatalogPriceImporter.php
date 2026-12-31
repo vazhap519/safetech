@@ -45,6 +45,11 @@ final class CatalogPriceImporter
         }
 
         $headers = array_map($this->normalizeHeader(...), array_shift($rawRows));
+        foreach (array_count_values($headers) as $header => $count) {
+            if ($header !== '' && $count > 1) {
+                throw new RuntimeException("სვეტი {$header} მეორდება. დატოვეთ მხოლოდ ერთი სვეტი.");
+            }
+        }
         $rows = [];
         foreach ($rawRows as $offset => $values) {
             if (collect($values)->every(fn ($value): bool => trim((string) $value) === '')) {
@@ -405,11 +410,15 @@ final class CatalogPriceImporter
         if (! $handle) {
             throw new RuntimeException('ფაილი ვერ გაიხსნა.');
         }
+        if (fread($handle, 3) !== "\xEF\xBB\xBF") {
+            rewind($handle);
+        }
+        $start = ftell($handle);
         $sample = (string) fgets($handle);
-        rewind($handle);
+        fseek($handle, $start);
         $delimiter = substr_count($sample, ';') > substr_count($sample, ',') ? ';' : ',';
         $rows = [];
-        while (($row = fgetcsv($handle, separator: $delimiter)) !== false) {
+        while (count($rows) <= 501 && ($row = fgetcsv($handle, separator: $delimiter, escape: '')) !== false) {
             $rows[] = array_map(fn ($value): string => trim((string) $value), $row);
         }
         fclose($handle);
@@ -432,7 +441,9 @@ final class CatalogPriceImporter
             foreach ($reader->getSheetIterator() as $sheet) {
                 foreach ($sheet->getRowIterator() as $row) {
                     $rows[] = array_map(
-                        fn ($value): string => is_scalar($value) || $value === null ? (string) $value : '',
+                        fn ($value): string => $value instanceof \DateTimeInterface
+                            ? $value->format('Y-m-d')
+                            : (is_scalar($value) || $value === null ? (string) $value : ''),
                         $row->toArray(),
                     );
                     if (count($rows) > 501) {
