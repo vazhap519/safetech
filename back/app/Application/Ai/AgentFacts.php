@@ -32,10 +32,10 @@ final class AgentFacts
         $offers = SupplierOffer::where('is_active', true);
 
         return match ($role) {
-            'inventory' => ['depleted' => $items->clone()->where('stock_quantity', '<=', 0)->count(), 'low' => $items->where('stock_quantity', '>', 0)->where('stock_quantity', '<=', 5)->count()],
+            'inventory' => $this->inventory($items),
             'procurement' => ['shortages_without_offer' => $items->where('stock_quantity', '<=', 5)->whereDoesntHave('supplierOffers', fn ($q) => $q->available())->count()],
             'supplier' => ['expired_offers' => $offers->clone()->whereDate('valid_until', '<', today())->count(), 'expiring_week' => $offers->whereDate('valid_until', '>=', today())->whereDate('valid_until', '<=', today()->addWeek())->count()],
-            'pricing' => ['missing_cost' => $items->clone()->where(fn ($q) => $q->whereNull('purchase_price')->orWhere('purchase_price', '<=', 0))->count(), 'no_explicit_retail' => $items->where(fn ($q) => $q->whereNull('sale_price')->orWhere('sale_price', '<=', 0))->count()],
+            'pricing' => $this->pricing($items),
             'catalog' => ['missing_sku' => $items->clone()->where(fn ($q) => $q->whereNull('sku')->orWhere('sku', ''))->count(), 'uncounted' => $items->whereNull('stock_quantity')->count()],
             'warranty' => ['unspecified_months' => $items->whereNull('warranty_months')->count(), 'open_warranty_cases' => DB::table('agent_followups')->where('kind', 'warranty')->whereNull('completed_at')->count()],
             'packages' => ['empty_packages' => ServicePackage::doesntHave('items')->count(), 'with_components' => ServicePackage::has('items')->count()],
@@ -72,6 +72,33 @@ final class AgentFacts
                 'pending_reviews' => (clone $runs)->where('status', 'pending')->count(),
                 'approved' => $runs->where('status', 'approved')->count()],
         };
+    }
+
+    private function inventory(Builder $items): array
+    {
+        $row = $items->toBase()->selectRaw(
+            'COUNT(CASE WHEN stock_quantity <= 0 THEN 1 END) AS depleted,
+             COUNT(CASE WHEN stock_quantity > 0 AND stock_quantity <= 5 THEN 1 END) AS low_count,
+             COUNT(CASE WHEN stock_quantity IS NULL THEN 1 END) AS unknown_stock'
+        )->first();
+
+        return ['depleted' => (int) $row->depleted, 'low' => (int) $row->low_count, 'unknown_stock' => (int) $row->unknown_stock];
+    }
+
+    private function pricing(Builder $items): array
+    {
+        $row = $items->toBase()->selectRaw(
+            'COUNT(CASE WHEN purchase_price IS NULL OR purchase_price <= 0 THEN 1 END) AS missing_cost,
+             COUNT(CASE WHEN sale_price IS NULL OR sale_price <= 0 THEN 1 END) AS no_explicit_retail,
+             COUNT(CASE WHEN currency = ? AND exchange_rate = 1 AND sale_price > 0 AND sale_price = purchase_price THEN 1 END) AS equal_gel_prices',
+            ['GEL']
+        )->first();
+
+        return [
+            'missing_cost' => (int) $row->missing_cost,
+            'no_explicit_retail' => (int) $row->no_explicit_retail,
+            'equal_gel_prices' => (int) $row->equal_gel_prices,
+        ];
     }
 
     private function seo(): array
@@ -134,20 +161,7 @@ final class AgentFacts
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('agent_followups')
                 ->whereColumn('agent_followups.contact_lead_id', 'contact_leads.id')->whereNull('completed_at'));
 
-        $items = QuoteCatalogItem::where('is_active', true);
-        $offers = SupplierOffer::where('is_active', true);
-
         return match ($role) {
-            'inventory' => ['depleted' => $items->clone()->where('stock_quantity', '<=', 0)->count(), 'low' => $items->where('stock_quantity', '>', 0)->where('stock_quantity', '<=', 5)->count()],
-            'procurement' => ['shortages_without_offer' => $items->where('stock_quantity', '<=', 5)->whereDoesntHave('supplierOffers', fn ($q) => $q->available())->count()],
-            'supplier' => ['expired_offers' => $offers->clone()->whereDate('valid_until', '<', today())->count(), 'expiring_week' => $offers->whereDate('valid_until', '>=', today())->whereDate('valid_until', '<=', today()->addWeek())->count()],
-            'pricing' => ['missing_cost' => $items->clone()->where(fn ($q) => $q->whereNull('purchase_price')->orWhere('purchase_price', '<=', 0))->count(), 'no_explicit_retail' => $items->where(fn ($q) => $q->whereNull('sale_price')->orWhere('sale_price', '<=', 0))->count()],
-            'catalog' => ['missing_sku' => $items->clone()->where(fn ($q) => $q->whereNull('sku')->orWhere('sku', ''))->count(), 'uncounted' => $items->whereNull('stock_quantity')->count()],
-            'warranty' => ['unspecified_months' => $items->whereNull('warranty_months')->count(), 'open_warranty_cases' => DB::table('agent_followups')->where('kind', 'warranty')->whereNull('completed_at')->count()],
-            'packages' => ['empty_packages' => ServicePackage::doesntHave('items')->count(), 'with_components' => ServicePackage::has('items')->count()],
-            'planning' => ['consented_plans' => CameraPlan::whereNotNull('privacy_accepted_at')->where('created_at', '>=', $since)->count()],
-            'knowledge' => ['new_candidates' => DB::table('ai_knowledge_candidates')->where('created_at', '>=', $since)->count(), 'approved_items' => DB::table('ai_knowledge_items')->where('status', 'approved')->count()],
-            'quality' => ['rejected_runs' => $runs->where('status', 'rejected')->count(), 'pending_over_day' => DB::table('agent_runs')->where('status', 'pending')->where('created_at', '<', now()->subDay())->count()],
             'sales' => $query->where('status', 'new'),
             'support' => $query->where(function ($q) {
                 foreach ([...self::WARRANTY, ...self::REPAIR] as $word) {
