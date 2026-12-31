@@ -16,6 +16,15 @@ class RetailPriceSafetyTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_pdf_totals_must_reconcile_with_the_displayed_quantity(): void
+    {
+        $line = ['quantity' => 1.234, 'sell_unit' => 100, 'retail_price' => 100, 'sell_total' => 123.40];
+        $this->assertTrue(Estimate::hasUnverifiedPrices(['line_items' => [$line]], 123.40));
+        $line['quantity'] = 1.23;
+        $line['sell_total'] = 123;
+        $this->assertFalse(Estimate::hasUnverifiedPrices(['line_items' => [$line]], 123));
+    }
+
     public function test_legacy_dealer_price_aliases_are_blocked_before_pdf_generation(): void
     {
         foreach (['cost_unit', 'purchase_price'] as $key) {

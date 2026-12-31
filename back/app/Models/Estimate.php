@@ -115,7 +115,11 @@ class Estimate extends Model
 
             $totalCents += (int) round($total * 100);
             $quantity = (float) $line['quantity'];
-            if ($quantity <= 0 || $total !== round($quantity * $sale, 2)) {
+            // A customer's PDF shows at most two decimal places for quantity.
+            $printedQuantity = round($quantity, 2);
+            if (! is_finite($quantity) || ! is_finite($sale) || ! is_finite($total)
+                || $printedQuantity <= 0 || $total !== round($quantity * $sale, 2)
+                || $total !== round($printedQuantity * $sale, 2)) {
                 return true;
             }
 
