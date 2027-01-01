@@ -367,6 +367,7 @@ class EstimateCalculator
         float $sellMultiplier,
     ): array {
         $quantity = round((float) $quantity, 2);
+        $unitCost = round($unitCost, 2);
         $sellUnit = round($unitCost * $sellMultiplier, 2);
         $costTotal = round($quantity * $unitCost, 2);
         $sellTotal = round($quantity * $sellUnit, 2);
