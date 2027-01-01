@@ -116,6 +116,23 @@ class AdminAdditionalRepeaterDeletionRuntimeTest extends TestCase
         $this->assertSame(['Keep question?'], array_column($landing->faq ?? [], 'question'));
     }
 
+    public function test_open_editor_cannot_reopen_a_cancelled_invoice(): void
+    {
+        $estimate = Estimate::create([
+            'project_type' => 'cctv', 'camera_type' => 'ip', 'camera_count' => 4,
+            'camera_megapixels' => 4, 'frames_per_second' => 15, 'recording_hours_per_day' => 24,
+            'recording_days' => 30, 'markup_rate' => 0.6, 'final_total' => 100, 'payment_status' => 'unpaid',
+        ]);
+        $editor = Livewire::test(EditEstimate::class, ['record' => $estimate->getRouteKey()]);
+        $estimate->cancelWithCreditNote('Cancelled while editing');
+        $editor->fillForm(['client_name' => 'Stale change'])->call('save');
+        $this->assertSame('cancelled', $estimate->refresh()->payment_status);
+        $this->assertSame('100.00', $estimate->final_total);
+        $this->assertSame(0.0, $estimate->balanceDue());
+        $this->assertNotSame('Stale change', $estimate->client_name);
+        $editor->assertHasFormErrors(['payment_status']);
+    }
+
     public function test_estimate_manual_item_rows_can_be_removed_and_stay_removed(): void
     {
         $estimate = Estimate::query()->create([

@@ -12,10 +12,40 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 
 class EditEstimate extends EditRecord
 {
     protected static string $resource = EstimateResource::class;
+
+    #[Locked]
+    public ?string $loadedPaymentStatus = null;
+
+    protected function afterFill(): void
+    {
+        $this->loadedPaymentStatus = $this->record->payment_status;
+    }
+
+    protected function handleRecordUpdate(Model $record, array $data): Model
+    {
+        return $record->getConnection()->transaction(function () use ($record, $data) {
+            $current = Estimate::query()->lockForUpdate()->findOrFail($record->getKey());
+            if ($current->payment_status !== $this->loadedPaymentStatus) {
+                throw ValidationException::withMessages([
+                    'data.payment_status' => 'გადახდის სტატუსი შეიცვალა. განაახლეთ გვერდი და გადაამოწმეთ ინვოისი.',
+                ]);
+            }
+
+            parent::handleRecordUpdate($record, $data);
+            $record->refresh();
+            $this->loadedPaymentStatus = $record->payment_status;
+            $this->data['payment_status'] = $record->payment_status;
+
+            return $record;
+        });
+    }
 
     protected function getHeaderActions(): array
     {
