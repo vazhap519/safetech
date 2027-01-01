@@ -662,4 +662,48 @@ class AgentDeskTest extends TestCase
         $this->assertSame(7, $data['days']);
         Http::assertNothingSent();
     }
+
+    public function test_all_twenty_roles_reject_revoked_admin_without_reserving_budget(): void
+    {
+        $desk = $this->admin();
+        $package = $this->package();
+        config(['cms.admin.email' => 'revoked@example.test']);
+        Http::preventStrayRequests();
+        Http::fake();
+
+        foreach (array_keys(AgentDesk::TASKS) as $role) {
+            try {
+                $desk->run($role, $role === 'technical' ? 4 : $package->id, 7, true);
+                $this->fail($role);
+            } catch (HttpException $error) {
+                $this->assertSame(403, $error->getStatusCode(), $role);
+            }
+        }
+
+        $this->assertDatabaseCount('agent_runs', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_assignment_rechecks_role_scope_and_existing_open_task(): void
+    {
+        $this->admin();
+        Http::fake();
+        $member = TeamMember::create(['first_name' => 'QA', 'last_name' => 'Tech', 'position' => 'Support', 'is_active' => true]);
+        $lead = ContactLead::create(['source' => 'test', 'message' => 'warranty case', 'status' => 'lost']);
+        $panel = Livewire::test(AgentReviewPage::class)->set('role', 'support')
+            ->set('lead', $lead->id)->set('member', $member->id)->set('kind', 'warranty');
+        $panel->call('assign')->assertHasErrors(['lead']);
+        $this->assertDatabaseCount('agent_followups', 0);
+
+        $lead->update(['status' => 'new', 'message' => 'ordinary inquiry']);
+        $panel->call('assign')->assertHasErrors(['lead']);
+        $this->assertDatabaseCount('agent_followups', 0);
+
+        $lead->update(['message' => 'warranty case']);
+        $panel->call('assign')->assertHasNoErrors();
+        $panel->set('role', 'crm')->set('lead', $lead->id)->set('kind', 'repair')
+            ->call('assign')->assertHasErrors(['lead']);
+        $this->assertDatabaseCount('agent_followups', 1);
+        Http::assertNothingSent();
+    }
 }
