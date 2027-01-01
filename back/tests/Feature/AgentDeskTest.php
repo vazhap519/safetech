@@ -569,6 +569,23 @@ class AgentDeskTest extends TestCase
         $this->assertEqualsWithDelta(0.000412, (float) DB::table('agent_runs')->where('id', $second)->value('estimated_usd'), 0.00000001);
     }
 
+    public function test_scheduled_briefing_respects_shared_database_lock(): void
+    {
+        Http::fake();
+        config(['cache.default' => 'array']);
+        $lock = Cache::store('database')->lock('desk:briefing:daily', 90);
+        $this->assertTrue($lock->get());
+        try {
+            $this->artisan('agents:briefing')->assertFailed();
+            $this->assertDatabaseCount('agent_runs', 0);
+        } finally {
+            $lock->release();
+        }
+        $this->artisan('agents:briefing')->assertSuccessful();
+        $this->assertDatabaseCount('agent_runs', 1);
+        Http::assertNothingSent();
+    }
+
     public function test_scheduled_briefings_are_local_and_repeat_safe(): void
     {
         Http::fake();

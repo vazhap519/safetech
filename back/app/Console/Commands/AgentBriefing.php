@@ -25,7 +25,7 @@ final class AgentBriefing extends Command
         }
         $since = $period->setTimezone(config('app.timezone'));
         $status = $weekly ? 'weekly' : 'daily';
-        $done = Cache::lock("desk:briefing:$status", 90)->get(function () use ($days, $status, $since, $facts) {
+        $done = Cache::store('database')->lock("desk:briefing:$status", 90)->get(function () use ($days, $status, $since, $facts) {
             if (DB::table('agent_runs')->where('agent', 'management')->where('status', $status)
                 ->where('created_at', '>=', $since)->exists()) {
                 return true;
