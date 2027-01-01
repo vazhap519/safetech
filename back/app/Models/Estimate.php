@@ -14,6 +14,8 @@ class Estimate extends Model
 
     public const TBC_SWIFT = 'TBCBGE22';
 
+    public const LEDGER_AMOUNT_RULES = ['bail', 'required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:9999999999.99'];
+
     public static function issuerAccount(): ?string
     {
         $iban = strtoupper(str_replace(' ', '', trim((string) config('invoices.iban'))));

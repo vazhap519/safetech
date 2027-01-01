@@ -32,6 +32,13 @@ class EstimateCreditNote extends Model
 
     protected static function booted(): void
     {
+        static::saving(function (self $entry): void {
+            if (! $entry->exists || ($entry->getAttributes()['amount'] ?? null) !== $entry->getRawOriginal('amount')) {
+                // Validate the raw input before the decimal cast rounds fractional tetri.
+                validator($entry->getAttributes(), ['amount' => Estimate::LEDGER_AMOUNT_RULES])->validate();
+            }
+        });
+
         static::saving(function (EstimateCreditNote $creditNote): void {
             $creditNote->status = $creditNote->status ?: 'issued';
 

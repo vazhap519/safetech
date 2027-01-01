@@ -5,11 +5,38 @@ namespace Tests\Feature;
 use App\Models\Estimate;
 use App\Models\EstimatePayment;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class EstimatePaymentTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_payments_and_credit_notes_require_positive_amounts_in_whole_tetri(): void
+    {
+        $invoice = Estimate::create(['project_type' => 'service', 'final_total' => 100]);
+        foreach (['payments', 'creditNotes'] as $relation) {
+            foreach (['0.015', '0', '-0.01', '10000000000', '1e999'] as $amount) {
+                try {
+                    $invoice->{$relation}()->create(['amount' => $amount] + ($relation === 'payments'
+                        ? ['paid_at' => now(), 'method' => 'cash']
+                        : ['reason' => 'QA', 'issued_at' => now()]));
+                    $this->fail("Invalid amount saved to {$relation}");
+                } catch (ValidationException $error) {
+                    $this->assertArrayHasKey('amount', $error->errors());
+                }
+            }
+            $this->assertFalse($invoice->{$relation}()->exists());
+        }
+        $payment = $invoice->payments()->create(['amount' => '0.01', 'paid_at' => now(), 'method' => 'cash']);
+        try {
+            $payment->update(['amount' => '0.011']);
+            $this->fail('Invalid payment edit accepted');
+        } catch (ValidationException $error) {
+            $this->assertArrayHasKey('amount', $error->errors());
+        }
+        $this->assertSame(99.99, $invoice->refresh()->balanceDue());
+    }
 
     public function test_payment_ledger_keeps_status_paid_total_and_balance_in_sync(): void
     {

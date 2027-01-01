@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\EstimateResource\RelationManagers;
 
+use App\Models\Estimate;
 use App\Models\EstimatePayment;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
@@ -24,7 +25,7 @@ class PaymentsRelationManager extends RelationManager
     public function form(Schema $schema): Schema
     {
         return $schema->components([
-            TextInput::make('amount')->label('თანხა')->prefix('₾')->numeric()->minValue(0.01)->required(),
+            TextInput::make('amount')->label('თანხა')->prefix('₾')->numeric()->step(0.01)->required()->rules(Estimate::LEDGER_AMOUNT_RULES),
             DateTimePicker::make('paid_at')->label('გადახდის დრო')->default(now())->required(),
             Select::make('method')->label('მეთოდი')->options(EstimatePayment::METHODS)->default('bank_transfer')->required(),
             TextInput::make('reference')->label('ტრანზაქციის კოდი / დანიშნულება')->maxLength(255),
