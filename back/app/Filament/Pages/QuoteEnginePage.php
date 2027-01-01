@@ -415,6 +415,8 @@ class QuoteEnginePage extends Page
 
     public function saveQuote(): mixed
     {
+        abort_unless(EstimateResource::canCreate(), 403);
+
         if ($this->contactLeadId !== null) {
             $lead = ContactLead::query()->findOrFail($this->contactLeadId);
             abort_unless(ContactLeadResource::canEdit($lead) && EstimateResource::canCreate(), 403);
@@ -639,6 +641,7 @@ class QuoteEnginePage extends Page
                 'service_subtotal' => $quote['service_subtotal'] ?? 0,
                 'component_subtotal' => $quote['component_subtotal'],
                 'labor_subtotal' => $quote['labor_subtotal'],
+                'subtotal_before_discount' => $quote['subtotal_before_discount'],
                 'discount_amount' => $quote['discount_amount'] ?? 0,
                 'final_total' => $quote['final_total'],
                 'known_cost_total' => $quote['known_cost_total'],
