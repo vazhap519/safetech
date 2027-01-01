@@ -273,6 +273,28 @@ class IntellcomCatalogTest extends TestCase
             ->set('warehouse', 'tb')->assertDontSee('01234');
     }
 
+    public function test_partial_warehouse_minimum_can_disprove_an_exact_total(): void
+    {
+        $locations = ['tb' => 'Tbilisi', 'bt' => 'Batumi'];
+        $item = ['qty' => '9+', 'stock' => ['tb' => ['qty' => '10+']]];
+        $this->assertFalse(IntellcomCatalog::stockConflict($item, $locations));
+        $item['qty'] = '12';
+        $item['stock']['tb']['qty'] = '10';
+        $this->assertFalse(IntellcomCatalog::stockConflict($item, $locations));
+
+        $page = $this->response(1, '01234');
+        $page['meta']['total'] = 1;
+        $page['meta']['has_next'] = false;
+        $page['data'][0]['qty'] = '9';
+        Http::fakeSequence()->push(['data' => [['code' => 'tb'], ['code' => 'bt']]])->push(['data' => []])->push($page);
+        Supplier::create(['name' => 'Intellcom Group']);
+        app(IntellcomCatalog::class)->refresh();
+        $report = app(IntellcomProductImporter::class)->import(false);
+        $this->assertSame(1, $report['stock_conflicts']);
+        $this->assertNull(SupplierProduct::sole()->in_stock);
+        $this->assertFalse(SupplierProduct::available()->exists());
+    }
+
     public function test_incompatible_warehouse_totals_cannot_confirm_availability(): void
     {
         $page = $this->response(1, '01234');

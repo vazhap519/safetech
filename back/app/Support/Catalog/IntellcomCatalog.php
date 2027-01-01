@@ -224,17 +224,17 @@ final class IntellcomCatalog
         return $pack > 0 && (float) rtrim($stock['qty'], '+') >= $pack;
     }
 
-    // A trailing plus is a lower bound. Flag only incompatible quantities
-    // when every advertised warehouse supplied a value.
+    // Even a partial sum is a lower bound. A shortfall only proves a
+    // conflict when all advertised warehouses report exact quantities.
     public static function stockConflict(array $item, array $locations): bool
     {
         $stock = $item['stock'] ?? [];
-        if (! $locations || count($stock) !== count($locations) || array_diff_key($locations, $stock)) {
+        if (! $locations || array_diff_key($stock, $locations)) {
             return false;
         }
 
         $minimum = 0;
-        $bounded = false;
+        $bounded = count($stock) < count($locations);
         foreach ($stock as $warehouse) {
             $qty = $warehouse['qty'];
             $bounded = $bounded || str_ends_with($qty, '+');
