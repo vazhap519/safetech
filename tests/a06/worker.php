@@ -31,6 +31,32 @@ if ($argv[1] === 'setup') {
     }
     $db->statement('CREATE TABLE a06_barrier (name varchar(40) PRIMARY KEY)');
     \App\Models\User::factory()->create(['is_admin' => true]);
+} elseif ($argv[1] === 'ledger') {
+    // Observe the actual lock between balance validation and INSERT using a second session.
+    config(['database.connections.ledger_probe' => config('database.connections.pgsql')]);
+    $probe = \Illuminate\Support\Facades\DB::connection('ledger_probe');
+    $invoice = \App\Models\Estimate::create(['project_type' => 'service', 'final_total' => 100]);
+    $locked = 0;
+    $check = function () use ($probe, $invoice, &$locked) {
+        try {
+            $probe->table('estimates')->where('id', $invoice->id)->lock('for update nowait')->first();
+            throw new RuntimeException('Invoice was not locked during ledger write');
+        } catch (\Illuminate\Database\QueryException $exception) {
+            if ($exception->getCode() !== '55P03') {
+                throw $exception;
+            }
+            $locked++;
+        }
+    };
+    \App\Models\EstimatePayment::creating($check);
+    \App\Models\EstimateCreditNote::creating($check);
+    $invoice->payments()->create(['amount' => 40, 'paid_at' => now(), 'method' => 'cash']);
+    $invoice->creditNotes()->create(['amount' => 60, 'reason' => 'Synthetic', 'issued_at' => now()]);
+    $row = $probe->table('estimates')->where('id', $invoice->id)->lock('for update nowait')->first();
+    if ($locked !== 2 || $row->payment_status !== 'paid' || $invoice->fresh()->balanceDue() !== 0.0) {
+        throw new RuntimeException('Incorrect committed ledger state');
+    }
+    echo "LEDGER_OK\n";
 } elseif ($argv[1] === 'hold') {
     if (!\Illuminate\Support\Facades\Cache::store('database')->lock('desk:briefing:daily', 90)->get()) {
         exit(2);

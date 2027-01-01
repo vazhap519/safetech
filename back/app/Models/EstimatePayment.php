@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UpdatesInvoiceLedger;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class EstimatePayment extends Model
 {
+    use UpdatesInvoiceLedger;
+
     public const METHODS = [
         'bank_transfer' => 'საბანკო გადარიცხვა',
         'cash' => 'ნაღდი',
@@ -39,8 +42,5 @@ class EstimatePayment extends Model
                 validator($entry->getAttributes(), ['amount' => Estimate::LEDGER_AMOUNT_RULES])->validate();
             }
         });
-
-        static::saved(fn (EstimatePayment $payment) => $payment->estimate?->syncPaymentStatus());
-        static::deleted(fn (EstimatePayment $payment) => $payment->estimate?->syncPaymentStatus());
     }
 }

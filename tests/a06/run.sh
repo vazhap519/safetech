@@ -16,6 +16,7 @@ ready() {
   return 1
 }
 run a setup
+run b ledger
 # Kill the actual container process, not merely the compose client.
 dc run -d --no-deps --name "$project-holder" a hold
 ready

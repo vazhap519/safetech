@@ -12,6 +12,34 @@ class EstimatePaymentTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_moving_a_ledger_entry_refreshes_both_invoice_statuses(): void
+    {
+        foreach (['payments' => 'paid', 'creditNotes' => 'credited'] as $relation => $status) {
+            $first = Estimate::create(['project_type' => 'service', 'final_total' => 100]);
+            $second = Estimate::create(['project_type' => 'service', 'final_total' => 100]);
+            $data = $relation === 'payments'
+                ? ['paid_at' => now(), 'method' => 'cash']
+                : ['issued_at' => now(), 'reason' => 'Synthetic correction'];
+            $entry = $first->{$relation}()->create(['amount' => 100, ...$data]);
+            $stale = $entry->fresh();
+            $entry->load('estimate');
+            $this->assertSame($status, $first->refresh()->payment_status);
+            $entry->update(['estimate_id' => $second->getKey()]);
+            $this->assertSame('unpaid', $first->refresh()->payment_status);
+            $this->assertSame($status, $second->refresh()->payment_status);
+            $this->assertTrue($entry->estimate->is($second));
+            try {
+                $stale->delete();
+                $this->fail('A stale entry deleted a transferred payment or credit');
+            } catch (ValidationException $error) {
+                $this->assertArrayHasKey('estimate_id', $error->errors());
+            }
+            $this->assertModelExists($entry);
+            $entry->delete();
+            $this->assertSame('unpaid', $second->refresh()->payment_status);
+        }
+    }
+
     public function test_payments_and_credit_notes_require_positive_amounts_in_whole_tetri(): void
     {
         $invoice = Estimate::create(['project_type' => 'service', 'final_total' => 100]);

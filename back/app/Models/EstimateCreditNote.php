@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UpdatesInvoiceLedger;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
@@ -9,6 +10,8 @@ use Illuminate\Validation\ValidationException;
 
 class EstimateCreditNote extends Model
 {
+    use UpdatesInvoiceLedger;
+
     protected $guarded = ['id'];
 
     protected function casts(): array
@@ -69,8 +72,5 @@ class EstimateCreditNote extends Model
                 );
             }
         });
-
-        static::saved(fn (EstimateCreditNote $creditNote) => $creditNote->estimate?->syncPaymentStatus());
-        static::deleted(fn (EstimateCreditNote $creditNote) => $creditNote->estimate?->syncPaymentStatus());
     }
 }
