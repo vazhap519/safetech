@@ -15,6 +15,7 @@ use App\Support\Outreach\B2bOutreachTemplateStore;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Livewire\Livewire;
 use RuntimeException;
@@ -23,6 +24,47 @@ use Tests\TestCase;
 class B2bOutreachTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_outreach_rechecks_replies_between_batch_recipients(): void
+    {
+        Mail::fake();
+        $first = B2bLead::create(['company_name' => 'First', 'email' => 'first@example.test', 'status' => B2bLead::STATUS_ACTIVE]);
+        $next = B2bLead::create(['company_name' => 'Next', 'email' => 'next@example.test', 'status' => B2bLead::STATUS_ACTIVE]);
+        B2bLead::updated(function (B2bLead $lead) use ($first, $next): void {
+            if ($lead->is($first)) {
+                $next->markReplied();
+            }
+        });
+
+        $this->artisan('outreach:send', ['--no-sleep' => true])->assertSuccessful();
+        Mail::assertSentCount(1);
+        $this->assertSame(B2bLead::STATUS_REPLIED, $next->refresh()->status);
+        $this->assertSame(0, $next->step);
+    }
+
+    public function test_outreach_skips_in_flight_recipient_and_retries_after_release(): void
+    {
+        Mail::fake();
+        $lead = B2bLead::create(['company_name' => 'Busy', 'email' => 'busy@example.test', 'status' => B2bLead::STATUS_ACTIVE]);
+        $lock = Cache::lock('outreach:lead:'.$lead->id, 300);
+        $this->assertTrue($lock->get());
+        $this->artisan('outreach:send', ['--no-sleep' => true])->assertSuccessful();
+        Mail::assertNothingSent();
+        $lock->release();
+        $this->artisan('outreach:send', ['--no-sleep' => true])->assertSuccessful();
+        Mail::assertSentCount(1);
+    }
+
+    public function test_reply_during_transport_failure_is_not_overwritten(): void
+    {
+        $lead = B2bLead::create(['company_name' => 'Reply', 'email' => 'reply@example.test', 'status' => B2bLead::STATUS_ACTIVE]);
+        Mail::shouldReceive('to')->once()->andReturnUsing(function () use ($lead): void {
+            $lead->markReplied();
+            throw new RuntimeException('Synthetic failure');
+        });
+        $this->artisan('outreach:send', ['--no-sleep' => true])->assertSuccessful();
+        $this->assertSame(B2bLead::STATUS_REPLIED, $lead->refresh()->status);
+    }
 
     public function test_personalized_draft_only_sends_after_activation(): void
     {

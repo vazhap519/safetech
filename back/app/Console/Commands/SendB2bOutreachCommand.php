@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Mail\B2bOutreachMail;
 use App\Models\B2bLead;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -61,7 +62,6 @@ final class SendB2bOutreachCommand extends Command
             return self::SUCCESS;
         }
 
-        $mailerName = config('outreach.mailer');
         $minDelay = max(0, (int) config('outreach.delay_min_seconds', 45));
         $maxDelay = max($minDelay, (int) config('outreach.delay_max_seconds', 90));
         $shouldSleep = ! (bool) $this->option('no-sleep') && ! app()->runningUnitTests() && $maxDelay > 0;
@@ -72,35 +72,52 @@ final class SendB2bOutreachCommand extends Command
         $total = $leads->count();
 
         foreach ($leads as $index => $lead) {
-            $currentStep = (int) $lead->step;
+            $lock = Cache::lock('outreach:lead:'.$lead->getKey(), 300);
+            if (! $lock->get()) {
+                continue;
+            }
 
             try {
-                $pendingMail = is_string($mailerName) && $mailerName !== ''
-                    ? Mail::mailer($mailerName)->to($lead->email)
-                    : Mail::to($lead->email);
-
-                $pendingMail->send(new B2bOutreachMail($lead, $currentStep));
-
-                $lead->advanceAfterSend();
-                $sent++;
-
-                if ($lead->status === B2bLead::STATUS_COMPLETED) {
-                    $completed++;
+                // Earlier recipients may have taken minutes. Never send an obsolete draft.
+                $lead = $this->currentRecipient($lead);
+                if (! $lead) {
+                    continue;
                 }
 
-                $this->line("✓ გაიგზავნა [step {$currentStep} → {$lead->step}]: {$lead->company_name} <{$lead->email}>");
-            } catch (Throwable $exception) {
-                $lead->markBounced($exception->getMessage());
-                $bounced++;
+                $failure = $this->deliver($lead);
+                // No database transaction spans the mail transport.
+                $lead->getConnection()->transaction(function () use ($lead, $failure, &$completed): void {
+                    $current = $this->currentRecipient($lead, lock: true);
+                    if (! $current) {
+                        return;
+                    }
 
-                Log::warning('B2B outreach email bounced or failed', [
-                    'b2b_lead_id' => $lead->getKey(),
-                    'email' => $lead->email,
-                    'step' => $currentStep,
-                    'error' => $exception->getMessage(),
-                ]);
+                    if ($failure) {
+                        $current->markBounced($failure->getMessage());
 
-                $this->error("✗ Bounce [{$lead->email}]: {$exception->getMessage()}");
+                        return;
+                    }
+
+                    $current->advanceAfterSend();
+                    if ($current->status === B2bLead::STATUS_COMPLETED) {
+                        $completed++;
+                    }
+                });
+
+                if ($failure) {
+                    $bounced++;
+                    Log::warning('B2B outreach delivery failed', [
+                        'b2b_lead_id' => $lead->getKey(),
+                        'step' => $lead->step,
+                        'exception_type' => $failure::class,
+                    ]);
+                    $this->error("✗ გაგზავნა ვერ მოხერხდა [ID {$lead->getKey()}]");
+                } else {
+                    $sent++;
+                    $this->line("✓ გაიგზავნა [ID {$lead->getKey()}, step {$lead->step}]");
+                }
+            } finally {
+                $lock->release();
             }
 
             $hasMore = ($index + 1) < $total;
@@ -114,5 +131,28 @@ final class SendB2bOutreachCommand extends Command
         $this->info("დასრულდა: გაიგზავნა {$sent}, დასრულებული ციკლი {$completed}, Bounced {$bounced}.");
 
         return self::SUCCESS;
+    }
+
+    private function currentRecipient(B2bLead $lead, bool $lock = false): ?B2bLead
+    {
+        $query = B2bLead::query()->dueForOutreach()->whereKey($lead->getKey());
+        $current = ($lock ? $query->lockForUpdate() : $query)->first();
+
+        return $current?->getRawOriginal() === $lead->getRawOriginal() ? $current : null;
+    }
+
+    private function deliver(B2bLead $lead): ?Throwable
+    {
+        $mailerName = config('outreach.mailer');
+        try {
+            $pendingMail = is_string($mailerName) && $mailerName !== ''
+                ? Mail::mailer($mailerName)->to($lead->email)
+                : Mail::to($lead->email);
+            $pendingMail->send(new B2bOutreachMail($lead, (int) $lead->step));
+
+            return null;
+        } catch (Throwable $exception) {
+            return $exception;
+        }
     }
 }
