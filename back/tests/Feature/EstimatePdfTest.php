@@ -241,4 +241,16 @@ class EstimatePdfTest extends TestCase
             ->get(route('admin.estimates.pdf', $estimate))
             ->assertForbidden();
     }
+
+    public function test_invoice_rejects_non_finite_cost_snapshots(): void
+    {
+        $line = ['quantity' => 1, 'sell_unit' => 100, 'sell_total' => 100, 'retail_price' => 100];
+        $this->assertFalse(Estimate::hasUnverifiedPrices(['line_items' => [$line]], 100));
+
+        foreach (['unit_cost', 'cost_unit', 'purchase_price'] as $key) {
+            foreach (['1e999', '-1e999', NAN] as $invalid) {
+                $this->assertTrue(Estimate::hasUnverifiedPrices(['line_items' => [$line + [$key => $invalid]]], 100));
+            }
+        }
+    }
 }
