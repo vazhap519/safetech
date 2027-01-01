@@ -374,3 +374,8 @@ B — B03 სერვერული შედეგის გარეშე �
 - Quality #1532 (https://github.com/vazhap519/safetech/actions/runs/53128359822), branch improvement/full-audit, შემოწმებული commit ae36cde398d58cb923e3630a913cbc6fbda0c08f: success, Laravel/Next.js/Deployment script სამივე წარმატებულია.
 - PHPUnit: 550 passed, 11928 assertions, 52.23s; shared database lock, unique briefing key და განმეორებითი დღიური/კვირეული ანგარიშების სამივე ტესტი წარმატებულია. Composer audit: No security vulnerability advisories found; Pint, fresh migrations, npm production audit, lint/type-check/build, SEO smoke და deployment safeguards წარმატებულია.
 - #1531-ის ორი ჩავარდნის მიზეზი იყო $key ცვლადის გადაფარვა; ae36cde-ში გამოსწორდა. A06 კვლავ ღიაა: დამოუკიდებელი პროცესების/ჰოსტების კონკურენცია, 90-წამიანი lease-ის ამოწურვა, ავარიული აღდგენა და საერთო ბიუჯეტის staging შემოწმება დარჩენილია. Production/main არ შეცვლილა; ფასიანი API არ გამოყენებულა.
+
+
+### A06 · ბლოკირების ვადის ამოწურვა და აღდგენა
+- f0b255d: AgentDeskTest-ში ორი ახალი რეგრესია: 91 წამის შემდეგ ახალი მფლობელის ბლოკირებას ძველი ვერ ათავისუფლებს; მიტოვებული კვირეული ბლოკირება ვადის შემდეგ აღდგება და ანგარიში ერთხელ იქმნება. HTTP mock; რეალური API არ გამოიყენება.
+- ტესტები იყენებს ვირტუალურ დროს და ერთ PHP პროცესს, არა დამოუკიდებელ ჰოსტებს. არსებული საერთო ბიუჯეტის და შეწყვეტილი მოთხოვნის ტესტები შენარჩუნებულია. ახალი ტესტები ჯერ არ გაშვებულა; Quality #1532 (550 passed) წინა კოდის checkpoint-ია. A06 ღიაა; დამოუკიდებელი პროცესების კონკურენცია და მრავალჰოსტიანი staging კვლავ საჭიროა. ახალი პროგრამული ხარვეზი ამ ეტაპზე არ დადასტურებულა.
