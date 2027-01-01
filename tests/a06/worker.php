@@ -40,7 +40,7 @@ if ($argv[1] === 'setup') {
     sleep(120);
 } elseif ($argv[1] === 'slow-brief') {
     $paused = false;
-    $db->listen(function ($query) use (&$paused, $db, $argv) {
+    $db->listen(function ($query) use (&$paused, $db) {
         if (!$paused && str_contains(strtolower($query->sql), 'agent_runs') && str_contains(strtolower($query->sql), 'exists') && str_contains(strtolower($query->sql), 'briefing_key')) {
             $paused = true;
             $db->table('a06_barrier')->insert(['name' => 'ready']);
@@ -56,7 +56,7 @@ if ($argv[1] === 'setup') {
     });
     exit(\Illuminate\Support\Facades\Artisan::call('agents:briefing', ['--weekly' => ($argv[2] ?? '') === 'weekly']));
 } elseif ($argv[1] === 'brief') {
-    exit(\Illuminate\Support\Facades\Artisan::call('agents:briefing'));
+    exit(\Illuminate\Support\Facades\Artisan::call('agents:briefing', ['--weekly' => ($argv[2] ?? '') === 'weekly']));
 } elseif ($argv[1] === 'budget') {
     $user = \App\Models\User::firstOrFail();
     config(['cms.admin.email' => $user->email]);
