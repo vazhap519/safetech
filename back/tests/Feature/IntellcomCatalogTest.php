@@ -273,6 +273,21 @@ class IntellcomCatalogTest extends TestCase
             ->set('warehouse', 'tb')->assertDontSee('01234');
     }
 
+    public function test_unlisted_warehouse_cannot_hide_a_known_stock_conflict(): void
+    {
+        $locations = ['tb' => 'Tbilisi'];
+        $item = ['qty' => '9', 'stock' => ['tb' => ['qty' => '10+'], 'other' => ['qty' => '2']]];
+        $this->assertTrue(IntellcomCatalog::stockConflict($item, $locations));
+        $item['qty'] = '10+';
+        $this->assertFalse(IntellcomCatalog::stockConflict($item, $locations));
+        $item['stock']['tb']['qty'] = '8';
+        $this->assertFalse(IntellcomCatalog::stockConflict($item, $locations));
+        $item['qty'] = '12';
+        $this->assertFalse(IntellcomCatalog::stockConflict($item, $locations));
+        $item['qty'] = '9';
+        $this->assertTrue(IntellcomCatalog::stockConflict($item, $locations));
+    }
+
     public function test_partial_warehouse_minimum_can_disprove_an_exact_total(): void
     {
         $locations = ['tb' => 'Tbilisi', 'bt' => 'Batumi'];

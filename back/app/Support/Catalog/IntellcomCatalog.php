@@ -229,12 +229,10 @@ final class IntellcomCatalog
     public static function stockConflict(array $item, array $locations): bool
     {
         $stock = $item['stock'] ?? [];
-        if (! $locations || array_diff_key($stock, $locations)) {
-            return false;
-        }
-
         $minimum = 0;
-        $bounded = count($stock) < count($locations);
+        // Missing warehouses can explain a shortfall, but no extra warehouse
+        // can reduce the minimum already reported for this product.
+        $bounded = ! $locations || count($locations) !== count($stock) || array_diff_key($locations, $stock) !== [];
         foreach ($stock as $warehouse) {
             $qty = $warehouse['qty'];
             $bounded = $bounded || str_ends_with($qty, '+');
