@@ -10,9 +10,14 @@ final class PublicAiBudget
     // Count attempts, including tool follow-ups and failed provider calls.
     public static function reserve(): void
     {
-        $limit = (int) config('services.openai.public_daily_requests');
-        if ($limit <= 0) {
+        $configured = config('services.openai.public_daily_requests');
+        if ($configured === 0 || $configured === '0') {
             return;
+        }
+
+        $limit = filter_var($configured, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ((! is_int($configured) && ! is_string($configured)) || $limit === false) {
+            throw new RuntimeException('Public AI request budget unavailable.');
         }
 
         $today = now();

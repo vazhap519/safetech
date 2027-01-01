@@ -90,6 +90,20 @@ class AiAssistantApiTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_invalid_public_limit_does_not_silently_disable_the_budget(): void
+    {
+        Http::fake(['api.openai.com/*' => Http::response($this->textResponse('OK'))]);
+        $payload = ['message' => 'Camera options', 'privacy' => true];
+        foreach (['invalid', '-1', '-0', '0.5', '2x', null, false, '999999999999999999999'] as $invalid) {
+            config(['services.openai.public_daily_requests' => $invalid]);
+            $this->postJson('/api/ai/chat', $payload)->assertStatus(503);
+        }
+        Http::assertNothingSent();
+        config(['services.openai.public_daily_requests' => '0']);
+        $this->postJson('/api/ai/chat', $payload)->assertOk();
+        Http::assertSentCount(1);
+    }
+
     public function test_busy_shared_budget_lock_stops_chat_before_provider(): void
     {
         $this->freezeTime();
