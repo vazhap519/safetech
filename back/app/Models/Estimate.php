@@ -103,7 +103,7 @@ class Estimate extends Model
             $cost = 0.0;
             foreach (['unit_cost', 'cost_unit', 'purchase_price'] as $key) {
                 if (isset($line[$key])) {
-                    if (! is_numeric($line[$key])) {
+                    if (! is_numeric($line[$key]) || ! is_finite((float) $line[$key])) {
                         return true;
                     }
                     $cost = max($cost, round((float) $line[$key], 2));
@@ -134,7 +134,7 @@ class Estimate extends Model
             }
 
             if (array_key_exists('retail_price', $line)) {
-                if (! is_numeric($line['retail_price']) || $sale !== round((float) $line['retail_price'], 2)) {
+                if (! is_numeric($line['retail_price']) || ! is_finite((float) $line['retail_price']) || $sale !== round((float) $line['retail_price'], 2)) {
                     return true;
                 }
             } elseif ($cost > 0 && $sale <= $cost) {
