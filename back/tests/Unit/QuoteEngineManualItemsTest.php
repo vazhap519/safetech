@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Filament\Pages\QuoteEnginePage;
+use App\Models\Estimate;
 use ReflectionMethod;
 use Tests\TestCase;
 
@@ -68,8 +69,7 @@ class QuoteEngineManualItemsTest extends TestCase
 
     public function test_foreign_currency_quote_is_not_presented_as_gel(): void
     {
-        $page = new class extends QuoteEnginePage
-        {
+        $page = new class extends QuoteEnginePage {
             public function quote(): array
             {
                 return [
@@ -83,6 +83,6 @@ class QuoteEngineManualItemsTest extends TestCase
             }
         };
 
-        $this->assertSame(\App\Models\Estimate::RETAIL_WARNING, $page->clientText());
+        $this->assertSame(Estimate::RETAIL_WARNING, $page->clientText());
     }
 }
