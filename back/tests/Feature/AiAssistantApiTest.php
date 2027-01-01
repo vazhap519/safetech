@@ -8,6 +8,7 @@ use App\Models\AiMessage;
 use App\Models\ContactLead;
 use App\Models\Service;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -36,6 +37,52 @@ class AiAssistantApiTest extends TestCase
             'privacy' => true,
         ])->assertUnprocessable()->assertJsonValidationErrors('conversation_id');
         Http::assertNothingSent();
+    }
+
+    public function test_public_budget_survives_switching_between_private_node_caches(): void
+    {
+        $this->freezeTime();
+        config([
+            'services.openai.public_daily_requests' => 1,
+            'cache.default' => 'array',
+            'cache.stores.second_node' => ['driver' => 'array'],
+        ]);
+        Http::fake(['api.openai.com/*' => Http::response($this->textResponse('OK'))]);
+        $payload = ['message' => 'Camera options', 'privacy' => true];
+        $this->postJson('/api/ai/chat', $payload)->assertOk();
+        config(['cache.default' => 'second_node']);
+        $this->postJson('/api/ai/chat', $payload)->assertStatus(503);
+        Http::assertSentCount(1);
+    }
+
+    public function test_public_budget_keeps_attempts_from_the_previous_cache(): void
+    {
+        $this->freezeTime();
+        config(['services.openai.public_daily_requests' => 2, 'cache.default' => 'array']);
+        $key = 'ai:public:requests:'.now()->toDateString();
+        Cache::put($key, 1, 3600);
+        Http::fake(['api.openai.com/*' => Http::response($this->textResponse('OK'))]);
+        $payload = ['message' => 'Camera options', 'privacy' => true];
+        $this->postJson('/api/ai/chat', $payload)->assertOk();
+        $this->assertSame(2, Cache::store('database')->get($key));
+        Cache::forget($key);
+        $this->postJson('/api/ai/chat', $payload)->assertStatus(503);
+        Http::assertSentCount(1);
+    }
+
+    public function test_busy_shared_budget_lock_stops_chat_before_provider(): void
+    {
+        $this->freezeTime();
+        config(['services.openai.public_daily_requests' => 1, 'cache.default' => 'array']);
+        Http::fake(['api.openai.com/*' => Http::response($this->textResponse('OK'))]);
+        $lock = Cache::store('database')->lock('ai:public:requests:'.now()->toDateString().':lock', 10);
+        $this->assertTrue($lock->get());
+        try {
+            $this->postJson('/api/ai/chat', ['message' => 'Camera options', 'privacy' => true])->assertStatus(503);
+            Http::assertNothingSent();
+        } finally {
+            $lock->release();
+        }
     }
 
     public function test_daily_public_budget_counts_tool_rounds_and_resets_tomorrow(): void

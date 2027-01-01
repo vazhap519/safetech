@@ -17,10 +17,16 @@ final class PublicAiBudget
 
         $today = now();
         $key = 'ai:public:requests:'.$today->toDateString();
-        $reserved = Cache::lock($key.':lock', 10)->get(function () use ($key, $limit, $today): bool {
-            $used = (int) Cache::get($key, 0);
+        // Chat and vision workers may have different default caches.
+        $shared = Cache::store('database');
+        $reserved = $shared->lock($key.':lock', 10)->get(function () use ($shared, $key, $limit, $today): bool {
+            $used = (int) $shared->get($key, 0);
+            // Respect attempts counted by the previous version on this node.
+            if (Cache::getDefaultDriver() !== 'database') {
+                $used = max($used, (int) Cache::get($key, 0));
+            }
 
-            return $used < $limit && Cache::put($key, $used + 1, $today->copy()->addDay());
+            return $used < $limit && $shared->put($key, $used + 1, $today->copy()->addDay());
         });
 
         if (! $reserved) {
