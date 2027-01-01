@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Filament\Pages\QuoteEnginePage;
 use App\Filament\Resources\EstimateResource\Pages\EditEstimate;
 use App\Jobs\SendEstimateInvoiceEmail;
-use App\Mail\EstimateInvoiceMail;
 use App\Models\CameraPlan;
 use App\Models\ContactLead;
 use App\Models\Estimate;
@@ -28,7 +27,7 @@ class CameraPlanQuoteInvoiceFlowTest extends TestCase
 
     public function test_complete_camera_plan_to_cancelled_invoice_business_flow(): void
     {
-        Mail::fake();
+        config(['mail.default' => 'array']);
         $admin = User::factory()->create(['is_admin' => true]);
         config()->set('cms.admin.email', $admin->email);
         $this->actingAs($admin);
@@ -131,8 +130,12 @@ class CameraPlanQuoteInvoiceFlowTest extends TestCase
         ]);
         (new SendEstimateInvoiceEmail($delivery->getKey()))->handle(app(EstimatePdfDocument::class));
 
-        Mail::assertSent(EstimateInvoiceMail::class, fn (EstimateInvoiceMail $mail): bool => $mail->hasTo('client@example.com')
-            && count($mail->attachments()) === 1);
+        $messages = Mail::mailer('array')->getSymfonyTransport()->messages();
+        $this->assertCount(1, $messages);
+        $message = $messages->first()->getOriginalMessage();
+        $this->assertSame('client@example.com', $message->getTo()[0]->getAddress());
+        $this->assertCount(1, $message->getAttachments());
+        $this->assertSame('pdf', $message->getAttachments()[0]->getMediaSubtype());
         $this->assertSame('sent', $delivery->refresh()->status);
 
         $firstPayment = round((float) $estimate->final_total * 0.4, 2);

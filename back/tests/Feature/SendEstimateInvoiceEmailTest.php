@@ -3,11 +3,12 @@
 namespace Tests\Feature;
 
 use App\Jobs\SendEstimateInvoiceEmail;
-use App\Mail\EstimateInvoiceMail;
 use App\Models\Estimate;
 use App\Models\EstimateEmailDelivery;
 use App\Support\Estimates\EstimatePdfDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Mail\SentMessage;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
@@ -48,6 +49,23 @@ class SendEstimateInvoiceEmailTest extends TestCase
         }
     }
 
+    public function test_vetoed_message_is_not_recorded_as_sent(): void
+    {
+        config(['mail.default' => 'array']);
+        app('events')->listen(MessageSending::class, fn () => false);
+        $invoice = Estimate::create(['project_type' => 'service', 'final_total' => 100]);
+        $delivery = $invoice->emailDeliveries()->create(['recipient_email' => 'qa@example.test', 'status' => 'pending']);
+        $document = $this->mock(EstimatePdfDocument::class);
+        $document->shouldReceive('render')->once()->andReturn('test PDF');
+
+        (new SendEstimateInvoiceEmail($delivery->id))->handle($document);
+
+        $this->assertCount(0, Mail::mailer('array')->getSymfonyTransport()->messages());
+        $this->assertSame('failed', $delivery->refresh()->status);
+        $this->assertNull($delivery->sent_at);
+        $this->assertNotNull($delivery->failed_at);
+    }
+
     public function test_transport_errors_are_private_and_delivery_can_retry(): void
     {
         $invoice = Estimate::create(['project_type' => 'service', 'final_total' => 100]);
@@ -57,7 +75,7 @@ class SendEstimateInvoiceEmailTest extends TestCase
         $document->shouldReceive('render')->twice()->andReturn('test PDF');
         Mail::shouldReceive('to')->twice()->andReturnSelf();
         Mail::shouldReceive('send')->once()->andThrow(new \RuntimeException('private transport details'));
-        Mail::shouldReceive('send')->once()->andReturnNull();
+        Mail::shouldReceive('send')->once()->andReturn($this->mock(SentMessage::class));
 
         try {
             $job->handle($document);
@@ -89,6 +107,8 @@ class SendEstimateInvoiceEmailTest extends TestCase
                 // Worker two starts after worker one's final check but before it records success.
                 $second->handle($document);
             }
+
+            return $this->mock(SentMessage::class);
         });
 
         $first->handle($document);
@@ -99,7 +119,7 @@ class SendEstimateInvoiceEmailTest extends TestCase
 
     public function test_invoice_email_is_sent_with_pdf_and_delivery_is_recorded(): void
     {
-        Mail::fake();
+        config(['mail.default' => 'array']);
         $estimate = Estimate::query()->create([
             'project_type' => 'service',
             'client_name' => 'Test Client',
@@ -118,14 +138,18 @@ class SendEstimateInvoiceEmailTest extends TestCase
 
         (new SendEstimateInvoiceEmail($delivery->getKey()))->handle(app(EstimatePdfDocument::class));
 
-        Mail::assertSent(EstimateInvoiceMail::class, fn (EstimateInvoiceMail $mail): bool => $mail->hasTo('client@example.com') && count($mail->attachments()) === 1
-        );
+        $messages = Mail::mailer('array')->getSymfonyTransport()->messages();
+        $this->assertCount(1, $messages);
+        $message = $messages->first()->getOriginalMessage();
+        $this->assertSame('client@example.com', $message->getTo()[0]->getAddress());
+        $this->assertCount(1, $message->getAttachments());
+        $this->assertSame('pdf', $message->getAttachments()[0]->getMediaSubtype());
         $delivery->refresh();
         $this->assertSame('sent', $delivery->status);
         $this->assertNotNull($delivery->sent_at);
         $this->assertNull($delivery->error_message);
 
         (new SendEstimateInvoiceEmail($delivery->getKey()))->handle(app(EstimatePdfDocument::class));
-        Mail::assertSent(EstimateInvoiceMail::class, 1);
+        $this->assertCount(1, Mail::mailer('array')->getSymfonyTransport()->messages());
     }
 }

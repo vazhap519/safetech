@@ -84,7 +84,17 @@ class SendEstimateInvoiceEmail implements ShouldQueue
             if (! $current || $current->sent_at !== null || $current->status === 'sent' || ! $this->isCurrent($current)) {
                 return;
             }
-            Mail::to($delivery->recipient_email)->send(new EstimateInvoiceMail($delivery->estimate, $pdf));
+            $sent = Mail::to($delivery->recipient_email)->send(new EstimateInvoiceMail($delivery->estimate, $pdf));
+            if ($sent === null) {
+                // A MessageSending listener can veto delivery without throwing.
+                $delivery->update([
+                    'status' => 'failed',
+                    'failed_at' => now(),
+                    'error_message' => 'წერილის გაგზავნა შეჩერდა.',
+                ]);
+
+                return;
+            }
             $delivery->update(['status' => 'sent', 'sent_at' => now(), 'failed_at' => null, 'error_message' => null]);
         } catch (Throwable $exception) {
             $delivery->update([
