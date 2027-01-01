@@ -265,6 +265,28 @@ class Estimate extends Model
         });
     }
 
+    public function hasInvoiceHistory(): bool
+    {
+        return $this->payments()->exists() || $this->creditNotes()->exists() || $this->emailDeliveries()->exists();
+    }
+
+    public function delete(): ?bool
+    {
+        if (! $this->exists) {
+            return null;
+        }
+
+        return $this->getConnection()->transaction(function (): ?bool {
+            // A stale edit form must not cascade-delete newly recorded history.
+            $invoice = $this->newQuery()->lockForUpdate()->find($this->getKey());
+            if (! $invoice || $invoice->hasInvoiceHistory()) {
+                return false;
+            }
+
+            return parent::delete();
+        });
+    }
+
     protected static function booted(): void
     {
         static::creating(function (Estimate $estimate): void {

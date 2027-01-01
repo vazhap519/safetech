@@ -459,7 +459,9 @@ class EstimateResource extends Resource
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->fetchSelectedRecords()
+                        ->modalDescription('გადახდის, კრედიტ-ნოტის ან გაგზავნის ისტორიის მქონე ინვოისები არ წაიშლება.'),
                 ]),
             ]);
     }

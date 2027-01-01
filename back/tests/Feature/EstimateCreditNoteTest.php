@@ -2,16 +2,59 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\EstimateResource\Pages\EditEstimate;
+use App\Filament\Resources\EstimateResource\Pages\ListEstimates;
 use App\Models\Estimate;
 use App\Models\EstimateCreditNote;
 use App\Models\EstimatePayment;
+use App\Models\User;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class EstimateCreditNoteTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_admin_delete_actions_preserve_paid_invoices_in_a_mixed_selection(): void
+    {
+        $owner = User::factory()->create(['is_admin' => true]);
+        config(['cms.admin.email' => $owner->email]);
+        $this->actingAs($owner);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $draft = Estimate::create(['project_type' => 'service', 'final_total' => 100]);
+        $paid = Estimate::create(['project_type' => 'service', 'final_total' => 100]);
+        $payment = $paid->payments()->create(['amount' => 100, 'method' => 'bank_transfer', 'paid_at' => now()]);
+        Livewire::test(EditEstimate::class, ['record' => $paid->getRouteKey()])
+            ->assertActionHidden('delete');
+        Livewire::test(ListEstimates::class)
+            ->callTableBulkAction('delete', [$draft, $paid]);
+        $this->assertModelMissing($draft);
+        $this->assertModelExists($paid);
+        $this->assertModelExists($payment);
+    }
+
+    public function test_invoice_deletion_preserves_payment_credit_and_delivery_history(): void
+    {
+        $draft = Estimate::create(['project_type' => 'service', 'final_total' => 100]);
+        $this->assertTrue($draft->delete());
+
+        foreach (['payments', 'creditNotes', 'emailDeliveries'] as $relation) {
+            $invoice = Estimate::create(['project_type' => 'service', 'final_total' => 100]);
+            $invoice->load($relation);
+            $entry = match ($relation) {
+                'payments' => $invoice->payments()->create(['amount' => 10, 'method' => 'bank_transfer', 'paid_at' => now()]),
+                'creditNotes' => $invoice->creditNotes()->create(['amount' => 10, 'status' => 'issued', 'reason' => 'QA', 'issued_at' => now()]),
+                'emailDeliveries' => $invoice->emailDeliveries()->create(['recipient_email' => 'qa@example.test', 'status' => 'sent']),
+            };
+
+            $this->assertFalse($invoice->delete(), $relation);
+            $this->assertModelExists($invoice);
+            $this->assertModelExists($entry);
+        }
+    }
 
     public function test_tetri_settlement_and_void_match_the_balance(): void
     {

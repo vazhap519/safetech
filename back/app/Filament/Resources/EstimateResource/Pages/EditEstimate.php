@@ -80,6 +80,8 @@ class EditEstimate extends EditRecord
                         ->send();
                 }),
             DeleteAction::make()
+                ->visible(fn (): bool => ! $this->record->hasInvoiceHistory())
+                ->failureNotificationTitle('ინვოისი არ წაიშალა. განაახლეთ გვერდი და გადაამოწმეთ ისტორია.')
                 ->label('წაშლა')
                 ->requiresConfirmation(),
         ];
