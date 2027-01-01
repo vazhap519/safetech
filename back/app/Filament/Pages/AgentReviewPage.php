@@ -101,6 +101,9 @@ class AgentReviewPage extends Page
         $key = $this->lead.':'.$this->kind;
         $created = DB::transaction(function () use ($key) {
             DB::table('contact_leads')->where('id', $this->lead)->lockForUpdate()->firstOrFail();
+            if (! app(AgentFacts::class)->inbox($this->role)->whereKey($this->lead)->exists()) {
+                return false;
+            }
             if (DB::table('agent_followups')->where('open_key', $key)->exists()) {
                 return false;
             }
@@ -112,7 +115,7 @@ class AgentReviewPage extends Page
             ]);
         });
         if (! $created) {
-            $this->addError('lead', 'ამ ტიპის დავალება უკვე ღიაა.');
+            $this->addError('lead', 'მოთხოვნა აღარ არის ხელმისაწვდომი ამ როლისთვის ან დავალება უკვე ღიაა.');
 
             return;
         }
