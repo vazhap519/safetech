@@ -589,6 +589,46 @@ class AgentDeskTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_expired_briefing_owner_cannot_release_successor_lock(): void
+    {
+        Http::fake();
+        $this->freezeTime();
+        $store = Cache::store('database');
+        $first = $store->lock('desk:briefing:daily', 90);
+        $this->assertTrue($first->get());
+        $this->travel(91)->seconds();
+        $second = $store->lock('desk:briefing:daily', 90);
+        $this->assertTrue($second->get());
+
+        try {
+            $this->assertFalse($first->release());
+            $this->artisan('agents:briefing')->assertFailed();
+            $this->assertDatabaseCount('agent_runs', 0);
+        } finally {
+            $second->release();
+        }
+
+        $this->artisan('agents:briefing')->assertSuccessful();
+        $this->artisan('agents:briefing')->assertSuccessful();
+        $this->assertDatabaseCount('agent_runs', 1);
+        Http::assertNothingSent();
+    }
+
+    public function test_abandoned_briefing_lock_recovers_after_lease_expiry(): void
+    {
+        Http::fake();
+        $this->freezeTime();
+        $lock = Cache::store('database')->lock('desk:briefing:weekly', 90);
+        $this->assertTrue($lock->get());
+        $this->artisan('agents:briefing --weekly')->assertFailed();
+        $this->travel(91)->seconds();
+        $this->artisan('agents:briefing --weekly')->assertSuccessful();
+        $this->artisan('agents:briefing --weekly')->assertSuccessful();
+        $this->assertDatabaseCount('agent_runs', 1);
+        $this->assertDatabaseHas('agent_runs', ['status' => 'weekly']);
+        Http::assertNothingSent();
+    }
+
     public function test_briefing_period_key_rejects_duplicate_database_inserts(): void
     {
         Http::fake();
