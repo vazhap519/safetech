@@ -15,6 +15,39 @@ class SendEstimateInvoiceEmailTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_queued_delivery_cannot_send_a_changed_invoice_or_recipient(): void
+    {
+        Mail::fake();
+        $this->freezeTime();
+        $invoice = Estimate::create([
+            'project_type' => 'service', 'client_name' => 'First', 'final_total' => 100,
+            'calculation' => ['line_items' => [['quantity' => 1, 'sell_unit' => 100, 'sell_total' => 100]]],
+        ]);
+        foreach (['client', 'recipient', 'payment', 'second_payment', 'during_render'] as $change) {
+            $delivery = $invoice->emailDeliveries()->create(['recipient_email' => 'first@example.test', 'status' => 'pending']);
+            $job = unserialize(serialize(new SendEstimateInvoiceEmail($delivery->id)));
+            match ($change) {
+                'client' => $invoice->update(['client_name' => 'Second']),
+                'recipient' => $delivery->update(['recipient_email' => 'second@example.test']),
+                'payment', 'second_payment' => $invoice->payments()->create(['amount' => 10, 'paid_at' => now(), 'method' => 'cash']),
+                'during_render' => null,
+            };
+            $document = app(EstimatePdfDocument::class);
+            if ($change === 'during_render') {
+                $document = $this->mock(EstimatePdfDocument::class);
+                $document->shouldReceive('render')->once()->andReturnUsing(function () use ($delivery): string {
+                    $delivery->update(['recipient_email' => 'changed@example.test']);
+
+                    return 'test PDF';
+                });
+            }
+            $job->handle($document);
+            Mail::assertNothingSent();
+            $this->assertSame('failed', $delivery->refresh()->status);
+            $this->assertNull($delivery->sent_at);
+        }
+    }
+
     public function test_invoice_email_is_sent_with_pdf_and_delivery_is_recorded(): void
     {
         Mail::fake();

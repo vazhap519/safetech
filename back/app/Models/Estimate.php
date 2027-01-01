@@ -267,6 +267,19 @@ class Estimate extends Model
         });
     }
 
+    public function invoiceRevision(): string
+    {
+        // Payments can change without changing the invoice status or timestamp.
+        $attributes = $this->getRawOriginal();
+        ksort($attributes);
+
+        return hash('sha256', serialize([
+            $attributes,
+            $this->payments()->reorder('id')->get()->map->getRawOriginal()->all(),
+            $this->creditNotes()->reorder('id')->get()->map->getRawOriginal()->all(),
+        ]));
+    }
+
     public function hasInvoiceHistory(): bool
     {
         return $this->payments()->exists() || $this->creditNotes()->exists() || $this->emailDeliveries()->exists();

@@ -23,25 +23,16 @@ class EditEstimate extends EditRecord
     #[Locked]
     public ?string $loadedInvoiceRevision = null;
 
-    private function invoiceRevision(Model $record): string
-    {
-        // Two writes can share the same timestamp and payment status.
-        $attributes = $record->getRawOriginal();
-        ksort($attributes);
-
-        return hash('sha256', serialize($attributes));
-    }
-
     protected function afterFill(): void
     {
-        $this->loadedInvoiceRevision = $this->invoiceRevision($this->record);
+        $this->loadedInvoiceRevision = $this->record->invoiceRevision();
     }
 
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
         return $record->getConnection()->transaction(function () use ($record, $data) {
             $current = Estimate::query()->lockForUpdate()->findOrFail($record->getKey());
-            if ($this->invoiceRevision($current) !== $this->loadedInvoiceRevision) {
+            if ($current->invoiceRevision() !== $this->loadedInvoiceRevision) {
                 throw ValidationException::withMessages([
                     'data.payment_status' => 'ინვოისი შეიცვალა. განაახლეთ გვერდი და გადაამოწმეთ მონაცემები.',
                 ]);
@@ -49,7 +40,7 @@ class EditEstimate extends EditRecord
 
             parent::handleRecordUpdate($record, $data);
             $record->refresh();
-            $this->loadedInvoiceRevision = $this->invoiceRevision($record);
+            $this->loadedInvoiceRevision = $record->invoiceRevision();
             $this->data['payment_status'] = $record->payment_status;
 
             return $record;
@@ -77,6 +68,11 @@ class EditEstimate extends EditRecord
                 ])
                 ->fillForm(fn (): array => ['recipient_email' => $this->record->email])
                 ->action(function (array $data): void {
+                    if ($this->record->invoiceRevision() !== $this->loadedInvoiceRevision) {
+                        Notification::make()->title('ინვოისი შეიცვალა. განაახლეთ გვერდი და გადაამოწმეთ მიმღები.')->danger()->send();
+
+                        return;
+                    }
                     if ($this->record->hasInvalidInvoice()) {
                         Notification::make()->title(Estimate::RETAIL_WARNING)->danger()->send();
 
@@ -89,7 +85,7 @@ class EditEstimate extends EditRecord
                         'status' => 'pending',
                         'created_by' => auth()->id(),
                     ]);
-                    SendEstimateInvoiceEmail::dispatch($delivery->getKey());
+                    SendEstimateInvoiceEmail::dispatch($delivery->getKey(), $this->loadedInvoiceRevision, $delivery->recipient_email);
                     Notification::make()
                         ->title('ინვოისი გაგზავნის რიგში დაემატა')
                         ->body($data['recipient_email'])

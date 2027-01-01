@@ -20,7 +20,32 @@ class SendEstimateInvoiceEmail implements ShouldQueue
 
     public int $tries = 3;
 
-    public function __construct(public int $deliveryId) {}
+    private ?string $revision = null;
+
+    public function __construct(public int $deliveryId, ?string $invoiceRevision = null, ?string $recipient = null)
+    {
+        if ($invoiceRevision === null || $recipient === null) {
+            $delivery = EstimateEmailDelivery::with('estimate')->findOrFail($deliveryId);
+            $invoiceRevision = $delivery->estimate->invoiceRevision();
+            $recipient = $delivery->recipient_email;
+        }
+        $this->revision = hash('sha256', $invoiceRevision.'|'.$recipient);
+    }
+
+    private function isCurrent(EstimateEmailDelivery $delivery): bool
+    {
+        if ($this->revision === hash('sha256', $delivery->estimate->invoiceRevision().'|'.$delivery->recipient_email)) {
+            return true;
+        }
+
+        // Jobs created before revision tracking also need a fresh confirmation.
+        $delivery->newQuery()->whereKey($delivery->id)->whereNull('sent_at')->where('status', '!=', 'sent')->update([
+            'status' => 'failed', 'failed_at' => now(),
+            'error_message' => 'გადაამოწმეთ ინვოისის ვერსია და მიმღები. საჭიროა ხელახლა გაგზავნა.',
+        ]);
+
+        return false;
+    }
 
     public function handle(EstimatePdfDocument $document): void
     {
@@ -33,10 +58,15 @@ class SendEstimateInvoiceEmail implements ShouldQueue
         try {
             abort_if($delivery->estimate->payment_status === 'cancelled', 422, 'გაუქმებული ინვოისი ვერ გაიგზავნება.');
 
-            Mail::to($delivery->recipient_email)->send(new EstimateInvoiceMail(
-                $delivery->estimate,
-                $document->render($delivery->estimate),
-            ));
+            if (! $this->isCurrent($delivery)) {
+                return;
+            }
+            $pdf = $document->render($delivery->estimate);
+            $current = $delivery->fresh('estimate');
+            if (! $current || $current->sent_at !== null || $current->status === 'sent' || ! $this->isCurrent($current)) {
+                return;
+            }
+            Mail::to($delivery->recipient_email)->send(new EstimateInvoiceMail($delivery->estimate, $pdf));
             $delivery->update(['status' => 'sent', 'sent_at' => now(), 'failed_at' => null, 'error_message' => null]);
         } catch (Throwable $exception) {
             $delivery->update([
