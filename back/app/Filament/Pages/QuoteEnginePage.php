@@ -360,13 +360,13 @@ class QuoteEnginePage extends Page
     }
 
     /** @return array<int, array<string, mixed>> */
-    public function normalizedManualItems(): array
+    public function manualRows(): array
     {
         return collect($this->manualItems)
             ->map(function (array $item): array {
                 $quantity = round(max(0, (float) ($item['quantity'] ?? 0)), 2);
-                $purchase = max(0, (float) ($item['purchase_price'] ?? 0));
-                $markup = min(1000, max(0, (float) ($item['markup_percentage'] ?? 0)));
+                $purchase = round(max(0, (float) ($item['purchase_price'] ?? 0)), 2);
+                $markup = round(min(1000, max(0, (float) ($item['markup_percentage'] ?? 0))), 2);
                 $sale = round($purchase * (1 + $markup / 100), 2);
 
                 return [
@@ -380,7 +380,13 @@ class QuoteEnginePage extends Page
                     'cost_total' => round($purchase * $quantity, 2),
                     'sale_total' => round($sale * $quantity, 2),
                 ];
-            })
+            })->all();
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function normalizedManualItems(): array
+    {
+        return collect($this->manualRows())
             ->filter(fn (array $item): bool => $item['label'] !== '' && $item['quantity'] > 0)
             ->values()
             ->all();

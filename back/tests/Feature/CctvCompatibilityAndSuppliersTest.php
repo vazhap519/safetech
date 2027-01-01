@@ -303,6 +303,12 @@ class CctvCompatibilityAndSuppliersTest extends TestCase
             ->assertSee('https://www.intellcom.ge/', false)
             ->assertSee('CCTV საინჟინრო კონტროლი', false);
 
+        $quotePage->set('manualItems', [[
+            'label' => 'QA cable', 'quantity' => '3.004', 'unit' => 'm',
+            'purchase_price' => '10.005', 'markup_percentage' => '20',
+        ]]);
+        $this->assertSame(['cost' => 30.03, 'sale' => 36.03, 'profit' => 6.0], $quotePage->instance()->manualTotals());
+        $quotePage->assertSeeHtml('<strong>36.03 ₾</strong>')->assertDontSee('36.08 ₾');
         $clientText = $quotePage->instance()->clientText();
         $this->assertStringNotContainsString('QA Partner', $clientText);
         $this->assertStringNotContainsString('123.45 USD', $clientText);
