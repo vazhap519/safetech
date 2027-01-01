@@ -5,5 +5,5 @@ COPY --from=composer /usr/bin/composer /usr/bin/composer
 WORKDIR /app
 COPY back/ /app/
 COPY tests/a06/worker.php /app/a06-worker.php
-RUN mkdir -p storage/framework/{cache,sessions,views} bootstrap/cache && composer install --no-interaction --prefer-dist --no-progress --no-scripts && php artisan package:discover
+RUN mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs storage/app/private storage/app/public bootstrap/cache && composer install --no-interaction --prefer-dist --no-progress --no-scripts && php artisan package:discover
 ENTRYPOINT ["php", "/app/a06-worker.php"]
