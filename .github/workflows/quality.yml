@@ -252,3 +252,15 @@ jobs:
             echo 'AVIF optimization must stay disabled until SafeTech intentionally re-enables it after the 2026 advisory.' >&2
             exit 1
           fi
+
+  a06-postgres:
+    name: A06 PostgreSQL integration
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/improvement/full-audit'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run isolated container integration
+        run: bash tests/a06/run.sh
