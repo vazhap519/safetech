@@ -253,4 +253,17 @@ class EstimatePdfTest extends TestCase
             }
         }
     }
+
+    public function test_invoice_rejects_amounts_outside_integer_cent_range(): void
+    {
+        $line = ['quantity' => 1, 'sell_unit' => 100, 'sell_total' => 100, 'retail_price' => 100];
+        $calculation = ['line_items' => [$line]];
+
+        foreach ([INF, NAN, 1e20] as $invalid) {
+            $this->assertTrue(Estimate::hasUnverifiedPrices($calculation, $invalid));
+        }
+
+        $large = ['quantity' => 1, 'sell_unit' => 1e20, 'sell_total' => 1e20, 'retail_price' => 1e20];
+        $this->assertTrue(Estimate::hasUnverifiedPrices(['line_items' => [$large]]));
+    }
 }
