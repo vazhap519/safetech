@@ -198,4 +198,17 @@ class EstimateCreditNoteTest extends TestCase
         $this->assertSame(0.0, $estimate->balanceDue());
         $this->assertSame('cancelled', $estimate->payment_status);
     }
+
+    public function test_repeated_cancellation_does_not_issue_another_credit_after_void(): void
+    {
+        $invoice = Estimate::create(['project_type' => 'service', 'final_total' => 100]);
+        $stale = $invoice->fresh();
+        $note = $invoice->cancelWithCreditNote('Synthetic cancellation');
+        $this->assertNotNull($note);
+        $note->update(['status' => 'void', 'voided_at' => now()]);
+
+        $this->assertNull($stale->cancelWithCreditNote('Repeated cancellation'));
+        $this->assertSame(1, $invoice->creditNotes()->count());
+        $this->assertSame('cancelled', $invoice->fresh()->payment_status);
+    }
 }
