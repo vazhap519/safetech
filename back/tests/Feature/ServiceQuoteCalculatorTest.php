@@ -172,6 +172,15 @@ class ServiceQuoteCalculatorTest extends TestCase
         $this->assertSame(320.0, $quote['components'][0]['sale_price']);
         $this->assertSame(4.0, $quote['components'][0]['quantity']);
 
+        foreach ([-5 => 1, 101 => 100] as $input => $expected) {
+            $bounded = app(ServiceQuoteCalculator::class)->calculate($service, [
+                'values' => ['device_count' => $input],
+            ]);
+            $this->assertSame((float) $expected, $bounded['components'][0]['quantity']);
+            $this->assertSame((float) $expected, (float) $bounded['values']['device_count']);
+            $this->assertSame(320.0 * $expected, $bounded['component_subtotal']);
+        }
+
         $publicProfile = app(CalculatorProfileBuilder::class)->build($service, 'ka');
         $this->assertSame('SafeCam', $publicProfile['components'][0]['brand']);
         $this->assertSame('SC-4MP', $publicProfile['components'][0]['model']);

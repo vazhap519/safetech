@@ -658,6 +658,20 @@ final class ServiceQuoteCalculator
     /** @return array<string, mixed> */
     private function withDerivedValues(array $config, array $values): array
     {
+        // Apply configured bounds before quantities, multipliers and derived values diverge.
+        foreach ((array) ($config['extra_fields'] ?? []) as $field) {
+            if (($field['type'] ?? null) !== 'number' || blank($field['key'] ?? null)) {
+                continue;
+            }
+
+            $key = (string) $field['key'];
+            $input = $values[$key] ?? null;
+            $bounded = $this->boundedNumber($input, $field['min'] ?? null, $field['max'] ?? null);
+            if ((is_numeric($input) ? (float) $input : 0.0) !== $bounded) {
+                $values[$key] = $bounded;
+            }
+        }
+
         $values['project_count'] = 1;
 
         if (isset($config['barrier_quote_version'])) {
