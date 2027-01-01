@@ -5,6 +5,7 @@ import { getSiteSettings } from "@/lib/site-settings";
 
 export const metadata: Metadata = {
     title: "Client feedback | SafeTech",
+    referrer: "no-referrer",
     robots: {
         index: false,
         follow: false,

@@ -57,18 +57,23 @@ class AnalyticsEventController extends Controller
             return null;
         }
 
-        if (str_starts_with($trimmed, 'http://') || str_starts_with($trimmed, 'https://')) {
+        if (preg_match('~^https?://~i', $trimmed)) {
             $parsedPath = parse_url($trimmed, PHP_URL_PATH);
 
             if (! is_string($parsedPath) || $parsedPath === '') {
                 return null;
             }
 
-            return Str::limit($parsedPath, 255, '');
+            $trimmed = $parsedPath;
         }
 
         $pathOnly = explode('?', explode('#', $trimmed, 2)[0], 2)[0];
         $normalized = str_starts_with($pathOnly, '/') ? $pathOnly : "/{$pathOnly}";
+
+        // Review invitation URLs contain a private capability, even without a query string.
+        if (preg_match('~^/+(?:(ka|en|ru)/+)?review/+~i', rawurldecode($normalized), $matches)) {
+            return (isset($matches[1]) ? '/'.strtolower($matches[1]) : '').'/review';
+        }
 
         return Str::limit($normalized, 255, '');
     }

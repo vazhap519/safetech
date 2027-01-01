@@ -11,6 +11,18 @@ class AnalyticsEventApiTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_review_invitation_tokens_are_removed_from_analytics_paths(): void
+    {
+        foreach (['/review/', '/en/review/', 'https://example.test/ru/review/'] as $prefix) {
+            $this->postJson('/api/analytics/events', [
+                'event_type' => AnalyticsEvent::TYPE_PHONE_CLICK,
+                'page_path' => $prefix.'synthetic-invitation?source=example',
+            ])->assertCreated();
+        }
+
+        $this->assertSame(['/review', '/en/review', '/ru/review'], AnalyticsEvent::orderBy('id')->pluck('page_path')->all());
+    }
+
     public function test_it_stores_a_service_view_event(): void
     {
         $service = Service::query()->create([

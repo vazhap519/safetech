@@ -1,5 +1,6 @@
 "use client";
 
+import { isReviewInvitation } from "@/lib/consent-config";
 import { hasAnalyticsConsent } from "@/lib/consent";
 
 type EventParameters = Record<string, string | number | boolean | undefined>;
@@ -112,7 +113,7 @@ function readStoredCampaignAttribution(): CampaignAttribution {
                     key === "landing_page" ? 300 : 160,
                 );
 
-                if (value) attribution[key] = value;
+                if (value && !(key === "landing_page" && isReviewInvitation(value))) attribution[key] = value;
             }
         }
 
@@ -161,7 +162,7 @@ export function withAnalyticsContext(
 }
 
 export function getLeadAttributionDetails(): LeadAttributionDetail[] {
-    if (typeof window === "undefined") return [];
+    if (typeof window === "undefined" || isReviewInvitation(window.location.pathname)) return [];
 
     const attribution = hasAnalyticsConsent()
         ? {
