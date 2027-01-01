@@ -67,6 +67,7 @@ class EditEstimate extends EditRecord
                         ->required(),
                 ])
                 ->fillForm(fn (): array => ['recipient_email' => $this->record->email])
+                ->authorize('update')
                 ->action(function (array $data): void {
                     if ($this->record->invoiceRevision() !== $this->loadedInvoiceRevision) {
                         Notification::make()->title('ინვოისი შეიცვალა. განაახლეთ გვერდი და გადაამოწმეთ მიმღები.')->danger()->send();
@@ -105,6 +106,7 @@ class EditEstimate extends EditRecord
                 ])
                 ->requiresConfirmation()
                 ->modalDescription('დარჩენილ თანხაზე შეიქმნება კრედიტ-ნოტა. გადახდების ისტორია არ წაიშლება.')
+                ->authorize('update')
                 ->action(function (array $data): void {
                     $this->record->cancelWithCreditNote($data['reason'], auth()->id());
 

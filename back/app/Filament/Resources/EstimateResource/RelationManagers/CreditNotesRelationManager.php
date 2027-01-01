@@ -47,6 +47,7 @@ class CreditNotesRelationManager extends RelationManager
             ])
             ->recordActions([
                 Action::make('void')
+                    ->authorize('update')
                     ->label('გაუქმება')
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')

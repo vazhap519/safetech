@@ -15,6 +15,10 @@ use App\Models\AiKnowledgeItem;
 use App\Models\CategoryForService;
 use App\Models\Concerns\FlushesPublicContentCache;
 use App\Models\ContactLead;
+use App\Models\Estimate;
+use App\Models\EstimateCreditNote;
+use App\Models\EstimateEmailDelivery;
+use App\Models\EstimatePayment;
 use App\Models\Faq;
 use App\Models\LocalServiceLanding;
 use App\Models\Partner;
@@ -28,6 +32,7 @@ use App\Models\TeamMember;
 use App\Models\Testimonial;
 use App\Models\User;
 use App\Observers\AdminAuditObserver;
+use App\Policies\InvoicePolicy;
 use App\Support\CanonicalSeedTombstones;
 use App\Support\Observability\SlowQueryLogger;
 use App\Support\QueueWorkerHeartbeat;
@@ -39,6 +44,7 @@ use Illuminate\Http\Request;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -56,6 +62,10 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        foreach ([Estimate::class, EstimatePayment::class, EstimateCreditNote::class, EstimateEmailDelivery::class] as $model) {
+            Gate::policy($model, InvoicePolicy::class);
+        }
+
         if ($this->app->environment('production')) {
             $appUrl = rtrim((string) config('app.url'), '/');
 
