@@ -69,7 +69,8 @@ class QuoteEngineManualItemsTest extends TestCase
 
     public function test_foreign_currency_quote_is_not_presented_as_gel(): void
     {
-        $page = new class extends QuoteEnginePage {
+        $page = new class extends QuoteEnginePage
+        {
             public function quote(): array
             {
                 return [
