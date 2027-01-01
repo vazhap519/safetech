@@ -25,12 +25,12 @@ final class AgentBriefing extends Command
             $period->startOfWeek();
         }
         $status = $weekly ? 'weekly' : 'daily';
-        $key = $status.':'.$period->toDateString();
+        $briefingKey = $status.':'.$period->toDateString();
         $since = $period->setTimezone(config('app.timezone'));
-        $done = Cache::store('database')->lock("desk:briefing:$status", 90)->get(function () use ($days, $status, $key, $since, $facts) {
+        $done = Cache::store('database')->lock("desk:briefing:$status", 90)->get(function () use ($days, $status, $briefingKey, $since, $facts) {
             if (DB::table('agent_runs')->where('agent', 'management')->where('status', $status)
-                ->where(function ($query) use ($key, $since) {
-                    $query->where('briefing_key', $key)
+                ->where(function ($query) use ($briefingKey, $since) {
+                    $query->where('briefing_key', $briefingKey)
                         ->orWhere(fn ($legacy) => $legacy->whereNull('briefing_key')->where('created_at', '>=', $since));
                 })->exists()) {
                 return true;
@@ -49,12 +49,12 @@ final class AgentBriefing extends Command
             try {
                 return DB::table('agent_runs')->insert([
                     'agent' => 'management', 'status' => $status, 'actor_id' => 0,
-                    'briefing_key' => $key,
+                    'briefing_key' => $briefingKey,
                     'facts' => json_encode($summary, JSON_THROW_ON_ERROR),
                     'created_at' => now(), 'updated_at' => now(),
                 ]);
             } catch (UniqueConstraintViolationException $exception) {
-                if (DB::table('agent_runs')->where('briefing_key', $key)->exists()) {
+                if (DB::table('agent_runs')->where('briefing_key', $briefingKey)->exists()) {
                     return true;
                 }
 
