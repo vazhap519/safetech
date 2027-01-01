@@ -17,7 +17,7 @@ class AgentProcessTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (['', '-wal', '-shm', '-journal'] as $suffix) {
+        foreach (['', '-wal', '-shm', '-journal', '.resume'] as $suffix) {
             if (is_file($this->database.$suffix)) {
                 unlink($this->database.$suffix);
             }
@@ -64,6 +64,22 @@ if ($argv[2] === 'setup') {
     }
     echo "READY\n";
     sleep(120);
+} elseif ($argv[2] === 'slow-brief') {
+    $paused = false;
+    $db->listen(function ($query) use (&$paused) {
+        if (!$paused && str_contains(strtolower($query->sql), 'agent_runs') && str_contains(strtolower($query->sql), 'exists') && str_contains(strtolower($query->sql), 'briefing_key')) {
+            $paused = true;
+            echo "READY\n";
+            $deadline = microtime(true) + 125;
+            while (!is_file($GLOBALS['argv'][1].'.resume')) {
+                if (microtime(true) > $deadline) {
+                    throw new \RuntimeException('Resume barrier timed out');
+                }
+                usleep(100000);
+            }
+        }
+    });
+    exit(\Illuminate\Support\Facades\Artisan::call('agents:briefing'));
 } elseif ($argv[2] === 'brief') {
     exit(\Illuminate\Support\Facades\Artisan::call('agents:briefing'));
 } elseif ($argv[2] === 'budget') {
@@ -136,6 +152,27 @@ PHP;
             $this->assertSame(1, $state['briefings']);
         } finally {
             $holder->stop(0);
+        }
+    }
+
+    public function test_live_expired_owner_and_successor_cannot_duplicate_briefing(): void
+    {
+        $this->worker('setup')->mustRun();
+        $first = $this->worker('slow-brief');
+        $first->start();
+
+        try {
+            $this->assertTrue($first->waitUntil(fn ($type, $output) => str_contains($output, 'READY')));
+            sleep(91);
+            $this->assertTrue($first->isRunning());
+            $this->worker('brief')->mustRun();
+            $this->assertTrue($first->isRunning());
+            touch($this->database.'.resume');
+            $this->assertSame(0, $first->wait(), $first->getErrorOutput());
+            $state = json_decode($this->worker('inspect')->mustRun()->getOutput(), true, 512, JSON_THROW_ON_ERROR);
+            $this->assertSame(1, $state['briefings']);
+        } finally {
+            $first->stop(0);
         }
     }
 }
