@@ -10,6 +10,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Throwable;
@@ -48,6 +49,22 @@ class SendEstimateInvoiceEmail implements ShouldQueue
     }
 
     public function handle(EstimatePdfDocument $document): void
+    {
+        $lock = Cache::store('database')->lock('estimate:invoice-mail:'.$this->deliveryId, 180);
+        if (! $lock->get()) {
+            $this->release(10);
+
+            return;
+        }
+
+        try {
+            $this->deliver($document);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function deliver(EstimatePdfDocument $document): void
     {
         $delivery = EstimateEmailDelivery::query()->with('estimate')->findOrFail($this->deliveryId);
 

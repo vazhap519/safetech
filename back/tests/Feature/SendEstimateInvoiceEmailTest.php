@@ -48,6 +48,29 @@ class SendEstimateInvoiceEmailTest extends TestCase
         }
     }
 
+    public function test_overlapping_workers_do_not_send_the_same_delivery_twice(): void
+    {
+        $invoice = Estimate::create(['project_type' => 'service', 'final_total' => 100]);
+        $delivery = $invoice->emailDeliveries()->create(['recipient_email' => 'qa@example.test', 'status' => 'pending']);
+        $first = new SendEstimateInvoiceEmail($delivery->id);
+        $second = unserialize(serialize($first));
+        $document = $this->mock(EstimatePdfDocument::class);
+        $document->shouldReceive('render')->andReturn('test PDF');
+        $calls = 0;
+        Mail::shouldReceive('to')->andReturnSelf();
+        Mail::shouldReceive('send')->andReturnUsing(function () use (&$calls, $second, $document) {
+            if (++$calls === 1) {
+                // Worker two starts after worker one's final check but before it records success.
+                $second->handle($document);
+            }
+        });
+
+        $first->handle($document);
+        $this->assertSame(1, $calls);
+        $this->assertSame('sent', $delivery->refresh()->status);
+        $this->assertNotNull($delivery->sent_at);
+    }
+
     public function test_invoice_email_is_sent_with_pdf_and_delivery_is_recorded(): void
     {
         Mail::fake();
