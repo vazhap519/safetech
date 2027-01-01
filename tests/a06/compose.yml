@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: a06_synthetic
+      POSTGRES_USER: a06_test
+      POSTGRES_PASSWORD: a06-local-only
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U a06_test -d a06_synthetic"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [isolated]
+  a:
+    &worker
+    image: safetech-a06-local
+    build:
+      context: ../..
+      dockerfile: tests/a06/Dockerfile
+    environment:
+      APP_ENV: testing
+      APP_KEY: "00000000000000000000000000000000"
+      APP_DEBUG: "false"
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_DATABASE: a06_synthetic
+      DB_USERNAME: a06_test
+      DB_PASSWORD: a06-local-only
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      SEED_DEMO_CONTENT: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [isolated]
+  b:
+    <<: *worker
+networks:
+  isolated:
+    internal: true
