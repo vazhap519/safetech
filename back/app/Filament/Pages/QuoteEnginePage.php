@@ -434,6 +434,12 @@ class QuoteEnginePage extends Page
         }
 
         $quote = $this->quote();
+        if (($quote['currency'] ?? 'GEL') !== 'GEL') {
+            Notification::make()->title('ინვოისის შექმნა მხოლოდ GEL ვალუტაშია შესაძლებელი.')->danger()->send();
+
+            return null;
+        }
+
         $calculation = $quote['calculation'];
         if (Estimate::hasUnverifiedPrices($calculation, (float) $quote['final_total'])) {
             Notification::make()->title(Estimate::RETAIL_WARNING)->danger()->send();
@@ -493,7 +499,7 @@ class QuoteEnginePage extends Page
     public function clientText(): string
     {
         $quote = $this->quote();
-        if (Estimate::hasUnverifiedPrices($quote['calculation'], (float) $quote['final_total'])) {
+        if (($quote['currency'] ?? 'GEL') !== 'GEL' || Estimate::hasUnverifiedPrices($quote['calculation'], (float) $quote['final_total'])) {
             return Estimate::RETAIL_WARNING;
         }
 
