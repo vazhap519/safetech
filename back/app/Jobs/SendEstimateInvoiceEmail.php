@@ -12,7 +12,8 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Str;
+use RuntimeException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
 class SendEstimateInvoiceEmail implements ShouldQueue
@@ -89,10 +90,15 @@ class SendEstimateInvoiceEmail implements ShouldQueue
             $delivery->update([
                 'status' => 'failed',
                 'failed_at' => now(),
-                'error_message' => Str::limit($exception->getMessage(), 2000, ''),
+                'error_message' => 'ინვოისის გაგზავნა ვერ მოხერხდა.',
             ]);
 
-            throw $exception;
+            // Transport and rendering errors may contain private recipient data.
+            if ($exception instanceof HttpExceptionInterface && $exception->getStatusCode() === 422) {
+                abort(422, 'ინვოისის გაგზავნა ვერ მოხერხდა.');
+            }
+
+            throw new RuntimeException('Invoice delivery failed.');
         }
     }
 }

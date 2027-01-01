@@ -48,6 +48,32 @@ class SendEstimateInvoiceEmailTest extends TestCase
         }
     }
 
+    public function test_transport_errors_are_private_and_delivery_can_retry(): void
+    {
+        $invoice = Estimate::create(['project_type' => 'service', 'final_total' => 100]);
+        $delivery = $invoice->emailDeliveries()->create(['recipient_email' => 'qa@example.test', 'status' => 'pending']);
+        $job = new SendEstimateInvoiceEmail($delivery->id);
+        $document = $this->mock(EstimatePdfDocument::class);
+        $document->shouldReceive('render')->twice()->andReturn('test PDF');
+        Mail::shouldReceive('to')->twice()->andReturnSelf();
+        Mail::shouldReceive('send')->once()->andThrow(new \RuntimeException('private transport details'));
+        Mail::shouldReceive('send')->once()->andReturnNull();
+
+        try {
+            $job->handle($document);
+            $this->fail('Expected a retryable failure');
+        } catch (\RuntimeException $error) {
+            $this->assertSame('Invoice delivery failed.', $error->getMessage());
+            $this->assertNull($error->getPrevious());
+        }
+        $this->assertSame('failed', $delivery->refresh()->status);
+        $this->assertSame('ინვოისის გაგზავნა ვერ მოხერხდა.', $delivery->error_message);
+        $job->handle($document);
+        $this->assertSame('sent', $delivery->refresh()->status);
+        $this->assertNull($delivery->error_message);
+        $this->assertNull($delivery->failed_at);
+    }
+
     public function test_overlapping_workers_do_not_send_the_same_delivery_twice(): void
     {
         $invoice = Estimate::create(['project_type' => 'service', 'final_total' => 100]);
