@@ -70,6 +70,26 @@ class AiAssistantApiTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_exhausted_previous_cache_blocks_a_second_node_until_tomorrow(): void
+    {
+        $this->freezeTime();
+        config([
+            'services.openai.public_daily_requests' => 1,
+            'cache.default' => 'array',
+            'cache.stores.second_node' => ['driver' => 'array'],
+        ]);
+        Cache::put('ai:public:requests:'.now()->toDateString(), 1, 3600);
+        Http::fake(['api.openai.com/*' => Http::response($this->textResponse('OK'))]);
+        $payload = ['message' => 'Camera options', 'privacy' => true];
+        $this->postJson('/api/ai/chat', $payload)->assertStatus(503);
+        config(['cache.default' => 'second_node']);
+        $this->postJson('/api/ai/chat', $payload)->assertStatus(503);
+        Http::assertNothingSent();
+        $this->travel(1)->day();
+        $this->postJson('/api/ai/chat', $payload)->assertOk();
+        Http::assertSentCount(1);
+    }
+
     public function test_busy_shared_budget_lock_stops_chat_before_provider(): void
     {
         $this->freezeTime();

@@ -20,13 +20,24 @@ final class PublicAiBudget
         // Chat and vision workers may have different default caches.
         $shared = Cache::store('database');
         $reserved = $shared->lock($key.':lock', 10)->get(function () use ($shared, $key, $limit, $today): bool {
-            $used = (int) $shared->get($key, 0);
+            $recorded = (int) $shared->get($key, 0);
+            $used = $recorded;
             // Respect attempts counted by the previous version on this node.
             if (Cache::getDefaultDriver() !== 'database') {
                 $used = max($used, (int) Cache::get($key, 0));
             }
 
-            return $used < $limit && $shared->put($key, $used + 1, $today->copy()->addDay());
+            $expires = $today->copy()->addDay();
+            if ($used >= $limit) {
+                // Publish an exhausted legacy counter even when no new call is allowed.
+                if ($used > $recorded) {
+                    $shared->put($key, $used, $expires);
+                }
+
+                return false;
+            }
+
+            return $shared->put($key, $used + 1, $expires);
         });
 
         if (! $reserved) {
