@@ -251,6 +251,11 @@ class Estimate extends Model
     public function cancelWithCreditNote(string $reason, ?int $createdBy = null): ?EstimateCreditNote
     {
         return DB::transaction(function () use ($reason, $createdBy): ?EstimateCreditNote {
+            $current = static::query()->lockForUpdate()->findOrFail($this->getKey());
+            if ($current->payment_status === 'cancelled') {
+                return null;
+            }
+
             $this->refresh();
             $balance = $this->balanceDue();
             $creditNote = $balance > 0 ? $this->creditNotes()->create([
