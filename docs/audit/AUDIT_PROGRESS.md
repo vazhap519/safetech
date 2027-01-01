@@ -368,3 +368,9 @@ B — B03 სერვერული შედეგის გარეშე �
 ### A06 · საანგარიშო პერიოდის უნიკალურობა
 - 6fe3730: ახალი nullable unique briefing_key მიგრაცია, თბილისის დღის/კვირის გასაღები, დუბლირებული insert-ის დამუშავება და პირდაპირი DB რეგრესია. ძველი ჩანაწერები არ იცვლება; ძველი ანგარიშების არსებობის შემოწმება შენარჩუნებულია.
 - PHPUnit და მრავალჰოსტიანი ტესტი არ გაშვებულა. Quality მხარს უჭერს workflow_dispatch-ს, მაგრამ მიმდინარე GitHub კავშირს გაშვების ფუნქცია არ აქვს. საჭიროა იზოლირებული მიგრაციის, ვადის გადაჭარბების და შერეული ვერსიების შემოწმება. A06 ღიაა; Production უცვლელია.
+
+
+### 2027-01-01 · A06 — წარმატებული CI checkpoint
+- Quality #1532 (https://github.com/vazhap519/safetech/actions/runs/53128359822), branch improvement/full-audit, შემოწმებული commit ae36cde398d58cb923e3630a913cbc6fbda0c08f: success, Laravel/Next.js/Deployment script სამივე წარმატებულია.
+- PHPUnit: 550 passed, 11928 assertions, 52.23s; shared database lock, unique briefing key და განმეორებითი დღიური/კვირეული ანგარიშების სამივე ტესტი წარმატებულია. Composer audit: No security vulnerability advisories found; Pint, fresh migrations, npm production audit, lint/type-check/build, SEO smoke და deployment safeguards წარმატებულია.
+- #1531-ის ორი ჩავარდნის მიზეზი იყო $key ცვლადის გადაფარვა; ae36cde-ში გამოსწორდა. A06 კვლავ ღიაა: დამოუკიდებელი პროცესების/ჰოსტების კონკურენცია, 90-წამიანი lease-ის ამოწურვა, ავარიული აღდგენა და საერთო ბიუჯეტის staging შემოწმება დარჩენილია. Production/main არ შეცვლილა; ფასიანი API არ გამოყენებულა.
