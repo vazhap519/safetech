@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Support\Calculators\CctvEngineeringCalculator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -337,6 +338,7 @@ class AgentDeskTest extends TestCase
         Http::fake(['api.openai.com/*' => Http::response($this->answer('Draft'))]);
         $lock = Cache::store('database')->lock('desk:shared-reserve', 10);
         $this->assertTrue($lock->get());
+
         try {
             $id = $desk->run('sales', 1, 7, true);
             Http::assertNothingSent();
@@ -581,6 +583,7 @@ class AgentDeskTest extends TestCase
         } finally {
             $lock->release();
         }
+
         $this->artisan('agents:briefing')->assertSuccessful();
         $this->assertDatabaseCount('agent_runs', 1);
         Http::assertNothingSent();
@@ -594,7 +597,7 @@ class AgentDeskTest extends TestCase
         $this->artisan('agents:briefing --weekly')->assertSuccessful();
         $this->assertDatabaseHas('agent_runs', ['briefing_key' => 'daily:2026-12-28']);
         $this->assertDatabaseHas('agent_runs', ['briefing_key' => 'weekly:2026-12-28']);
-        $this->expectException(\Illuminate\Database\UniqueConstraintViolationException::class);
+        $this->expectException(UniqueConstraintViolationException::class);
         DB::table('agent_runs')->insert([
             'agent' => 'management', 'status' => 'daily', 'actor_id' => 0,
             'briefing_key' => 'daily:2026-12-28',
