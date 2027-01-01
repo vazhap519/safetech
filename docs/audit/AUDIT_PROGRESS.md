@@ -396,3 +396,8 @@ B — B03 სერვერული შედეგის გარეშე �
 - https://github.com/vazhap519/safetech/actions/runs/53129543001 — improvement/full-audit, 1d5527a20fd58e35b81e2fa274298194fa3f7efd, success.
 - PHPUnit: 554 passed, 11956 assertions, 147.81s. AgentProcessTest: independent processes share briefing and model limits (1.74s); killed process lock recovers after real lease expiry (92.83s). Composer audit: No security vulnerability advisories found.
 - A06 ღიაა: აქტიური ძველი პროცესის მიერ lease-ის გადაჭარბება და მრავალჰოსტიანი staging კვლავ შესამოწმებელია. SQLite ერთ ჰოსტზე არ არის მრავალსერვერიანი გარემოს ეკვივალენტი.
+
+
+### A06 · აქტიური პროცესის lease გადაჭარბება
+- 88b058d: ახალი დამოუკიდებელი პროცესების ტესტი აჩერებს პირველ briefing-ს არსებობის შემოწმების შემდეგ, ელოდება 91 წამს, მეორე ქმნის ანგარიშს და პირველი განაგრძობს ჩაწერას. ორივე წარმატებული exit და ერთი ჩანაწერი არის მიღების კრიტერიუმი. ჯერ არ გაშვებულა.
+- A06_STAGING.md: იზოლირებული ორი ჰოსტის კონფიგურაციის შაბლონი და მიღების კრიტერიუმები; რეალური ინფრასტრუქტურა და მრავალჰოსტიანი harness ჯერ არ არსებობს/არ შემოწმებულა. ბიზნესლოგიკა უცვლელია; A06 ღიაა.
