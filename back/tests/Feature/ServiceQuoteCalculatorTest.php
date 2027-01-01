@@ -59,6 +59,41 @@ class ServiceQuoteCalculatorTest extends TestCase
         }
     }
 
+    public function test_fractional_service_charges_reconcile_before_discount(): void
+    {
+        $service = Service::query()->create([
+            'slug' => 'fractional-test', 'name' => 'Test', 'title' => 'Test',
+            'description' => 'Test', 'seo_description' => 'Test', 'is_published' => true,
+            'lead_form' => [
+                'calculator_enabled' => true,
+                'pricing' => ['currency' => 'GEL', 'base_price' => 10],
+                'extra_fields' => [
+                    ['key' => 'length', 'type' => 'number', 'unit_price' => 1.01],
+                    ['key' => 'width', 'type' => 'number', 'unit_price' => 1.01],
+                ],
+            ],
+        ]);
+        $quote = app(ServiceQuoteCalculator::class)->calculate($service, [
+            'labor_price' => 0,
+            'values' => ['length' => 0.5, 'width' => 0.5],
+            'discount_percentage' => 10,
+        ]);
+        $this->assertSame(11.02, round(array_sum(array_column($quote['service_lines'], 'amount')), 2));
+        $this->assertSame(11.02, $quote['service_subtotal']);
+        $this->assertSame(round(array_sum(array_column($quote['calculation']['line_items'], 'sell_total')), 2), $quote['final_total']);
+        $this->assertSame(round((11.02 + $quote['component_subtotal']) * 0.1, 2), $quote['discount_amount']);
+
+        $form = $service->lead_form;
+        $form['pricing']['minimum_price'] = 11.05;
+        $service->lead_form = $form;
+        $minimum = app(ServiceQuoteCalculator::class)->calculate($service, [
+            'labor_price' => 0,
+            'values' => ['length' => 0.5, 'width' => 0.5],
+        ]);
+        $this->assertSame(0.03, collect($minimum['service_lines'])->firstWhere('key', 'minimum-price')['amount']);
+        $this->assertSame(11.05, $minimum['service_subtotal']);
+    }
+
     public function test_it_builds_a_service_quote_from_catalog_costs_markup_labor_and_discount(): void
     {
         $service = Service::query()->create([

@@ -166,6 +166,8 @@ final class ServiceQuoteCalculator
                 }
             }
 
+            // Sum the same amounts shown on the individual quote lines.
+            $amount = round($amount, 2);
             if ($amount <= 0) {
                 continue;
             }
@@ -178,6 +180,7 @@ final class ServiceQuoteCalculator
             );
         }
 
+        $serviceSubtotal = round($serviceSubtotal, 2);
         $minimumPrice = $this->money($pricing['minimum_price'] ?? 0);
         if ($serviceSubtotal < $minimumPrice) {
             $difference = $minimumPrice - $serviceSubtotal;
