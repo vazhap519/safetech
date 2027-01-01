@@ -116,6 +116,29 @@ class AdminAdditionalRepeaterDeletionRuntimeTest extends TestCase
         $this->assertSame(['Keep question?'], array_column($landing->faq ?? [], 'question'));
     }
 
+    public function test_same_second_invoice_edits_cannot_erase_newer_prices_with_unchanged_status(): void
+    {
+        $this->freezeTime();
+        $invoice = Estimate::create([
+            'project_type' => 'cctv', 'camera_type' => 'ip', 'camera_count' => 4,
+            'camera_megapixels' => 4, 'frames_per_second' => 15, 'recording_hours_per_day' => 24,
+            'recording_days' => 30, 'markup_rate' => 0.6, 'final_total' => 100, 'payment_status' => 'unpaid',
+        ])->refresh();
+        $editor = Livewire::test(EditEstimate::class, ['record' => $invoice->getRouteKey()]);
+        $invoice->update(['final_total' => 150, 'client_name' => 'New client']);
+        $this->assertSame('unpaid', $invoice->refresh()->payment_status);
+        $editor->fillForm(['client_name' => 'Old form'])->call('save');
+        $this->assertSame('150.00', $invoice->refresh()->final_total);
+        $this->assertSame('New client', $invoice->client_name);
+        $editor->assertHasFormErrors(['payment_status']);
+
+        $fresh = Livewire::test(EditEstimate::class, ['record' => $invoice->getRouteKey()]);
+        foreach (['First save', 'Second save'] as $name) {
+            $fresh->fillForm(['client_name' => $name])->call('save')->assertHasNoFormErrors();
+            $this->assertSame($name, $invoice->refresh()->client_name);
+        }
+    }
+
     public function test_open_editor_cannot_reopen_a_cancelled_invoice(): void
     {
         $estimate = Estimate::create([

@@ -21,26 +21,35 @@ class EditEstimate extends EditRecord
     protected static string $resource = EstimateResource::class;
 
     #[Locked]
-    public ?string $loadedPaymentStatus = null;
+    public ?string $loadedInvoiceRevision = null;
+
+    private function invoiceRevision(Model $record): string
+    {
+        // Two writes can share the same timestamp and payment status.
+        $attributes = $record->getRawOriginal();
+        ksort($attributes);
+
+        return hash('sha256', serialize($attributes));
+    }
 
     protected function afterFill(): void
     {
-        $this->loadedPaymentStatus = $this->record->payment_status;
+        $this->loadedInvoiceRevision = $this->invoiceRevision($this->record);
     }
 
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
         return $record->getConnection()->transaction(function () use ($record, $data) {
             $current = Estimate::query()->lockForUpdate()->findOrFail($record->getKey());
-            if ($current->payment_status !== $this->loadedPaymentStatus) {
+            if ($this->invoiceRevision($current) !== $this->loadedInvoiceRevision) {
                 throw ValidationException::withMessages([
-                    'data.payment_status' => 'გადახდის სტატუსი შეიცვალა. განაახლეთ გვერდი და გადაამოწმეთ ინვოისი.',
+                    'data.payment_status' => 'ინვოისი შეიცვალა. განაახლეთ გვერდი და გადაამოწმეთ მონაცემები.',
                 ]);
             }
 
             parent::handleRecordUpdate($record, $data);
             $record->refresh();
-            $this->loadedPaymentStatus = $record->payment_status;
+            $this->loadedInvoiceRevision = $this->invoiceRevision($record);
             $this->data['payment_status'] = $record->payment_status;
 
             return $record;
