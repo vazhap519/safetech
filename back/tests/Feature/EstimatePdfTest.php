@@ -8,11 +8,30 @@ use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class EstimatePdfTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_vat_rate_must_fit_the_invoice_column_before_tax_is_calculated(): void
+    {
+        $data = ['final_total' => 10000, 'vat_included' => true];
+        $valid = EstimateResource::applyInvoiceFields($data + ['vat_rate' => '18.01']);
+        $this->assertSame(1801.0, $valid['vat_amount']);
+        $this->assertSame(11801.0, $valid['final_total']);
+        $this->assertSame($valid, EstimateResource::applyInvoiceFields($valid));
+
+        foreach (['18.005', '100.01', '-0.01', 'invalid'] as $rate) {
+            try {
+                EstimateResource::applyInvoiceFields($data + ['vat_rate' => $rate]);
+                $this->fail('Unusable VAT rate accepted: '.$rate);
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('vat_rate', $exception->errors());
+            }
+        }
+    }
 
     public function test_private_issuer_is_bound_to_matching_account_and_warranty_has_no_prices(): void
     {

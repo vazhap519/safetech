@@ -112,7 +112,7 @@ class EstimateResource extends Resource
             Section::make('ინვოისი და გადახდა')
                 ->schema([
                     Toggle::make('vat_included')->label('დღგ-ის დამატება')->default(false)->live(),
-                    TextInput::make('vat_rate')->label('დღგ')->suffix('%')->numeric()->default(18)->minValue(0)->maxValue(100)->live(onBlur: true),
+                    TextInput::make('vat_rate')->label('დღგ')->suffix('%')->numeric()->required()->rule('decimal:0,2')->step(0.01)->default(18)->minValue(0)->maxValue(100)->live(onBlur: true),
                     DatePicker::make('due_date')->label('გადახდის ვადა')
                         ->default(fn () => now('Asia/Tbilisi')->addDays(7)->toDateString())
                         ->helperText('ახალი ინვოისის სტანდარტული ვადაა 7 დღე.')
@@ -498,7 +498,10 @@ class EstimateResource extends Resource
     public static function applyInvoiceFields(array $data): array
     {
         $baseTotal = (float) ($data['final_total'] ?? 0) - (float) ($data['vat_amount'] ?? 0);
-        $vatRate = min(100, max(0, (float) ($data['vat_rate'] ?? 18)));
+        // The stored rate has two decimals. Never tax at a different precision.
+        $data += ['vat_rate' => 18];
+        validator($data, ['vat_rate' => ['required', 'numeric', 'decimal:0,2', 'between:0,100']])->validate();
+        $vatRate = (float) $data['vat_rate'];
         $vatAmount = ! empty($data['vat_included']) ? round($baseTotal * $vatRate / 100, 2) : 0.0;
         $data['vat_amount'] = $vatAmount;
         $data['final_total'] = round($baseTotal + $vatAmount, 2);
