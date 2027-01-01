@@ -93,6 +93,10 @@ class Estimate extends Model
             return true;
         }
 
+        if ($expectedTotal !== null && (! is_finite($expectedTotal) || $expectedTotal < 0 || $expectedTotal * 100 >= PHP_INT_MAX)) {
+            return true;
+        }
+
         $totalCents = 0;
         foreach ($lines as $line) {
             if (! is_array($line) || ! is_numeric($line['sell_unit'] ?? null) || ! is_numeric($line['sell_total'] ?? null)) {
@@ -115,7 +119,6 @@ class Estimate extends Model
                 return true;
             }
 
-            $totalCents += (int) round($total * 100);
             $quantity = (float) $line['quantity'];
             // A customer's PDF shows at most two decimal places for quantity.
             $printedQuantity = round($quantity, 2);
@@ -124,6 +127,12 @@ class Estimate extends Model
                 || $total !== round($printedQuantity * $sale, 2)) {
                 return true;
             }
+
+            $cents = round($total * 100);
+            if (abs($cents) >= PHP_INT_MAX || abs($totalCents + $cents) >= PHP_INT_MAX) {
+                return true;
+            }
+            $totalCents += (int) $cents;
 
             if (($line['key'] ?? '') === 'discount' && $sale < 0 && $cost <= 0) {
                 continue;
