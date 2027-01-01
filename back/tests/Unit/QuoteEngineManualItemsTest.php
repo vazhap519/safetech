@@ -65,4 +65,24 @@ class QuoteEngineManualItemsTest extends TestCase
         $this->assertSame(190.0, $result['final_total']);
         $this->assertSame(50.0, $result['profit_total']);
     }
+
+    public function test_foreign_currency_quote_is_not_presented_as_gel(): void
+    {
+        $page = new class extends QuoteEnginePage
+        {
+            public function quote(): array
+            {
+                return [
+                    'currency' => 'USD',
+                    'final_total' => 100.0,
+                    'calculation' => ['line_items' => [[
+                        'label' => 'Synthetic device', 'quantity' => 1,
+                        'sell_unit' => 100, 'sell_total' => 100,
+                    ]]],
+                ];
+            }
+        };
+
+        $this->assertSame(\App\Models\Estimate::RETAIL_WARNING, $page->clientText());
+    }
 }
