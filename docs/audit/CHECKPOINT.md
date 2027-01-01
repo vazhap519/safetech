@@ -11,3 +11,10 @@
 ## მიმდინარე დადასტურებული checkpoint — Quality #1546
 - კოდის SHA: 6f1d3aaa4088539340530848725883f0e8f80b64; 563 passed, 12028 assertions, ოთხივე job წარმატებულია.
 - შემდეგი შესრულებადი ამოცანა: A04 ფინანსური ავტორიზაციის და არა-GEL შენახვის რეგრესია; A03e/A06 staging/B03/A13 გარე დამოკიდებულებები არ გადალახო. შემდეგ გადადი სხვა შესრულებად P1 ამოცანებზე.
+
+## 2027-01-01 • Cloud-ის გაგრძელება
+
+- წინა დადასტურებული კოდი f3eb4c51771662bcf4301ac3b6e5e4733cd53fb7, [Quality #1549](https://github.com/vazhap519/safetech/actions/runs/53217746339) 4/4. შემდეგი კოდი 36dfc40eca3f222d5f5fd0f00abf655c98f3f608, [Quality #1550](https://github.com/vazhap519/safetech/actions/runs/53219035808).
+- [გარემო და იზოლაცია](CLOUD_VALIDATION.md) • [ტესტები](TEST_REPORT.md) • [ღია პუნქტები](REMAINING_TASKS.md). შემოწმდეს მიმდინარე HEAD და Actions. არ მოხდეს ხელახალი გაგზავნა ან განთავსება.
+
+შემდეგი ნაბიჯი • #1550 დადასტურდა 4/4. 36dfc40e-ზე თავიდან შექმენი მხოლოდ სინთეზური E2E ბაზა და QA ფიქსტურები Release Candidate QA-ის მიხედვით. ჯერ ცალკე გაუშვი intercom-configurator.spec.ts-ის staff intercom, release-candidate.spec.ts-ის SEO canonical URLs და ka internal navigation. ჩაიწერე პირველი წარუმატებელი URL და პასუხი. შემდეგ დაასრულე სრული Playwright, Laravel და A06. არ ჩაითვალოს შეწყვეტილი გაშვება წარმატებულად. PR და გაერთიანება ჯერ არ შესრულებულა.
