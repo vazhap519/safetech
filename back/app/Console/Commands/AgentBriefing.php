@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Application\Ai\AgentDesk;
 use App\Application\Ai\AgentFacts;
 use Illuminate\Console\Command;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -23,11 +24,15 @@ final class AgentBriefing extends Command
         if ($weekly) {
             $period->startOfWeek();
         }
-        $since = $period->setTimezone(config('app.timezone'));
         $status = $weekly ? 'weekly' : 'daily';
-        $done = Cache::store('database')->lock("desk:briefing:$status", 90)->get(function () use ($days, $status, $since, $facts) {
+        $key = $status.':'.$period->toDateString();
+        $since = $period->setTimezone(config('app.timezone'));
+        $done = Cache::store('database')->lock("desk:briefing:$status", 90)->get(function () use ($days, $status, $key, $since, $facts) {
             if (DB::table('agent_runs')->where('agent', 'management')->where('status', $status)
-                ->where('created_at', '>=', $since)->exists()) {
+                ->where(function ($query) use ($key, $since) {
+                    $query->where('briefing_key', $key)
+                        ->orWhere(fn ($legacy) => $legacy->whereNull('briefing_key')->where('created_at', '>=', $since));
+                })->exists()) {
                 return true;
             }
 
@@ -41,11 +46,20 @@ final class AgentBriefing extends Command
             $summary['observations'] = (clone $market)->count();
             $summary['promotions'] = $market->where('promotion', true)->count();
 
-            return DB::table('agent_runs')->insert([
-                'agent' => 'management', 'status' => $status, 'actor_id' => 0,
-                'facts' => json_encode($summary, JSON_THROW_ON_ERROR),
-                'created_at' => now(), 'updated_at' => now(),
-            ]);
+            try {
+                return DB::table('agent_runs')->insert([
+                    'agent' => 'management', 'status' => $status, 'actor_id' => 0,
+                    'briefing_key' => $key,
+                    'facts' => json_encode($summary, JSON_THROW_ON_ERROR),
+                    'created_at' => now(), 'updated_at' => now(),
+                ]);
+            } catch (UniqueConstraintViolationException $exception) {
+                if (DB::table('agent_runs')->where('briefing_key', $key)->exists()) {
+                    return true;
+                }
+
+                throw $exception;
+            }
         });
 
         return $done ? self::SUCCESS : self::FAILURE;

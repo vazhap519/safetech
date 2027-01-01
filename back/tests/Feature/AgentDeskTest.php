@@ -586,6 +586,21 @@ class AgentDeskTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_briefing_period_key_rejects_duplicate_database_inserts(): void
+    {
+        Http::fake();
+        $this->travelTo(Carbon::parse('2026-12-28 09:10:00', 'Asia/Tbilisi')->setTimezone(config('app.timezone')));
+        $this->artisan('agents:briefing')->assertSuccessful();
+        $this->artisan('agents:briefing --weekly')->assertSuccessful();
+        $this->assertDatabaseHas('agent_runs', ['briefing_key' => 'daily:2026-12-28']);
+        $this->assertDatabaseHas('agent_runs', ['briefing_key' => 'weekly:2026-12-28']);
+        $this->expectException(\Illuminate\Database\UniqueConstraintViolationException::class);
+        DB::table('agent_runs')->insert([
+            'agent' => 'management', 'status' => 'daily', 'actor_id' => 0,
+            'briefing_key' => 'daily:2026-12-28',
+        ]);
+    }
+
     public function test_scheduled_briefings_are_local_and_repeat_safe(): void
     {
         Http::fake();
