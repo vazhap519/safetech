@@ -37,7 +37,8 @@ jobs:
             "${SITE_URL}/?production_health=${GITHUB_RUN_ID}")"
           read -r home_status home_ttfb home_total <<< "${home_metrics}"
 
-          api_metrics="$(curl --fail --silent --show-error --location \
+          # Keep HTTP error bodies for the PHP check. Transport errors still stop the step.
+          api_metrics="$(curl --silent --show-error --location \
             --retry 2 --retry-all-errors --max-time 20 \
             --output /tmp/safetech-health.json \
             --write-out '%{http_code} %{time_starttransfer} %{time_total}' \
@@ -57,24 +58,37 @@ jobs:
             "${API_STATUS}" "${API_TTFB}" "${API_TOTAL}"
           php <<'PHP'
           <?php
-          $health = json_decode(file_get_contents('/tmp/safetech-health.json'), true, 512, JSON_THROW_ON_ERROR);
+          $problems = [];
+          $apiStatus = getenv('API_STATUS');
+          if ($apiStatus !== '200') {
+              $problems[] = "Health API returned HTTP {$apiStatus}.";
+          }
+          try {
+              $health = json_decode(file_get_contents('/tmp/safetech-health.json'), true, 512, JSON_THROW_ON_ERROR);
+          } catch (JsonException) {
+              $health = [];
+              $problems[] = 'Health API returned invalid JSON.';
+          }
           $expectedSha = strtolower((string) getenv('EXPECTED_SHA'));
-          $actualSha = strtolower((string) ($health['commit'] ?? ''));
+          $actualSha = is_string($health['commit'] ?? null) ? strtolower($health['commit']) : '';
+          $status = static fn ($value) => in_array($value, [
+              'ok', 'not_applicable', 'degraded', 'unknown', 'stale', 'delayed', 'unavailable',
+          ], true) ? $value : 'unavailable';
+          $count = static fn ($value) => is_int($value) && $value >= 0 ? $value : null;
           $queue = is_array($health['queue'] ?? null) ? $health['queue'] : [];
-          $queueStatus = (string) ($queue['status'] ?? 'unavailable');
-          $pending = $queue['pending'] ?? null;
-          $failed = $queue['failed'] ?? null;
-          $oldest = $queue['oldest_pending_seconds'] ?? null;
-          $database = (string) ($health['database'] ?? 'unavailable');
-          $overall = (string) ($health['status'] ?? 'unavailable');
+          $queueStatus = $status($queue['status'] ?? null);
+          $pending = $count($queue['pending'] ?? null);
+          $failed = $count($queue['failed'] ?? null);
+          $oldest = $count($queue['oldest_pending_seconds'] ?? null);
+          $database = $status($health['database'] ?? null);
+          $overall = $status($health['status'] ?? null);
           $homeTotal = (float) getenv('HOME_TOTAL');
           $apiTotal = (float) getenv('API_TOTAL');
           $maxHome = (float) getenv('MAX_HOME_TOTAL_SECONDS');
           $maxApi = (float) getenv('MAX_API_TOTAL_SECONDS');
 
-          $worker = (string) ($queue['worker_status'] ?? 'unavailable');
-          $system = (string) ($health['system']['status'] ?? 'unavailable');
-          $problems = [];
+          $worker = $status($queue['worker_status'] ?? null);
+          $system = $status($health['system']['status'] ?? null);
 
           if ($overall !== 'ok') {
               $problems[] = "Overall health is {$overall}.";
@@ -86,7 +100,8 @@ jobs:
               $problems[] = "Worker health is {$worker}.";
           }
 
-          if (!preg_match('/^[0-9a-f]{40}$/', $actualSha)) {
+          if (!preg_match('/^[0-9a-f]{40}$/D', $actualSha)) {
+              $actualSha = '';
               $problems[] = 'Production health does not expose a valid deployed commit SHA.';
           } elseif ($actualSha !== $expectedSha) {
               $problems[] = "Production is stale: expected {$expectedSha}, deployed {$actualSha}.";
@@ -100,7 +115,10 @@ jobs:
               $problems[] = "Queue health is {$queueStatus}.";
           }
 
-          if (is_numeric($failed) && (int) $failed > 0) {
+          if ($queueStatus === 'ok' && $failed === null) {
+              $problems[] = 'Queue failed job count is missing or invalid.';
+          }
+          if ($failed > 0) {
               $problems[] = "Queue has {$failed} failed job(s).";
           }
 
