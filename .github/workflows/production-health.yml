@@ -55,10 +55,6 @@ jobs:
             "${HOME_STATUS}" "${HOME_TTFB}" "${HOME_TOTAL}"
           printf 'Health API: HTTP %s; TTFB=%ss; total=%ss\n' \
             "${API_STATUS}" "${API_TTFB}" "${API_TOTAL}"
-          printf '%s\n' 'Health payload:'
-          cat /tmp/safetech-health.json
-          printf '\n'
-
           php <<'PHP'
           <?php
           $health = json_decode(file_get_contents('/tmp/safetech-health.json'), true, 512, JSON_THROW_ON_ERROR);
@@ -76,7 +72,19 @@ jobs:
           $maxHome = (float) getenv('MAX_HOME_TOTAL_SECONDS');
           $maxApi = (float) getenv('MAX_API_TOTAL_SECONDS');
 
+          $worker = (string) ($queue['worker_status'] ?? 'unavailable');
+          $system = (string) ($health['system']['status'] ?? 'unavailable');
           $problems = [];
+
+          if ($overall !== 'ok') {
+              $problems[] = "Overall health is {$overall}.";
+          }
+          if ($system !== 'ok') {
+              $problems[] = "System health is {$system}.";
+          }
+          if (!in_array($worker, ['ok', 'not_applicable'], true)) {
+              $problems[] = "Worker health is {$worker}.";
+          }
 
           if (!preg_match('/^[0-9a-f]{40}$/', $actualSha)) {
               $problems[] = 'Production health does not expose a valid deployed commit SHA.';
@@ -88,7 +96,7 @@ jobs:
               $problems[] = "Database health is {$database}.";
           }
 
-          if (in_array($queueStatus, ['delayed', 'unavailable'], true)) {
+          if (!in_array($queueStatus, ['ok', 'not_applicable'], true)) {
               $problems[] = "Queue health is {$queueStatus}.";
           }
 
@@ -121,13 +129,14 @@ jobs:
               $summary[] = '### Problems';
               foreach ($problems as $problem) {
                   $summary[] = '- ' . $problem;
+                  $safe = str_replace(['%', "\r", "\n"], ['%25', '%0D', '%0A'], $problem);
+                  echo "::error::{$safe}", PHP_EOL;
               }
           }
 
           file_put_contents((string) getenv('GITHUB_STEP_SUMMARY'), implode(PHP_EOL, $summary) . PHP_EOL, FILE_APPEND);
 
           if ($problems !== []) {
-              fwrite(STDERR, implode(PHP_EOL, $problems) . PHP_EOL);
               exit(1);
           }
           PHP

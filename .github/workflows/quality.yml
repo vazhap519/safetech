@@ -262,6 +262,9 @@ jobs:
             exit 1
           fi
 
+      - name: Test production health decisions with synthetic responses
+        run: python3 tests/ops/production_health.py
+
   a06-postgres:
     name: A06 PostgreSQL integration
     if: (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && github.ref == 'refs/heads/improvement/full-audit'
