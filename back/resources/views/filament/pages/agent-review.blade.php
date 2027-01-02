@@ -10,6 +10,21 @@
                 @if ($management['orphans'] > 0)
                     <p role="alert">რეესტრის აგენტთან დაუკავშირებელი დავალებები — {{ $management['orphans'] }}. ისინი ქვემოთ მოცემულ სიაში არ შედის.</p>
                 @endif
+                @if ($management['owners'] !== null)
+                    <details x-data="{ query: '' }" class="py-2">
+                        <summary class="cursor-pointer font-semibold">სპეციალიზაციები და პასუხისმგებელი აგენტები</summary>
+                        <label>ძიება სპეციალიზაციით ან აგენტით
+                            <x-filament::input.wrapper>
+                                <x-filament::input type="search" x-model="query" />
+                            </x-filament::input.wrapper>
+                        </label>
+                        <ul style="max-height:20rem;overflow:auto">
+                            @foreach ($management['owners'] as $skill => $owner)
+                                <li x-show="$el.textContent.toLowerCase().includes(query.trim().toLowerCase())">{{ $skill }} → {{ $owner }}</li>
+                            @endforeach
+                        </ul>
+                    </details>
+                @endif
                 @foreach (['ხელმძღვანელები' => true, 'სპეციალისტები' => false] as $label => $lead)
                     <h3 class="font-semibold mt-4">{{ $label }}</h3>
                     @foreach ($management['agents'] as $name => $counts)

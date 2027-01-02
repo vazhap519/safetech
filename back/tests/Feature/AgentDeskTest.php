@@ -415,6 +415,18 @@ class AgentDeskTest extends TestCase
                 ->assertSee('სპეციალიზაციები — 187')->assertSee('დაუკავშირებელი დავალებები — 2')
                 ->assertSee('2025-01-01 12:30:00 +04:00')->assertSee('რეალურ დროში არ ახლდება')
                 ->assertSee('automation-security-engineer')->assertDontSee('private-marker');
+            $mapped = $report;
+            foreach (range(1, 187) as $id) {
+                $mapped['skill_owners']['skill-'.$id] = 'specialist-16';
+            }
+            file_put_contents($path, json_encode($mapped));
+            Livewire::test(AgentReviewPage::class)->assertSee('skill-187 → specialist-16');
+            $mapped['skill_owners']['skill-187'] = 'unregistered';
+            file_put_contents($path, json_encode($mapped));
+            Livewire::test(AgentReviewPage::class)->assertSee('გარე ანგარიში მიუწვდომელია')->assertDontSee('skill-1');
+            unset($mapped['skill_owners']['skill-187']);
+            file_put_contents($path, json_encode($mapped));
+            Livewire::test(AgentReviewPage::class)->assertSee('გარე ანგარიში მიუწვდომელია');
             $report['ceo']['specializations'] = 0;
             $report['ceo']['orphan_tasks'] = 0;
             file_put_contents($path, json_encode($report));

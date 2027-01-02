@@ -70,7 +70,23 @@ final class ManagementSnapshot
             }
         }
 
+        $owners = null;
+        if (array_key_exists('skill_owners', $data)) {
+            $owners = $data['skill_owners'];
+            if (! is_array($owners) || count($owners) !== $skills) {
+                return $invalid;
+            }
+            foreach ($owners as $skill => $owner) {
+                if (! preg_match('/^[a-zA-Z0-9_.-]{1,128}$/D', (string) $skill)
+                    || ! is_string($owner) || ! isset($agents[$owner])) {
+                    return $invalid;
+                }
+            }
+            ksort($owners, SORT_NATURAL);
+        }
+
         return [
+            'owners' => $owners,
             'date' => $date->format('Y-m-d H:i:s P'),
             'agents' => $agents,
             'leads' => self::LEADS,
