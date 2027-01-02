@@ -1,6 +1,7 @@
 """Build a private, read-only Filament snapshot from paired offline JSON copies."""
 import argparse
 import json
+import math
 import os
 import re
 from datetime import datetime
@@ -22,7 +23,35 @@ def load(path):
         return json.loads(raw, object_pairs_hook=unique)
 
 
-def project(report, registry):
+def metrics(cfo, coo):
+    def amounts(source):
+        result = {}
+        for period in ("daily", "monthly"):
+            amount = source[period]
+            if type(amount) not in (float, int) or amount < 0 or not math.isfinite(amount):
+                raise ValueError("invalid amount")
+            result[period] = amount
+        return result
+
+    usage = amounts(cfo["recorded_ai_usage_usd"])
+    exposure = cfo["reservation_exposure_usd"]
+    unresolved = cfo["unresolved_reservations"]
+    if (exposure is None) != (unresolved is None):
+        raise ValueError("incomplete ledger")
+    if exposure is not None:
+        exposure = amounts(exposure)
+        if type(unresolved) is not int or unresolved < 0:
+            raise ValueError("invalid reservation count")
+    unread = coo["unread_internal_messages_for_roles"]
+    if unread is not None:
+        unread = {key: unread[key] for key in ("ceo", "cfo", "coo", "automation-security-engineer")}
+        if any(type(n) is not int or n < 0 for n in unread.values()):
+            raise ValueError("invalid unread count")
+    return {"recorded_ai_usage_usd": usage, "reservation_exposure_usd": exposure,
+            "unresolved_reservations": unresolved}, unread
+
+
+def project(report, registry, include_metrics=False):
     ceo = report["ceo"]
     coo = report["coo"]
     tasks = coo["task_counts_by_agent"]
@@ -50,7 +79,7 @@ def project(report, registry):
         raise ValueError("invalid totals")
     if datetime.fromisoformat(report["generated_at"]).tzinfo is None:
         raise ValueError("missing timezone")
-    return {
+    result = {
         "version": 1, "scope": report["scope"], "generated_at": report["generated_at"],
         "ceo": {k: ceo[k] for k in ("registered_agents", "registry_verified", "specializations", "orphan_tasks")},
         "coo": {"task_counts_by_agent": tasks, "execution_allowed_by_this_tool": False},
@@ -58,18 +87,24 @@ def project(report, registry):
         "automation-security-engineer": {"original_stop_flags": stops},
         "skill_owners": owners,
     }
+    if include_metrics:
+        finance, unread = metrics(report["cfo"], coo)
+        result["cfo"].update(finance)
+        result["coo"]["unread_internal_messages_for_roles"] = unread
+    return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("snapshot", "registry", "output"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument("--include-metrics", action="store_true")
     args = parser.parse_args()
     try:
-        data = json.dumps(project(load(args.snapshot), load(args.registry)), ensure_ascii=False).encode()
+        data = json.dumps(project(load(args.snapshot), load(args.registry), args.include_metrics), ensure_ascii=False).encode()
         if len(data) > 131072:
             raise ValueError("oversize")
         with os.fdopen(os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as out:
             out.write(data)
-    except (OSError, KeyError, TypeError, ValueError, RecursionError):
+    except (OverflowError, OSError, KeyError, TypeError, ValueError, RecursionError):
         parser.exit(1, "ექსპორტი ვერ შესრულდა. შეამოწმეთ მონაცემები და გამოიყენეთ ახალი ფაილის სახელი.\n")

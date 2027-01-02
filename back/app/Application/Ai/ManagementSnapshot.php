@@ -85,7 +85,44 @@ final class ManagementSnapshot
             ksort($owners, SORT_NATURAL);
         }
 
+        $cfo = $data['cfo'];
+        $metrics = null;
+        if (array_intersect(['recorded_ai_usage_usd', 'reservation_exposure_usd', 'unresolved_reservations'], array_keys($cfo))) {
+            $usage = $cfo['recorded_ai_usage_usd'] ?? null;
+            $exposure = $cfo['reservation_exposure_usd'] ?? null;
+            $unresolved = $cfo['unresolved_reservations'] ?? null;
+            if (! is_array($usage) || ! array_key_exists('reservation_exposure_usd', $cfo)
+                || ! array_key_exists('unresolved_reservations', $cfo)
+                || ($exposure === null) !== ($unresolved === null)
+                || ($exposure !== null && (! is_array($exposure) || ! is_int($unresolved) || $unresolved < 0))) {
+                return $invalid;
+            }
+            $metrics = ['unresolved' => $unresolved];
+            foreach (['daily', 'monthly'] as $period) {
+                foreach (['usage' => $usage, 'exposure' => $exposure] as $key => $values) {
+                    $amount = $values[$period] ?? null;
+                    if ($values !== null && ((! is_int($amount) && ! is_float($amount)) || ! is_finite($amount) || $amount < 0)) {
+                        return $invalid;
+                    }
+                    $metrics[$period][$key] = $amount;
+                }
+            }
+        }
+        $unread = $data['coo']['unread_internal_messages_for_roles'] ?? null;
+        if ($unread !== null) {
+            if (! is_array($unread) || count($unread) !== count(self::LEADS)) {
+                return $invalid;
+            }
+            foreach (self::LEADS as $role) {
+                if (! is_int($unread[$role] ?? null) || $unread[$role] < 0) {
+                    return $invalid;
+                }
+            }
+        }
+
         return [
+            'metrics' => $metrics,
+            'unread' => $unread,
             'owners' => $owners,
             'date' => $date->format('Y-m-d H:i:s P'),
             'agents' => $agents,

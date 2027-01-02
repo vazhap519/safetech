@@ -415,6 +415,32 @@ class AgentDeskTest extends TestCase
                 ->assertSee('სპეციალიზაციები — 187')->assertSee('დაუკავშირებელი დავალებები — 2')
                 ->assertSee('2025-01-01 12:30:00 +04:00')->assertSee('რეალურ დროში არ ახლდება')
                 ->assertSee('automation-security-engineer')->assertDontSee('private-marker');
+            $financial = $report;
+            $financial['cfo'] += [
+                'recorded_ai_usage_usd' => ['daily' => 0.120001, 'monthly' => 1.2],
+                'reservation_exposure_usd' => ['daily' => 0.2, 'monthly' => 1.5],
+                'unresolved_reservations' => 2,
+            ];
+            $financial['coo']['unread_internal_messages_for_roles'] = array_fill_keys(
+                ['ceo', 'coo', 'cfo', 'automation-security-engineer'], 4
+            );
+            file_put_contents($path, json_encode($financial));
+            Livewire::test(AgentReviewPage::class)->assertSee('0.120001')->assertSee('0.200000')
+                ->assertDontSee('0.320001')->assertSee('1.500000')->assertSee('დაუხურავი რეზერვები — 2')
+                ->assertSee('წაუკითხავი შიდა შეტყობინებები — 4');
+            foreach (['cfo.recorded_ai_usage_usd.daily' => '0.2', 'cfo.reservation_exposure_usd.monthly' => -1,
+                'cfo.unresolved_reservations' => null, 'coo.unread_internal_messages_for_roles.ceo' => false] as $key => $value) {
+                $bad = $financial;
+                data_set($bad, $key, $value);
+                file_put_contents($path, json_encode($bad));
+                Livewire::test(AgentReviewPage::class)->assertSee('გარე ანგარიში მიუწვდომელია');
+            }
+            $financial['cfo']['reservation_exposure_usd'] = null;
+            $financial['cfo']['unresolved_reservations'] = null;
+            $financial['coo']['unread_internal_messages_for_roles'] = null;
+            file_put_contents($path, json_encode($financial));
+            Livewire::test(AgentReviewPage::class)->assertSee('რეზერვების მონაცემები მიუწვდომელია')
+                ->assertDontSee('დაუხურავი რეზერვები — 0')->assertDontSee('წაუკითხავი შიდა შეტყობინებები');
             $mapped = $report;
             foreach (range(1, 187) as $id) {
                 $mapped['skill_owners']['skill-'.$id] = 'specialist-16';

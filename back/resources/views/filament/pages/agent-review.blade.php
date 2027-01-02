@@ -10,6 +10,24 @@
                 @if ($management['orphans'] > 0)
                     <p role="alert">რეესტრის აგენტთან დაუკავშირებელი დავალებები — {{ $management['orphans'] }}. ისინი ქვემოთ მოცემულ სიაში არ შედის.</p>
                 @endif
+                @if ($management['metrics'] !== null)
+                    <details class="py-2">
+                        <summary class="cursor-pointer font-semibold">გარე გუნდის AI ხარჯები · USD</summary>
+                        <p>რეზერვების აღრიცხვა შეიძლება მოიცავდეს უკვე დაფიქსირებულ ხარჯს. ეს თანხები ერთმანეთს არ ემატება.</p>
+                        @foreach (['daily' => 'ანგარიშის დღე', 'monthly' => 'ანგარიშის თვე'] as $period => $title)
+                            <p><strong>{{ $title }}</strong> · ხარჯი {{ number_format($management['metrics'][$period]['usage'], 6) }}
+                                @if ($management['metrics'][$period]['exposure'] !== null)
+                                    · რეზერვების რეესტრი {{ number_format($management['metrics'][$period]['exposure'], 6) }}
+                                @endif
+                            </p>
+                        @endforeach
+                        @if ($management['metrics']['unresolved'] === null)
+                            <p>რეზერვების მონაცემები მიუწვდომელია.</p>
+                        @else
+                            <p>დაუხურავი რეზერვები — {{ $management['metrics']['unresolved'] }}</p>
+                        @endif
+                    </details>
+                @endif
                 @if ($management['owners'] !== null)
                     <details x-data="{ query: '' }" class="py-2">
                         <summary class="cursor-pointer font-semibold">სპეციალიზაციები და პასუხისმგებელი აგენტები</summary>
@@ -31,6 +49,9 @@
                         @if (in_array($name, $management['leads'], true) === $lead)
                             <div class="border-t py-2">
                                 <strong>{{ $name }}</strong>
+                                @if ($lead && $management['unread'] !== null)
+                                    <span> · წაუკითხავი შიდა შეტყობინებები — {{ $management['unread'][$name] }}</span>
+                                @endif
                                 @forelse ($counts as $status => $count)
                                     <span> · {{ $status }} — {{ $count }}</span>
                                 @empty
