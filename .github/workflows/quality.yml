@@ -124,6 +124,9 @@ jobs:
       - name: Run Laravel tests
         run: php artisan test
 
+      - name: Verify offline team export in Filament
+        run: vendor/bin/phpunit ../tests/ops/TeamSnapshotIntegrationTest.php
+
       # Run functional tests even if a newly disclosed advisory is found, but
       # never allow an insecure dependency lockfile to pass the Quality gate.
       - name: Enforce PHP dependency audit
@@ -264,6 +267,9 @@ jobs:
 
       - name: Test production health decisions with synthetic responses
         run: python3 tests/ops/production_health.py
+
+      - name: Test private team snapshot preparation
+        run: python3 tests/ops/team_snapshot.py
 
   a06-postgres:
     name: A06 PostgreSQL integration

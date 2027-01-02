@@ -1,4 +1,69 @@
 <x-filament-panels::page>
+    @if ($management !== null)
+        <x-filament::section heading="გარე გუნდი · 16+4" collapsible>
+            @if (isset($management['error']))
+                <p role="alert">გარე ანგარიში მიუწვდომელია ან უსაფრთხოების შემოწმება ვერ გაიარა.</p>
+            @else
+                <p>მხოლოდ წაკითხვა · ანგარიში შედგენილია {{ $management['date'] }}. მონაცემები რეალურ დროში არ ახლდება.</p>
+                <p>რეგისტრირებული აგენტები — {{ count($management['agents']) }} · სპეციალიზაციები — {{ $management['skills'] }}</p>
+                <p>ანგარიშის შედგენისას ფასიანი AI გამორთული იყო და ოთხივე STOP ნიშანი ჩართული იყო.</p>
+                @if ($management['orphans'] > 0)
+                    <p role="alert">რეესტრის აგენტთან დაუკავშირებელი დავალებები — {{ $management['orphans'] }}. ისინი ქვემოთ მოცემულ სიაში არ შედის.</p>
+                @endif
+                @if ($management['metrics'] !== null)
+                    <details class="py-2">
+                        <summary class="cursor-pointer font-semibold">გარე გუნდის AI ხარჯები · USD</summary>
+                        <p>რეზერვების აღრიცხვა შეიძლება მოიცავდეს უკვე დაფიქსირებულ ხარჯს. ეს თანხები ერთმანეთს არ ემატება.</p>
+                        @foreach (['daily' => 'ანგარიშის დღე', 'monthly' => 'ანგარიშის თვე'] as $period => $title)
+                            <p><strong>{{ $title }}</strong> · ხარჯი {{ number_format($management['metrics'][$period]['usage'], 6) }}
+                                @if ($management['metrics'][$period]['exposure'] !== null)
+                                    · რეზერვების რეესტრი {{ number_format($management['metrics'][$period]['exposure'], 6) }}
+                                @endif
+                            </p>
+                        @endforeach
+                        @if ($management['metrics']['unresolved'] === null)
+                            <p>რეზერვების მონაცემები მიუწვდომელია.</p>
+                        @else
+                            <p>დაუხურავი რეზერვები — {{ $management['metrics']['unresolved'] }}</p>
+                        @endif
+                    </details>
+                @endif
+                @if ($management['owners'] !== null)
+                    <details x-data="{ query: '' }" class="py-2">
+                        <summary class="cursor-pointer font-semibold">სპეციალიზაციები და პასუხისმგებელი აგენტები</summary>
+                        <label>ძიება სპეციალიზაციით ან აგენტით
+                            <x-filament::input.wrapper>
+                                <x-filament::input type="search" x-model="query" />
+                            </x-filament::input.wrapper>
+                        </label>
+                        <ul style="max-height:20rem;overflow:auto">
+                            @foreach ($management['owners'] as $skill => $owner)
+                                <li x-show="$el.textContent.toLowerCase().includes(query.trim().toLowerCase())">{{ $skill }} → {{ $owner }}</li>
+                            @endforeach
+                        </ul>
+                    </details>
+                @endif
+                @foreach (['ხელმძღვანელები' => true, 'სპეციალისტები' => false] as $label => $lead)
+                    <h3 class="font-semibold mt-4">{{ $label }}</h3>
+                    @foreach ($management['agents'] as $name => $counts)
+                        @if (in_array($name, $management['leads'], true) === $lead)
+                            <div class="border-t py-2">
+                                <strong>{{ $name }}</strong>
+                                @if ($lead && $management['unread'] !== null)
+                                    <span> · წაუკითხავი შიდა შეტყობინებები — {{ $management['unread'][$name] }}</span>
+                                @endif
+                                @forelse ($counts as $status => $count)
+                                    <span> · {{ $status }} — {{ $count }}</span>
+                                @empty
+                                    <span> · დავალებები არ არის</span>
+                                @endforelse
+                            </div>
+                        @endif
+                    @endforeach
+                @endforeach
+            @endif
+        </x-filament::section>
+    @endif
     <x-filament::section heading="AI აგენტები · {{ count($roles) }} როლი">
         @if($failures || $overdue)
             <p role="alert" class="font-semibold">ბოლო 24 საათში წარუმატებელი გაშვებები — {{ $failures }}. ვადაგადაცილებული დავალებები — {{ $overdue }}.</p>
