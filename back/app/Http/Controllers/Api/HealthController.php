@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\DatabaseQueueHealth;
 use App\Support\DeploymentInfo;
 use App\Support\QueueWorkerHeartbeat;
 use Illuminate\Http\JsonResponse;
@@ -60,9 +61,7 @@ final class HealthController extends Controller
         }
 
         try {
-            $jobs = DB::connection(config('queue.connections.database.connection'))
-                ->table((string) config('queue.connections.database.table', 'jobs'));
-            $oldestCreatedAt = $jobs->min('created_at');
+            $snapshot = DatabaseQueueHealth::snapshot();
             $heartbeatAge = QueueWorkerHeartbeat::ageSeconds();
             $heartbeatStaleSeconds = max(
                 10,
@@ -71,23 +70,18 @@ final class HealthController extends Controller
 
             return [
                 'connection' => $connection,
-                'status' => $oldestCreatedAt !== null
-                    && now()->timestamp - (int) $oldestCreatedAt > max(1, (int) config('queue.health_stale_seconds', 300))
-                        ? 'delayed'
-                        : 'ok',
+                'status' => $snapshot['delayed'] ? 'delayed' : 'ok',
                 'worker_status' => match (true) {
                     $heartbeatAge === null => 'unknown',
                     $heartbeatAge > $heartbeatStaleSeconds => 'stale',
                     default => 'ok',
                 },
                 'worker_heartbeat_age_seconds' => $heartbeatAge,
-                'pending' => (int) $jobs->count(),
+                'pending' => $snapshot['pending'],
                 'failed' => (int) DB::connection(config('queue.failed.database'))
                     ->table((string) config('queue.failed.table', 'failed_jobs'))
                     ->count(),
-                'oldest_pending_seconds' => $oldestCreatedAt === null
-                    ? null
-                    : max(0, now()->timestamp - (int) $oldestCreatedAt),
+                'oldest_pending_seconds' => $snapshot['oldest'],
             ];
         } catch (Throwable) {
             return $this->unavailableQueue();
