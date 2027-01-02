@@ -35,6 +35,24 @@ class FailedJobResourceTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_dashboard_only_warns_after_scheduled_work_is_overdue(): void
+    {
+        $this->actingAs($this->administrator());
+        $this->freezeTime();
+        config(['queue.default' => 'database', 'queue.health_stale_seconds' => 60]);
+        DB::table('jobs')->insert([
+            'queue' => 'default', 'payload' => '{}', 'attempts' => 0,
+            'reserved_at' => null, 'available_at' => now()->addMinute()->timestamp,
+            'created_at' => now()->subHour()->timestamp,
+        ]);
+
+        Livewire::test(QueueHealthOverview::class)
+            ->assertSee('გასაშვებად მზად მყოფი დავალება არ არის.')
+            ->assertDontSee('Queue დაგვიანებულია');
+        $this->travel(121)->seconds();
+        Livewire::test(QueueHealthOverview::class)->assertSee('Queue დაგვიანებულია');
+    }
+
     public function test_admin_sees_parsed_job_name_exception_headline_and_navigation_badge(): void
     {
         $admin = $this->administrator();

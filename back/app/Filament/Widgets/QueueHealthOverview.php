@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Filament\Resources\FailedJobResource;
+use App\Support\DatabaseQueueHealth;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Facades\DB;
@@ -29,23 +30,18 @@ final class QueueHealthOverview extends BaseWidget
         }
 
         try {
-            $queueDatabase = config('queue.connections.database.connection');
-            $jobsTable = (string) config('queue.connections.database.table', 'jobs');
+            $snapshot = DatabaseQueueHealth::snapshot();
             $failedDatabase = config('queue.failed.database');
             $failedTable = (string) config('queue.failed.table', 'failed_jobs');
 
-            $jobs = DB::connection($queueDatabase)->table($jobsTable);
-            $pending = (int) $jobs->count();
-            $oldestCreatedAt = $jobs->min('created_at');
-            $oldestSeconds = $oldestCreatedAt === null
-                ? null
-                : max(0, now()->timestamp - (int) $oldestCreatedAt);
+            $pending = $snapshot['pending'];
+            $oldestSeconds = $snapshot['oldest'];
             $failed = (int) DB::connection($failedDatabase)->table($failedTable)->count();
-            $staleSeconds = max(1, (int) config('queue.health_stale_seconds', 300));
-            $delayed = $oldestSeconds !== null && $oldestSeconds > $staleSeconds;
+            $staleSeconds = $snapshot['threshold'];
+            $delayed = $snapshot['delayed'];
 
             return [
-                Stat::make('მომლოდინე Jobs', $pending)
+                Stat::make('რიგში სულ', $pending)
                     ->description($delayed
                         ? 'Queue დაგვიანებულია — გადაამოწმეთ worker.'
                         : 'Queue ნორმალურად მუშავდება.')
@@ -56,9 +52,9 @@ final class QueueHealthOverview extends BaseWidget
                         : 'ჩავარდნილი job არ არის.')
                     ->color($failed > 0 ? 'danger' : 'success')
                     ->url(FailedJobResource::getUrl()),
-                Stat::make('ყველაზე ძველი Pending', $this->formatAge($oldestSeconds))
+                Stat::make('ლოდინის მაქსიმალური დრო', $this->formatAge($oldestSeconds))
                     ->description($oldestSeconds === null
-                        ? 'მომლოდინე job არ არის.'
+                        ? 'გასაშვებად მზად მყოფი დავალება არ არის.'
                         : "ზღვარი: {$staleSeconds} წამი")
                     ->color($delayed ? 'warning' : 'success'),
             ];

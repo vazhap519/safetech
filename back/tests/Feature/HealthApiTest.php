@@ -92,6 +92,30 @@ class HealthApiTest extends TestCase
             ->assertJsonPath('queue.worker_heartbeat_age_seconds', null);
     }
 
+    public function test_queue_wait_starts_when_work_becomes_available_or_a_reservation_expires(): void
+    {
+        $this->freezeTime();
+        config(['queue.default' => 'database', 'queue.health_stale_seconds' => 60,
+            'queue.connections.database.retry_after' => 180]);
+        $now = now()->timestamp;
+        $job = ['queue' => 'default', 'payload' => '{}', 'attempts' => 0,
+            'created_at' => $now - 3600];
+        DB::table('jobs')->insert([
+            $job + ['available_at' => $now + 600, 'reserved_at' => null],
+            $job + ['available_at' => $now - 300, 'reserved_at' => $now - 160],
+        ]);
+
+        $this->getJson('/api/health')->assertOk()->assertJsonPath('queue.pending', 2)
+            ->assertJsonPath('queue.status', 'ok')->assertJsonPath('queue.oldest_pending_seconds', null);
+
+        $this->travel(80)->seconds();
+        $this->getJson('/api/health')->assertJsonPath('queue.status', 'ok')
+            ->assertJsonPath('queue.oldest_pending_seconds', 60);
+        $this->travel(1)->seconds();
+        $this->getJson('/api/health')->assertJsonPath('queue.status', 'delayed')
+            ->assertJsonPath('queue.oldest_pending_seconds', 61);
+    }
+
     public function test_database_queue_health_marks_an_old_pending_job_as_delayed(): void
     {
         config()->set('queue.default', 'database');
