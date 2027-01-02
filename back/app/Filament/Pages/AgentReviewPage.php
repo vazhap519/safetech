@@ -22,6 +22,27 @@ class AgentReviewPage extends Page
 
     public string $role = 'sales';
 
+    public bool $roleOnly = false;
+
+    public function mount(): void
+    {
+        $agent = request()->query('agent');
+        if (is_string($agent) && isset(AgentDesk::TASKS[$agent])) {
+            $this->role = $agent;
+            $this->roleOnly = true;
+        }
+    }
+
+    public function updatedRole(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedRoleOnly(): void
+    {
+        $this->resetPage();
+    }
+
     public int $selection = 1;
 
     public int $days = 7;
@@ -214,7 +235,9 @@ class AgentReviewPage extends Page
             'failures' => DB::table('agent_runs')->where('status', 'failed')->where('created_at', '>=', now()->subDay())->count(),
             'overdue' => DB::table('agent_followups')->whereNull('completed_at')->where('due_at', '<', now())->count(),
             'pending' => DB::table('agent_runs')->where('status', 'pending')->count(),
-            'runs' => DB::table('agent_runs')->when($this->pendingOnly, fn ($q) => $q->where('status', 'pending'))
+            'runs' => DB::table('agent_runs')
+                ->when($this->roleOnly, fn ($q) => $q->where('agent', $this->role))
+                ->when($this->pendingOnly, fn ($q) => $q->where('status', 'pending'))
                 ->latest('id')->paginate(20),
         ];
     }

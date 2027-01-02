@@ -134,6 +134,7 @@
         </x-filament::section>
     @endif
     <x-filament::section heading="დავალებების ჟურნალი">
+        <label><input type="checkbox" wire:model.live="roleOnly"> მხოლოდ არჩეული როლი</label>
         <label><input type="checkbox" wire:model.live="pendingOnly"> მხოლოდ დასამტკიცებელი</label>
         <p>დამტკიცება მხოლოდ განხილვის შედეგს აფიქსირებს. შეთავაზება არ იგზავნება და ფასი არ იცვლება.</p>
         @forelse($runs as $run)

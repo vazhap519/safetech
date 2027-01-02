@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Application\Ai\AgentDesk;
 use App\Application\Ai\AgentFacts;
 use App\Filament\Pages\AgentReviewPage;
+use App\Filament\Widgets\AgentDirectory;
 use App\Models\AnalyticsEvent;
 use App\Models\CameraPlan;
 use App\Models\ContactLead;
@@ -364,6 +365,27 @@ class AgentDeskTest extends TestCase
         } finally {
             $lock->release();
         }
+    }
+
+    public function test_dashboard_links_to_each_role_and_scopes_run_history(): void
+    {
+        Http::fake();
+        $this->assertFalse(AgentDirectory::canView());
+        $desk = $this->admin();
+        $this->assertTrue(AgentDirectory::canView());
+        $sales = $desk->run('sales', 1, 7, false);
+        $seo = $desk->run('seo', 1, 7, false);
+        DB::table('agent_runs')->where('id', $seo)->update(['status' => 'pending']);
+        $directory = Livewire::test(AgentDirectory::class)->assertSee('დასამტკიცებელი 1');
+        foreach (array_keys(AgentDesk::TASKS) as $role) {
+            $directory->assertSee(AgentReviewPage::getUrl(['agent' => $role]), false);
+        }
+        Livewire::withQueryParams(['agent' => 'seo'])->test(AgentReviewPage::class)
+            ->assertSet('role', 'seo')->assertSet('roleOnly', true)
+            ->assertSee("agent-run-{$seo}", false)->assertDontSee("agent-run-{$sales}", false)
+            ->set('role', 'sales')->assertDontSee("agent-run-{$seo}", false)
+            ->set('roleOnly', false)->assertSee("agent-run-{$seo}", false);
+        Http::assertNothingSent();
     }
 
     private function admin(): AgentDesk
