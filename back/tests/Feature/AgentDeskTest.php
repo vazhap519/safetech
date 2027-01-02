@@ -388,6 +388,48 @@ class AgentDeskTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_external_team_is_read_only_and_rejects_unsafe_reports(): void
+    {
+        Http::fake();
+        $this->admin();
+        config(['cms.management_snapshot' => null]);
+        Livewire::test(AgentReviewPage::class)->assertDontSee('გარე გუნდი');
+        $path = tempnam(sys_get_temp_dir(), 'team');
+        config(['cms.management_snapshot' => $path]);
+        try {
+            $agents = array_fill_keys(['ceo', 'cfo', 'coo', 'automation-security-engineer'], []);
+            foreach (range(1, 16) as $id) {
+                $agents['specialist-'.$id] = ['pending' => 3];
+            }
+            $report = [
+                'version' => 1, 'generated_at' => '2025-01-01T12:30:00.123456+04:00',
+                'scope' => 'READ_ONLY_MANAGEMENT; NO_AI; NO_TASK_EXECUTION',
+                'ceo' => ['registry_verified' => true, 'registered_agents' => 20],
+                'cfo' => ['paid_ai_disabled' => true],
+                'coo' => ['execution_allowed_by_this_tool' => false, 'task_counts_by_agent' => $agents],
+                'automation-security-engineer' => ['original_stop_flags' => array_fill_keys(['STOP', 'EMAIL_STOP', 'LOCAL_STOP', 'ADS_STOP'], true)],
+                'ignored' => 'private-marker',
+            ];
+            file_put_contents($path, json_encode($report));
+            Livewire::test(AgentReviewPage::class)->assertSee('specialist-16')->assertSee('pending — 3')
+                ->assertSee('automation-security-engineer')->assertDontSee('private-marker');
+            foreach (['cfo.paid_ai_disabled' => false, 'coo.execution_allowed_by_this_tool' => true,
+                'automation-security-engineer.original_stop_flags.STOP' => false,
+                'coo.task_counts_by_agent.ceo' => null, 'coo.task_counts_by_agent.extra' => [],
+                'coo.task_counts_by_agent.cfo.pending' => -1, 'generated_at' => 'invalid'] as $key => $value) {
+                $bad = $report;
+                data_set($bad, $key, $value);
+                file_put_contents($path, json_encode($bad));
+                Livewire::test(AgentReviewPage::class)->assertSee('გარე ანგარიში მიუწვდომელია')
+                    ->assertDontSee('specialist-16');
+            }
+            $this->assertDatabaseCount('agent_runs', 0);
+            Http::assertNothingSent();
+        } finally {
+            unlink($path);
+        }
+    }
+
     private function admin(): AgentDesk
     {
         $admin = User::factory()->create(['is_admin' => true]);

@@ -1,4 +1,28 @@
 <x-filament-panels::page>
+    @if ($management !== null)
+        <x-filament::section heading="გარე გუნდი · 16+4" collapsible>
+            @if (isset($management['error']))
+                <p role="alert">გარე ანგარიში მიუწვდომელია ან უსაფრთხოების შემოწმება ვერ გაიარა.</p>
+            @else
+                <p>მხოლოდ წაკითხვა · ანგარიშის დრო {{ $management['date'] }}. მონაცემები ასახავს ამ მომენტის მდგომარეობას.</p>
+                @foreach (['ხელმძღვანელები' => true, 'სპეციალისტები' => false] as $label => $lead)
+                    <h3 class="font-semibold mt-4">{{ $label }}</h3>
+                    @foreach ($management['agents'] as $name => $counts)
+                        @if (in_array($name, $management['leads'], true) === $lead)
+                            <div class="border-t py-2">
+                                <strong>{{ $name }}</strong>
+                                @forelse ($counts as $status => $count)
+                                    <span> · {{ $status }} — {{ $count }}</span>
+                                @empty
+                                    <span> · დავალებები არ არის</span>
+                                @endforelse
+                            </div>
+                        @endif
+                    @endforeach
+                @endforeach
+            @endif
+        </x-filament::section>
+    @endif
     <x-filament::section heading="AI აგენტები · {{ count($roles) }} როლი">
         @if($failures || $overdue)
             <p role="alert" class="font-semibold">ბოლო 24 საათში წარუმატებელი გაშვებები — {{ $failures }}. ვადაგადაცილებული დავალებები — {{ $overdue }}.</p>
