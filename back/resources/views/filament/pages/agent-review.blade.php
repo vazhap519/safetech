@@ -4,7 +4,12 @@
             @if (isset($management['error']))
                 <p role="alert">გარე ანგარიში მიუწვდომელია ან უსაფრთხოების შემოწმება ვერ გაიარა.</p>
             @else
-                <p>მხოლოდ წაკითხვა · ანგარიშის დრო {{ $management['date'] }}. მონაცემები ასახავს ამ მომენტის მდგომარეობას.</p>
+                <p>მხოლოდ წაკითხვა · ანგარიში შედგენილია {{ $management['date'] }}. მონაცემები რეალურ დროში არ ახლდება.</p>
+                <p>რეგისტრირებული აგენტები — {{ count($management['agents']) }} · სპეციალიზაციები — {{ $management['skills'] }}</p>
+                <p>ანგარიშის შედგენისას ფასიანი AI გამორთული იყო და ოთხივე STOP ნიშანი ჩართული იყო.</p>
+                @if ($management['orphans'] > 0)
+                    <p role="alert">რეესტრის აგენტთან დაუკავშირებელი დავალებები — {{ $management['orphans'] }}. ისინი ქვემოთ მოცემულ სიაში არ შედის.</p>
+                @endif
                 @foreach (['ხელმძღვანელები' => true, 'სპეციალისტები' => false] as $label => $lead)
                     <h3 class="font-semibold mt-4">{{ $label }}</h3>
                     @foreach ($management['agents'] as $name => $counts)

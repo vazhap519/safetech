@@ -35,11 +35,15 @@ final class ManagementSnapshot
 
         $agents = $data['coo']['task_counts_by_agent'] ?? null;
         $flags = $data['automation-security-engineer']['original_stop_flags'] ?? null;
+        $skills = $data['ceo']['specializations'] ?? null;
+        $orphans = $data['ceo']['orphan_tasks'] ?? null;
         $stamp = $data['generated_at'] ?? null;
         if (($data['version'] ?? null) !== 1
             || ($data['scope'] ?? null) !== 'READ_ONLY_MANAGEMENT; NO_AI; NO_TASK_EXECUTION'
             || ($data['ceo']['registry_verified'] ?? null) !== true
             || ($data['ceo']['registered_agents'] ?? null) !== 20
+            || ! is_int($skills) || $skills < 0
+            || ! is_int($orphans) || $orphans < 0
             || ($data['coo']['execution_allowed_by_this_tool'] ?? null) !== false
             || ($data['cfo']['paid_ai_disabled'] ?? null) !== true
             || ! is_array($agents) || count($agents) !== 20 || array_diff(self::LEADS, array_keys($agents))
@@ -66,6 +70,12 @@ final class ManagementSnapshot
             }
         }
 
-        return ['date' => $date->format('Y-m-d H:i:s P'), 'agents' => $agents, 'leads' => self::LEADS];
+        return [
+            'date' => $date->format('Y-m-d H:i:s P'),
+            'agents' => $agents,
+            'leads' => self::LEADS,
+            'skills' => $skills,
+            'orphans' => $orphans,
+        ];
     }
 }

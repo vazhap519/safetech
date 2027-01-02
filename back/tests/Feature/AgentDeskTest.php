@@ -404,7 +404,7 @@ class AgentDeskTest extends TestCase
             $report = [
                 'version' => 1, 'generated_at' => '2025-01-01T12:30:00.123456+04:00',
                 'scope' => 'READ_ONLY_MANAGEMENT; NO_AI; NO_TASK_EXECUTION',
-                'ceo' => ['registry_verified' => true, 'registered_agents' => 20],
+                'ceo' => ['registry_verified' => true, 'registered_agents' => 20, 'specializations' => 187, 'orphan_tasks' => 2],
                 'cfo' => ['paid_ai_disabled' => true],
                 'coo' => ['execution_allowed_by_this_tool' => false, 'task_counts_by_agent' => $agents],
                 'automation-security-engineer' => ['original_stop_flags' => array_fill_keys(['STOP', 'EMAIL_STOP', 'LOCAL_STOP', 'ADS_STOP'], true)],
@@ -412,8 +412,16 @@ class AgentDeskTest extends TestCase
             ];
             file_put_contents($path, json_encode($report));
             Livewire::test(AgentReviewPage::class)->assertSee('specialist-16')->assertSee('pending — 3')
+                ->assertSee('სპეციალიზაციები — 187')->assertSee('დაუკავშირებელი დავალებები — 2')
+                ->assertSee('2025-01-01 12:30:00 +04:00')->assertSee('რეალურ დროში არ ახლდება')
                 ->assertSee('automation-security-engineer')->assertDontSee('private-marker');
-            foreach (['cfo.paid_ai_disabled' => false, 'coo.execution_allowed_by_this_tool' => true,
+            $report['ceo']['specializations'] = 0;
+            $report['ceo']['orphan_tasks'] = 0;
+            file_put_contents($path, json_encode($report));
+            Livewire::test(AgentReviewPage::class)->assertSee('სპეციალიზაციები — 0')
+                ->assertDontSee('დაუკავშირებელი დავალებები');
+            foreach (['ceo.specializations' => '187', 'ceo.orphan_tasks' => -1,
+                'cfo.paid_ai_disabled' => false, 'coo.execution_allowed_by_this_tool' => true,
                 'automation-security-engineer.original_stop_flags.STOP' => false,
                 'coo.task_counts_by_agent.ceo' => null, 'coo.task_counts_by_agent.extra' => [],
                 'coo.task_counts_by_agent.cfo.pending' => -1, 'generated_at' => 'invalid'] as $key => $value) {
