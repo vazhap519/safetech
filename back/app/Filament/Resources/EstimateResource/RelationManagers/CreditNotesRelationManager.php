@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\EstimateResource\RelationManagers;
 
+use App\Models\Estimate;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Forms\Components\DateTimePicker;
@@ -22,7 +23,7 @@ class CreditNotesRelationManager extends RelationManager
     {
         return $schema->components([
             TextInput::make('credit_note_number')->label('ნომერი')->disabled()->dehydrated(false)->visibleOn('edit'),
-            TextInput::make('amount')->label('თანხა')->prefix('₾')->numeric()->minValue(0.01)->required(),
+            TextInput::make('amount')->label('თანხა')->prefix('₾')->numeric()->step(0.01)->required()->rules(Estimate::LEDGER_AMOUNT_RULES),
             DateTimePicker::make('issued_at')->label('გამოცემის დრო')->default(now())->required(),
             Textarea::make('reason')->label('მიზეზი')->required()->rows(3)->columnSpanFull(),
         ])->columns(2);
@@ -46,6 +47,7 @@ class CreditNotesRelationManager extends RelationManager
             ])
             ->recordActions([
                 Action::make('void')
+                    ->authorize('update')
                     ->label('გაუქმება')
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')

@@ -166,6 +166,8 @@ final class ServiceQuoteCalculator
                 }
             }
 
+            // Sum the same amounts shown on the individual quote lines.
+            $amount = round($amount, 2);
             if ($amount <= 0) {
                 continue;
             }
@@ -178,6 +180,7 @@ final class ServiceQuoteCalculator
             );
         }
 
+        $serviceSubtotal = round($serviceSubtotal, 2);
         $minimumPrice = $this->money($pricing['minimum_price'] ?? 0);
         if ($serviceSubtotal < $minimumPrice) {
             $difference = $minimumPrice - $serviceSubtotal;
@@ -272,6 +275,9 @@ final class ServiceQuoteCalculator
                 $salePrice = $this->money($override['sale_price']);
             } elseif ($catalogItem && is_numeric($catalogItem->sale_price) && (float) $catalogItem->sale_price > 0) {
                 $salePrice = $this->money($catalogItem->sale_price);
+            } elseif ($catalogItem && ! $hasPurchaseOverride && ! array_key_exists('markup_percentage', $override)) {
+                // Use the catalog's single rounding step after currency conversion and markup.
+                $salePrice = $retailPrice;
             } elseif ($purchasePrice !== null && $purchasePrice > 0) {
                 $salePrice = round($purchasePrice * (1 + $markupPercentage / 100), 2);
                 if ($salePrice <= $purchasePrice) {
@@ -652,6 +658,20 @@ final class ServiceQuoteCalculator
     /** @return array<string, mixed> */
     private function withDerivedValues(array $config, array $values): array
     {
+        // Apply configured bounds before quantities, multipliers and derived values diverge.
+        foreach ((array) ($config['extra_fields'] ?? []) as $field) {
+            if (($field['type'] ?? null) !== 'number' || blank($field['key'] ?? null)) {
+                continue;
+            }
+
+            $key = (string) $field['key'];
+            $input = $values[$key] ?? null;
+            $bounded = $this->boundedNumber($input, $field['min'] ?? null, $field['max'] ?? null);
+            if ((is_numeric($input) ? (float) $input : 0.0) !== $bounded) {
+                $values[$key] = $bounded;
+            }
+        }
+
         $values['project_count'] = 1;
 
         if (isset($config['barrier_quote_version'])) {

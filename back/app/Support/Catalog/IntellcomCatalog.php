@@ -77,7 +77,8 @@ final class IntellcomCatalog
             $categories = $this->get('categories', []);
             $locations = [];
             foreach ($warehouses['data'] as $location) {
-                $locations[$location['code']] = $location['name']['ka'] ?? $location['code'];
+                $code = $this->warehouseCode($location, $locations);
+                $locations[$code] = $location['name']['ka'] ?? $code;
             }
 
             $groups = [];
@@ -208,6 +209,42 @@ final class IntellcomCatalog
         return (float) $price > 0 ? $price : null;
     }
 
+    private function warehouseCode(mixed $location, array $seen): string
+    {
+        $code = $location['code'] ?? null;
+        if (! is_string($code) || trim($code) === '' || trim($code) !== $code || isset($seen[$code])) {
+            throw new RuntimeException('საწყობის კოდი არასწორია ან მეორდება.');
+        }
+
+        return $code;
+    }
+
+    public static function hasFullPack(array $stock, int $pack): bool
+    {
+        return $pack > 0 && (float) rtrim($stock['qty'], '+') >= $pack;
+    }
+
+    // Even a partial sum is a lower bound. A shortfall only proves a
+    // conflict when all advertised warehouses report exact quantities.
+    public static function stockConflict(array $item, array $locations): bool
+    {
+        $stock = $item['stock'] ?? [];
+        $minimum = 0;
+        // Missing warehouses can explain a shortfall, but no extra warehouse
+        // can reduce the minimum already reported for this product.
+        $bounded = ! $locations || count($locations) !== count($stock) || array_diff_key($locations, $stock) !== [];
+        foreach ($stock as $warehouse) {
+            $qty = $warehouse['qty'];
+            $bounded = $bounded || str_ends_with($qty, '+');
+            $minimum += (float) rtrim($qty, '+');
+        }
+
+        $total = (float) rtrim($item['qty'], '+');
+        $delta = round($minimum - $total, 6);
+
+        return ($delta > 0 && ! str_ends_with($item['qty'], '+')) || ($delta < 0 && ! $bounded);
+    }
+
     private function stock(array $row): array
     {
         if (! is_bool($row['in_stock'] ?? null) || ! is_string($row['qty'] ?? null)
@@ -242,14 +279,17 @@ final class IntellcomCatalog
                 $details[] = [$title, $value];
             }
         }
-        $image = $row['images'][0] ?? [];
-        $url = $image['url'] ?? '';
         $photo = null;
-        if (is_string($url) && preg_match('~\\Ahttps://intellcom\\.net/api/v2/media/img_[a-zA-Z0-9_-]+\\?[^\\s#]+\\z~', $url)
-            && is_string($image['hash'] ?? null) && filled($image['hash']) && ($image['bytes'] ?? 0) <= 2097152) {
-            parse_str(parse_url($url, PHP_URL_QUERY), $params);
-            if (is_numeric($params['exp'] ?? null) && is_string($params['sig'] ?? null)) {
-                $photo = ['key' => hash('sha256', $image['hash']), 'url' => $url, 'expires' => (int) $params['exp']];
+        foreach ((array) ($row['images'] ?? []) as $image) {
+            $url = $image['url'] ?? '';
+            if (is_string($url) && preg_match('~\\Ahttps://intellcom\\.net/api/v2/media/img_[a-zA-Z0-9_-]+\\?[^\\s#]+\\z~', $url)
+                && is_string($image['hash'] ?? null) && filled($image['hash']) && ($image['bytes'] ?? 0) <= 2097152) {
+                parse_str(parse_url($url, PHP_URL_QUERY), $params);
+                if (is_string($params['exp'] ?? null) && ctype_digit($params['exp']) && (int) $params['exp'] > time()
+                    && is_string($params['sig'] ?? null) && filled($params['sig'])) {
+                    $photo = ['key' => hash('sha256', $image['hash']), 'url' => $url, 'expires' => (int) $params['exp']];
+                    break;
+                }
             }
         }
 
@@ -360,14 +400,15 @@ final class IntellcomCatalog
 
         $stock = [];
         foreach ($row['warehouses'] as $location) {
-            $stock[$location['code']] = $this->stock($location);
+            $code = $this->warehouseCode($location, $stock);
+            $stock[$code] = $this->stock($location);
         }
 
         return $this->stock($row) + $this->media($row) + [
             'code' => $row['code_id'],
             'model' => (string) $row['name'],
             'brand' => (string) $row['brand'],
-            'name' => (string) ($row['title']['ka'] ?? $row['title']['en'] ?? ''),
+            'name' => $this->localized($row['title'] ?? null) ?: (string) $row['name'],
             'categories' => $row['category_ids'] ?? [],
             'retail' => $this->price($row['price']),
             'cost' => $partner ? $this->price($row['price_partner'] ?? null) : null,

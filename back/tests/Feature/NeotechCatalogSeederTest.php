@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\CatalogPriceImportPage;
+use App\Filament\Resources\QuoteCatalogItemResource;
 use App\Models\QuoteCatalogItem;
 use App\Models\ServicePackage;
 use App\Models\Supplier;
 use App\Models\SupplierOffer;
+use App\Models\User;
 use App\Support\Catalog\CatalogPriceImporter;
 use Database\Seeders\IntercomConfiguratorSeeder;
 use Database\Seeders\NeotechCatalogPriceSeeder;
@@ -29,6 +31,21 @@ class NeotechCatalogSeederTest extends TestCase
             QuoteCatalogSeeder::class,
             ServicePackageSeeder::class,
         ]);
+    }
+
+    public function test_neotech_seed_prices_are_flagged_and_unknown_stock_is_not_a_confirmed_offer(): void
+    {
+        $this->seedAll();
+        $supplier = Supplier::query()->where('name', NeotechCatalogPriceSeeder::SUPPLIER_NAME)->firstOrFail();
+        $items = QuoteCatalogItem::query()->where('supplier_id', $supplier->getKey())->get();
+        $this->assertGreaterThanOrEqual(64, $items->count());
+        $equal = $items->filter(fn ($item) => (float) $item->purchase_price > 0 && $item->sale_price === $item->purchase_price);
+        $this->assertNotEmpty($equal);
+        foreach ($equal as $item) {
+            $this->assertSame('ფასები ემთხვევა', QuoteCatalogItemResource::priceReview($item));
+        }
+        $this->assertSame(0, SupplierOffer::query()->where('supplier_id', $supplier->getKey())
+            ->whereNull('stock_quantity')->available()->count());
     }
 
     public function test_neotech_seeder_populates_verified_supplier_offers_and_ready_kits(): void
@@ -137,6 +154,18 @@ class NeotechCatalogSeederTest extends TestCase
     {
         $this->seedAll();
 
+        $owner = User::factory()->create(['is_admin' => true]);
+        $this->actingAs($owner);
+        config(['cms.admin.email' => $owner->email]);
+        $item = QuoteCatalogItem::where('is_active', true)->firstOrFail();
+        $supplier = Supplier::create(['name' => 'Roundtrip QA']);
+        $item->update(['supplier_id' => $supplier->id, 'purchase_price' => 50]);
+        $offer = $item->supplierOffers()->create([
+            'supplier_id' => $supplier->id, 'purchase_price' => 42,
+            'minimum_order_quantity' => 12, 'lead_time_days' => 7,
+            'valid_until' => '2025-01-01', 'is_active' => false,
+        ]);
+        $before = $offer->refresh()->getAttributes();
         $page = new CatalogPriceImportPage;
         $response = $page->exportCatalogXlsx();
 
@@ -154,5 +183,25 @@ class NeotechCatalogSeederTest extends TestCase
         $activeCount = QuoteCatalogItem::query()->where('is_active', true)->count();
         $this->assertSame($activeCount, $preview['valid']);
         $this->assertSame(0, $preview['invalid']);
+        $row = collect($preview['rows'])->firstWhere('item_id', $item->id);
+        $row['data']['sale_price'] = '99';
+        app(CatalogPriceImporter::class)->import([$row]);
+        $this->assertSame('99.00', $item->refresh()->sale_price);
+        $this->assertSame($before, $offer->refresh()->getAttributes());
+
+        $file = tempnam(sys_get_temp_dir(), 'qa-offer-');
+        try {
+            file_put_contents($file, "component_key,service_slug,supplier,purchase_price,offer_only,catalog_only\n".$item->component_key.','.$item->service->slug.',Roundtrip QA,50,1,0');
+            $row = app(CatalogPriceImporter::class)->preview($file, 'csv')['rows'][0];
+        } finally {
+            unlink($file);
+        }
+        app(CatalogPriceImporter::class)->import([$row]);
+        $this->assertSame('50.00', $offer->refresh()->purchase_price);
+        $this->assertFalse($offer->is_active);
+
+        $row['data']['catalog_only'] = '1';
+        $this->expectException(\RuntimeException::class);
+        app(CatalogPriceImporter::class)->import([$row]);
     }
 }

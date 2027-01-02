@@ -8,6 +8,7 @@ use App\Models\AiMessage;
 use App\Models\ContactLead;
 use App\Models\Service;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -25,6 +26,127 @@ class AiAssistantApiTest extends TestCase
             'services.openai.api_key' => 'test-key',
             'services.openai.model' => 'gpt-5.6',
         ]);
+    }
+
+    public function test_invalid_conversation_type_reaches_validation(): void
+    {
+        Http::fake();
+        $this->postJson('/api/ai/chat', [
+            'message' => 'Camera options',
+            'conversation_id' => [],
+            'privacy' => true,
+        ])->assertUnprocessable()->assertJsonValidationErrors('conversation_id');
+        Http::assertNothingSent();
+    }
+
+    public function test_public_budget_survives_switching_between_private_node_caches(): void
+    {
+        $this->freezeTime();
+        config([
+            'services.openai.public_daily_requests' => 1,
+            'cache.default' => 'array',
+            'cache.stores.second_node' => ['driver' => 'array'],
+        ]);
+        Http::fake(['api.openai.com/*' => Http::response($this->textResponse('OK'))]);
+        $payload = ['message' => 'Camera options', 'privacy' => true];
+        $this->postJson('/api/ai/chat', $payload)->assertOk();
+        config(['cache.default' => 'second_node']);
+        $this->postJson('/api/ai/chat', $payload)->assertStatus(503);
+        Http::assertSentCount(1);
+    }
+
+    public function test_public_budget_keeps_attempts_from_the_previous_cache(): void
+    {
+        $this->freezeTime();
+        config(['services.openai.public_daily_requests' => 2, 'cache.default' => 'array']);
+        $key = 'ai:public:requests:'.now()->toDateString();
+        Cache::put($key, 1, 3600);
+        Http::fake(['api.openai.com/*' => Http::response($this->textResponse('OK'))]);
+        $payload = ['message' => 'Camera options', 'privacy' => true];
+        $this->postJson('/api/ai/chat', $payload)->assertOk();
+        $this->assertSame(2, Cache::store('database')->get($key));
+        Cache::forget($key);
+        $this->postJson('/api/ai/chat', $payload)->assertStatus(503);
+        Http::assertSentCount(1);
+    }
+
+    public function test_exhausted_previous_cache_blocks_a_second_node_until_tomorrow(): void
+    {
+        $this->freezeTime();
+        config([
+            'services.openai.public_daily_requests' => 1,
+            'cache.default' => 'array',
+            'cache.stores.second_node' => ['driver' => 'array'],
+        ]);
+        Cache::put('ai:public:requests:'.now()->toDateString(), 1, 3600);
+        Http::fake(['api.openai.com/*' => Http::response($this->textResponse('OK'))]);
+        $payload = ['message' => 'Camera options', 'privacy' => true];
+        $this->postJson('/api/ai/chat', $payload)->assertStatus(503);
+        config(['cache.default' => 'second_node']);
+        $this->postJson('/api/ai/chat', $payload)->assertStatus(503);
+        Http::assertNothingSent();
+        $this->travel(1)->day();
+        $this->postJson('/api/ai/chat', $payload)->assertOk();
+        Http::assertSentCount(1);
+    }
+
+    public function test_invalid_public_limit_does_not_silently_disable_the_budget(): void
+    {
+        Http::fake(['api.openai.com/*' => Http::response($this->textResponse('OK'))]);
+        $payload = ['message' => 'Camera options', 'privacy' => true];
+        foreach (['invalid', '-1', '-0', '0.5', '2x', null, false, '999999999999999999999'] as $invalid) {
+            config(['services.openai.public_daily_requests' => $invalid]);
+            $this->postJson('/api/ai/chat', $payload)->assertStatus(503);
+        }
+        Http::assertNothingSent();
+        config(['services.openai.public_daily_requests' => '0']);
+        $this->postJson('/api/ai/chat', $payload)->assertOk();
+        Http::assertSentCount(1);
+    }
+
+    public function test_busy_shared_budget_lock_stops_chat_before_provider(): void
+    {
+        $this->freezeTime();
+        config(['services.openai.public_daily_requests' => 1, 'cache.default' => 'array']);
+        Http::fake(['api.openai.com/*' => Http::response($this->textResponse('OK'))]);
+        $lock = Cache::store('database')->lock('ai:public:requests:'.now()->toDateString().':lock', 10);
+        $this->assertTrue($lock->get());
+        try {
+            $this->postJson('/api/ai/chat', ['message' => 'Camera options', 'privacy' => true])->assertStatus(503);
+            Http::assertNothingSent();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    public function test_daily_public_budget_counts_tool_rounds_and_resets_tomorrow(): void
+    {
+        $this->freezeTime();
+        config(['services.openai.public_daily_requests' => 1]);
+        Http::fakeSequence()
+            ->push($this->toolCallResponse('search_services', ['query' => 'camera']))
+            ->push($this->textResponse('Next day'));
+
+        $payload = ['message' => 'Camera options', 'privacy' => true];
+        $this->postJson('/api/ai/chat', $payload)->assertStatus(503);
+        Http::assertSentCount(1);
+        $this->travel(1)->day();
+        $this->postJson('/api/ai/chat', $payload)->assertOk();
+        Http::assertSentCount(2);
+    }
+
+    public function test_chat_throttle_stops_request_before_provider(): void
+    {
+        Http::fake();
+        $this->freezeTime();
+        for ($i = 0; $i < 10; $i++) {
+            $this->postJson('/api/ai/chat', [])->assertUnprocessable();
+        }
+        $this->postJson('/api/ai/chat', [
+            'message' => 'Camera options',
+            'privacy' => true,
+        ])->assertTooManyRequests();
+        Http::assertNothingSent();
     }
 
     public function test_it_stores_an_ai_conversation_and_assistant_message(): void
@@ -78,6 +200,24 @@ class AiAssistantApiTest extends TestCase
         ])->assertOk();
 
         Http::assertSent(fn ($request): bool => $request['model'] === 'gpt-5.6-luna');
+    }
+
+    public function test_incomplete_response_without_reason_cannot_return_partial_text(): void
+    {
+        Http::fake([
+            'api.openai.com/*' => Http::response(array_replace(
+                $this->textResponse('PARTIAL_OUTPUT'),
+                ['status' => 'incomplete'],
+            )),
+        ]);
+
+        $this->postJson('/api/ai/chat', [
+            'message' => 'Camera options',
+            'privacy' => true,
+        ])->assertStatus(503)->assertDontSee('PARTIAL_OUTPUT');
+
+        $this->assertDatabaseMissing('ai_messages', ['content' => 'PARTIAL_OUTPUT']);
+        Http::assertSentCount(1);
     }
 
     public function test_an_incomplete_openai_response_returns_a_safe_unavailable_response(): void
@@ -157,6 +297,8 @@ class AiAssistantApiTest extends TestCase
             ->where('public_id', $chat->json('data.message_id'))
             ->firstOrFail();
 
+        $this->assertSame(40, $assistantMessage->input_tokens);
+        $this->assertSame(15, $assistantMessage->output_tokens);
         $this->assertSame(
             'video-surveillance',
             data_get($assistantMessage->tool_payload, '0.result.items.0.slug'),
@@ -180,6 +322,10 @@ class AiAssistantApiTest extends TestCase
         ])->assertOk();
 
         $messageId = (string) $chat->json('data.message_id');
+
+        $this->postJson("/api/ai/messages/{$messageId}/feedback", [
+            'rating' => -1,
+        ])->assertOk();
 
         $this->postJson("/api/ai/messages/{$messageId}/feedback", [
             'rating' => -1,

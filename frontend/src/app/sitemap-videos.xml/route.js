@@ -1,10 +1,11 @@
 import { supportedLocales } from "@/lib/locales";
 import { getProjectVideo } from "@/lib/project-video";
 import {
-  fetchAllPaginated,
+  fetchPaginatedPages,
   isIndexableProject,
   localizedUrlEntries,
   videoUrlset,
+  unavailableSitemap,
   xmlResponse,
 } from "@/lib/sitemap";
 import { addSitemapStylesheet } from "@/lib/sitemap-style";
@@ -13,7 +14,8 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const entries = await Promise.all(supportedLocales.map(async (locale) => {
-    const projects = await fetchAllPaginated("/projects", { locale, view: "sitemap" });
+    const { items: projects, incomplete } = await fetchPaginatedPages("/projects", { locale, view: "sitemap" });
+    if (incomplete) return null;
     return projects.filter(isIndexableProject).flatMap((project) => {
       const video = getProjectVideo(project, locale);
       if (!video) return [];
@@ -22,5 +24,6 @@ export async function GET() {
     });
   }));
 
+  if (entries.includes(null)) return unavailableSitemap();
   return xmlResponse(addSitemapStylesheet(videoUrlset(entries.flat())));
 }

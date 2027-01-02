@@ -55,6 +55,7 @@ Do not guess behind opaque walls. NEVER assume pixels imply meters. Mention scen
 privacy/neighbors and onsite lens/FOV checks in the short caution/notes.
 Return comments in the requested language. Numeric confidence is only a coarse self-reported label.
 PROMPT;
+        PublicAiBudget::reserve();
         $response = Http::withToken($key)
             ->acceptJson()
             ->connectTimeout(10)

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UpdatesInvoiceLedger;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
@@ -9,6 +10,8 @@ use Illuminate\Validation\ValidationException;
 
 class EstimateCreditNote extends Model
 {
+    use UpdatesInvoiceLedger;
+
     protected $guarded = ['id'];
 
     protected function casts(): array
@@ -32,6 +35,13 @@ class EstimateCreditNote extends Model
 
     protected static function booted(): void
     {
+        static::saving(function (self $entry): void {
+            if (! $entry->exists || ($entry->getAttributes()['amount'] ?? null) !== $entry->getRawOriginal('amount')) {
+                // Validate the raw input before the decimal cast rounds fractional tetri.
+                validator($entry->getAttributes(), ['amount' => Estimate::LEDGER_AMOUNT_RULES])->validate();
+            }
+        });
+
         static::saving(function (EstimateCreditNote $creditNote): void {
             $creditNote->status = $creditNote->status ?: 'issued';
 
@@ -62,8 +72,5 @@ class EstimateCreditNote extends Model
                 );
             }
         });
-
-        static::saved(fn (EstimateCreditNote $creditNote) => $creditNote->estimate?->syncPaymentStatus());
-        static::deleted(fn (EstimateCreditNote $creditNote) => $creditNote->estimate?->syncPaymentStatus());
     }
 }

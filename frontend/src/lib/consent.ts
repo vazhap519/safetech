@@ -1,6 +1,6 @@
 "use client";
 
-import { ANALYTICS_CONSENT_COOKIE } from "@/lib/consent-config";
+import { ANALYTICS_CONSENT_COOKIE, isReviewInvitation } from "@/lib/consent-config";
 
 export type AnalyticsConsent = "unknown" | "accepted" | "rejected";
 
@@ -68,7 +68,7 @@ export function saveAnalyticsConsent(
 }
 
 export function hasAnalyticsConsent() {
-    return readAnalyticsConsent() === "accepted";
+    return typeof window !== "undefined" && !isReviewInvitation(window.location.pathname) && readAnalyticsConsent() === "accepted";
 }
 
 export function resetAnalyticsConsent() {

@@ -68,3 +68,6 @@ if (config('intellcom.enabled')) {
         ->when(fn (): bool => app(IntellcomCatalog::class)->retryDue())
         ->withoutOverlapping(20);
 }
+
+Schedule::command('agents:briefing')->dailyAt('09:10')->timezone('Asia/Tbilisi')->withoutOverlapping(15);
+Schedule::command('agents:briefing --weekly')->weeklyOn(1, '09:15')->timezone('Asia/Tbilisi')->withoutOverlapping(15);

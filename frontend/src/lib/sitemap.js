@@ -263,13 +263,15 @@ export async function fetchPaginatedPages(path, params = {}) {
       break;
     }
 
-    const pageItems = json?.data?.services || json?.data || [];
+    const pageItems = json?.data?.services ?? json?.data;
     const meta = json?.data?.meta || json?.meta || {};
 
-    if (Array.isArray(pageItems)) {
-      items.push(...pageItems);
-      pages.push({ page, items: pageItems });
+    if (!Array.isArray(pageItems)) {
+      incomplete = true;
+      break;
     }
+    items.push(...pageItems);
+    pages.push({ page, items: pageItems });
 
     const reportedLastPage = Number(meta.last_page || 1);
     lastPage = Number.isFinite(reportedLastPage)
@@ -345,13 +347,21 @@ function buildImageSitemapItems(services, projects) {
   ].filter((item) => item.loc && item.image);
 }
 
+export function unavailableSitemap() {
+  return new Response(null, {
+    status: 503,
+    headers: { "Cache-Control": "no-store", "Retry-After": "60" },
+  });
+}
+
 export async function fetchImageSitemapItems() {
   const [services, projects] = await Promise.all([
-    fetchAllPaginated("/services", { view: "sitemap" }),
-    fetchAllPaginated("/projects", { view: "sitemap" }),
+    fetchPaginatedPages("/services", { view: "sitemap" }),
+    fetchPaginatedPages("/projects", { view: "sitemap" }),
   ]);
 
-  return buildImageSitemapItems(services, projects);
+  if (services.incomplete || projects.incomplete) return null;
+  return buildImageSitemapItems(services.items, projects.items);
 }
 
 function hasEligibleCategory(response, content, categorySlug) {

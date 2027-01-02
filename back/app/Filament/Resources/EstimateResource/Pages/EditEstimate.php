@@ -12,10 +12,40 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 
 class EditEstimate extends EditRecord
 {
     protected static string $resource = EstimateResource::class;
+
+    #[Locked]
+    public ?string $loadedInvoiceRevision = null;
+
+    protected function afterFill(): void
+    {
+        $this->loadedInvoiceRevision = $this->record->invoiceRevision();
+    }
+
+    protected function handleRecordUpdate(Model $record, array $data): Model
+    {
+        return $record->getConnection()->transaction(function () use ($record, $data) {
+            $current = Estimate::query()->lockForUpdate()->findOrFail($record->getKey());
+            if ($current->invoiceRevision() !== $this->loadedInvoiceRevision) {
+                throw ValidationException::withMessages([
+                    'data.payment_status' => 'ინვოისი შეიცვალა. განაახლეთ გვერდი და გადაამოწმეთ მონაცემები.',
+                ]);
+            }
+
+            parent::handleRecordUpdate($record, $data);
+            $record->refresh();
+            $this->loadedInvoiceRevision = $record->invoiceRevision();
+            $this->data['payment_status'] = $record->payment_status;
+
+            return $record;
+        });
+    }
 
     protected function getHeaderActions(): array
     {
@@ -37,7 +67,13 @@ class EditEstimate extends EditRecord
                         ->required(),
                 ])
                 ->fillForm(fn (): array => ['recipient_email' => $this->record->email])
+                ->authorize('update')
                 ->action(function (array $data): void {
+                    if ($this->record->invoiceRevision() !== $this->loadedInvoiceRevision) {
+                        Notification::make()->title('ინვოისი შეიცვალა. განაახლეთ გვერდი და გადაამოწმეთ მიმღები.')->danger()->send();
+
+                        return;
+                    }
                     if ($this->record->hasInvalidInvoice()) {
                         Notification::make()->title(Estimate::RETAIL_WARNING)->danger()->send();
 
@@ -50,7 +86,7 @@ class EditEstimate extends EditRecord
                         'status' => 'pending',
                         'created_by' => auth()->id(),
                     ]);
-                    SendEstimateInvoiceEmail::dispatch($delivery->getKey());
+                    SendEstimateInvoiceEmail::dispatch($delivery->getKey(), $this->loadedInvoiceRevision, $delivery->recipient_email);
                     Notification::make()
                         ->title('ინვოისი გაგზავნის რიგში დაემატა')
                         ->body($data['recipient_email'])
@@ -70,6 +106,7 @@ class EditEstimate extends EditRecord
                 ])
                 ->requiresConfirmation()
                 ->modalDescription('დარჩენილ თანხაზე შეიქმნება კრედიტ-ნოტა. გადახდების ისტორია არ წაიშლება.')
+                ->authorize('update')
                 ->action(function (array $data): void {
                     $this->record->cancelWithCreditNote($data['reason'], auth()->id());
 
@@ -80,6 +117,8 @@ class EditEstimate extends EditRecord
                         ->send();
                 }),
             DeleteAction::make()
+                ->visible(fn (): bool => ! $this->record->hasInvoiceHistory())
+                ->failureNotificationTitle('ინვოისი არ წაიშალა. განაახლეთ გვერდი და გადაამოწმეთ ისტორია.')
                 ->label('წაშლა')
                 ->requiresConfirmation(),
         ];

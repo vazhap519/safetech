@@ -107,22 +107,7 @@ class QuoteEnginePage extends Page
                 $this->values['camera_count'] = max(1, count($plan->layout['cameras'] ?? []));
                 $this->values['recording_days'] = (int) ($plan->layout['recordingDays'] ?? 30);
                 $this->values['storage_reserve_percent'] = (float) ($plan->layout['storageReservePercent'] ?? 20);
-                $groups = collect($plan->layout['cameras'] ?? [])->map(fn (array $camera): array => [
-                    'count' => 1,
-                    'megapixels' => $camera['megapixels'] ?? 4,
-                    'fps' => $camera['fps'] ?? 15,
-                    'codec' => $camera['codec'] ?? 'h265',
-                    'bitrate_mbps' => $camera['bitrateMbps'] ?? 0,
-                    'audio_mbps' => $camera['audioMbps'] ?? 0,
-                    'mode' => $camera['recordingMode'] ?? 'continuous',
-                    'hours_per_day' => $camera['hoursPerDay'] ?? 24,
-                    'motion_percent' => $camera['motionPercent'] ?? 35,
-                ])->all();
-                $engineering = app(CctvEngineeringCalculator::class)->calculate([
-                    'days' => $this->values['recording_days'],
-                    'reserve_percent' => $this->values['storage_reserve_percent'],
-                    'groups' => $groups,
-                ]);
+                $engineering = app(CctvEngineeringCalculator::class)->calculatePlan($plan->layout);
                 $this->values['required_storage_tb'] = $engineering['storage_required_tb'];
                 $this->values['video_bandwidth_mbps'] = $engineering['video_peak_mbps'];
 
@@ -375,13 +360,13 @@ class QuoteEnginePage extends Page
     }
 
     /** @return array<int, array<string, mixed>> */
-    public function normalizedManualItems(): array
+    public function manualRows(): array
     {
         return collect($this->manualItems)
             ->map(function (array $item): array {
                 $quantity = round(max(0, (float) ($item['quantity'] ?? 0)), 2);
-                $purchase = max(0, (float) ($item['purchase_price'] ?? 0));
-                $markup = min(1000, max(0, (float) ($item['markup_percentage'] ?? 0)));
+                $purchase = round(max(0, (float) ($item['purchase_price'] ?? 0)), 2);
+                $markup = round(min(1000, max(0, (float) ($item['markup_percentage'] ?? 0))), 2);
                 $sale = round($purchase * (1 + $markup / 100), 2);
 
                 return [
@@ -395,7 +380,13 @@ class QuoteEnginePage extends Page
                     'cost_total' => round($purchase * $quantity, 2),
                     'sale_total' => round($sale * $quantity, 2),
                 ];
-            })
+            })->all();
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function normalizedManualItems(): array
+    {
+        return collect($this->manualRows())
             ->filter(fn (array $item): bool => $item['label'] !== '' && $item['quantity'] > 0)
             ->values()
             ->all();
@@ -424,6 +415,8 @@ class QuoteEnginePage extends Page
 
     public function saveQuote(): mixed
     {
+        abort_unless(EstimateResource::canCreate(), 403);
+
         if ($this->contactLeadId !== null) {
             $lead = ContactLead::query()->findOrFail($this->contactLeadId);
             abort_unless(ContactLeadResource::canEdit($lead) && EstimateResource::canCreate(), 403);
@@ -441,6 +434,12 @@ class QuoteEnginePage extends Page
         }
 
         $quote = $this->quote();
+        if (($quote['currency'] ?? 'GEL') !== 'GEL') {
+            Notification::make()->title('ინვოისის შექმნა მხოლოდ GEL ვალუტაშია შესაძლებელი.')->danger()->send();
+
+            return null;
+        }
+
         $calculation = $quote['calculation'];
         if (Estimate::hasUnverifiedPrices($calculation, (float) $quote['final_total'])) {
             Notification::make()->title(Estimate::RETAIL_WARNING)->danger()->send();
@@ -500,7 +499,7 @@ class QuoteEnginePage extends Page
     public function clientText(): string
     {
         $quote = $this->quote();
-        if (Estimate::hasUnverifiedPrices($quote['calculation'], (float) $quote['final_total'])) {
+        if (($quote['currency'] ?? 'GEL') !== 'GEL' || Estimate::hasUnverifiedPrices($quote['calculation'], (float) $quote['final_total'])) {
             return Estimate::RETAIL_WARNING;
         }
 
@@ -648,6 +647,7 @@ class QuoteEnginePage extends Page
                 'service_subtotal' => $quote['service_subtotal'] ?? 0,
                 'component_subtotal' => $quote['component_subtotal'],
                 'labor_subtotal' => $quote['labor_subtotal'],
+                'subtotal_before_discount' => $quote['subtotal_before_discount'],
                 'discount_amount' => $quote['discount_amount'] ?? 0,
                 'final_total' => $quote['final_total'],
                 'known_cost_total' => $quote['known_cost_total'],

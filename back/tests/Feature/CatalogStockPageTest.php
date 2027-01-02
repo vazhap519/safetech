@@ -18,7 +18,11 @@ class CatalogStockPageTest extends TestCase
 
     public function test_page_shows_critical_stock_and_selected_supplier_history(): void
     {
-        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        $owner = User::factory()->create(['is_admin' => true]);
+        $this->actingAs($owner);
+        config(['cms.admin.email' => 'another@example.test']);
+        $this->assertFalse(CatalogStockPage::canAccess());
+        config(['cms.admin.email' => $owner->email]);
         $service = Service::query()->create([
             'name' => 'CCTV', 'title' => 'CCTV', 'slug' => 'stock-page-test',
             'description' => 'CCTV', 'is_published' => true,
@@ -42,7 +46,14 @@ class CatalogStockPageTest extends TestCase
             ]],
         ]);
 
+        QuoteCatalogItem::create(['service_id' => $service->id, 'name' => 'Cable A', 'component_key' => 'cable-a',
+            'category' => 'cable', 'supplier' => 'Supply A', 'stock_quantity' => 15, 'purchase_price' => 21, 'currency' => 'USD',
+            'sale_price' => 85, 'is_active' => true]);
         Livewire::test(CatalogStockPage::class)
+            ->assertSee('Cable A')->assertSee('21.00 USD')->assertSee('85.00 ₾')->assertSee('Supply A')
+            ->set('search', 'Supply A')->assertViewHas('products', fn ($rows) => $rows->total() === 1)->assertSee('85.00 ₾')
+            ->set('search', '')->set('category', 'camera')->assertDontSee('85.00 ₾')
+            ->set('category', '')->set('criticalOnly', true)->assertDontSee('85.00 ₾')
             ->assertSee('Stock Camera')
             ->assertDontSee('History Supplier')
             ->set('itemId', (string) $item->id)

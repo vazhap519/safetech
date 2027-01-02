@@ -16,6 +16,25 @@ class RetailPriceSafetyTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_pdf_totals_must_reconcile_with_the_displayed_quantity(): void
+    {
+        $line = ['quantity' => 1.234, 'sell_unit' => 100, 'retail_price' => 100, 'sell_total' => 123.40];
+        $this->assertTrue(Estimate::hasUnverifiedPrices(['line_items' => [$line]], 123.40));
+        $line['quantity'] = 1.23;
+        $line['sell_total'] = 123;
+        $this->assertFalse(Estimate::hasUnverifiedPrices(['line_items' => [$line]], 123));
+    }
+
+    public function test_legacy_dealer_price_aliases_are_blocked_before_pdf_generation(): void
+    {
+        foreach (['cost_unit', 'purchase_price'] as $key) {
+            $line = ['label' => 'Camera', 'quantity' => 1, 'unit_cost' => 0, $key => 85, 'sell_unit' => 85, 'sell_total' => 85];
+            $this->assertTrue(Estimate::hasUnverifiedPrices(['line_items' => [$line]], 85));
+            $line['retail_price'] = $line['sell_unit'] = $line['sell_total'] = 100;
+            $this->assertFalse(Estimate::hasUnverifiedPrices(['line_items' => [$line]], 100));
+        }
+    }
+
     public function test_no_dealer_fallback_including_after_currency_conversion_and_rounding(): void
     {
         $item = new QuoteCatalogItem(['purchase_price' => 85, 'exchange_rate' => 2, 'markup_percentage' => 0]);

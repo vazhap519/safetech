@@ -27,7 +27,7 @@ final class CctvSupplierDirectory
 
         if ($item) {
             foreach ($item->supplierOffers as $offer) {
-                if (! $offer->is_active) {
+                if (! $offer->supplier?->is_active) {
                     continue;
                 }
 
@@ -36,7 +36,9 @@ final class CctvSupplierDirectory
                     continue;
                 }
 
-                $url = trim((string) ($offer->product_url ?: $offer->supplier?->website ?: self::fallbackUrl($supplierName, $key) ?: ''));
+                $current = $offer->is_active && (! $offer->valid_until || $offer->valid_until->gte(today()));
+                $primaryUrl = $item->supplier_id === $offer->supplier_id ? $item->supplier_url : null;
+                $url = trim((string) ($offer->product_url ?: $primaryUrl ?: $offer->supplier->website ?: self::fallbackUrl($supplierName, $key) ?: ''));
                 if ($url === '') {
                     continue;
                 }
@@ -45,13 +47,13 @@ final class CctvSupplierDirectory
                     'supplier' => $supplierName,
                     'url' => $url,
                     'label' => self::shortSupplierLabel($supplierName),
-                    'price' => is_numeric($offer->purchase_price) ? round((float) $offer->purchase_price, 2) : null,
+                    'price' => $current && is_numeric($offer->purchase_price) ? round((float) $offer->purchase_price, 2) : null,
                     'currency' => $offer->currency ?: 'GEL',
-                    'is_preferred' => (bool) $offer->is_preferred,
+                    'is_preferred' => $current && $offer->is_preferred,
                 ];
             }
 
-            if (filled($item->supplier_url)) {
+            if (filled($item->supplier_url) && (! $item->supplier_id || $item->supplierRelation?->is_active)) {
                 $primaryName = trim((string) ($item->supplierRelation?->name ?: $item->supplier ?: 'მომწოდებელი'));
                 $lower = mb_strtolower($primaryName);
                 if (! isset($linksBySupplier[$lower])) {
@@ -88,6 +90,18 @@ final class CctvSupplierDirectory
         }
 
         return array_values($linksBySupplier);
+    }
+
+    public static function linkLabel(array $link): string
+    {
+        if ($link['price'] === null) {
+            return $link['label'];
+        }
+
+        $currency = strtoupper(trim((string) ($link['currency'] ?? '')));
+        $suffix = $currency === 'GEL' ? '₾' : ($currency === '' ? '' : ' '.$currency);
+
+        return $link['label'].' ('.number_format((float) $link['price'], 2).$suffix.')';
     }
 
     public static function neotechUrlForKey(string $componentKey): ?string

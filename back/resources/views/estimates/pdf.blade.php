@@ -16,6 +16,10 @@
             line-height: 1.45;
         }
 
+        @page { margin: 44px; }
+        .document-footer { position: fixed; bottom: -30px; left: 0; right: 0; text-align: right; color: #475569; font-size: 10px; }
+        .document-footer:after { content: " · გვერდი " counter(page); }
+
         .page {
             padding: 28px 32px;
         }
@@ -130,11 +134,15 @@
         : number_format((float) $value, 2, '.', ',');
 @endphp
 
+<div class="document-footer">ინვოისი № {{ $estimate->estimate_number }}</div>
 <div class="page">
     <table class="header">
         <tr>
             <td>
                 <div class="brand">{{ $siteName }}</div>
+                @if(filled(config('invoices.issuer')))
+                    <div style="font-size:12px; margin-top:5px; color:#064364">{{ config('invoices.issuer') }}</div>
+                @endif
                 @if(! empty($contact['phone']))
                     <div class="muted">Tel: {{ $contact['phone'] }}</div>
                 @endif
@@ -186,7 +194,15 @@
             <tr><td class="label">გადახდის ვადა</td><td><strong style="color:#075779">{{ $estimate->due_date->format('Y-m-d') }}</strong>
                 @if($estimate->created_at?->copy()->timezone('Asia/Tbilisi')->addDays(7)->toDateString() === $estimate->due_date->toDateString()) · 7 დღე @endif</td></tr>
         @endif
-        <tr><td class="label">გადახდის სტატუსი</td><td>{{ $estimate->payment_status }}</td></tr>
+        <tr><td class="label">გადახდის სტატუსი</td><td>{{ match ($estimate->payment_status) {
+            'paid' => 'გადახდილი',
+            'partial' => 'ნაწილობრივ გადახდილი',
+            'credited' => 'კრედიტ-ნოტით დახურული',
+            'overdue' => 'ვადაგადაცილებული',
+            'cancelled' => 'გაუქმებული',
+            'unpaid' => 'გადასახდელი',
+            default => 'დასაზუსტებელია',
+        } }}</td></tr>
         @if($estimate->phone)
             <tr>
                 <td class="label">ტელეფონი</td>
@@ -313,7 +329,7 @@
 
     @if($estimate->payments->isNotEmpty())
         <h2>გადახდების ისტორია</h2>
-        <table>
+        <table class="items" style="table-layout:fixed">
             <thead>
                 <tr><th>თარიღი</th><th>მეთოდი</th><th>ტრანზაქცია</th><th class="text-right">თანხა</th></tr>
             </thead>
@@ -321,7 +337,7 @@
                 @foreach($estimate->payments as $payment)
                     <tr>
                         <td>{{ $payment->paid_at?->format('Y-m-d H:i') }}</td>
-                        <td>{{ $payment->method }}</td>
+                        <td>{{ $payment::METHODS[$payment->method] ?? $payment->method }}</td>
                         <td>{{ $payment->reference ?: '—' }}</td>
                         <td class="text-right">{{ $money($payment->amount) }}</td>
                     </tr>
@@ -330,13 +346,17 @@
         </table>
     @endif
 
-    @if($estimate->bank_name || $estimate->bank_account || $paymentQr)
+    @if($estimate->payment_status !== 'cancelled' && $estimate->balanceDue() > 0 && filled($estimate->bank_account))
         <table class="meta" style="margin-top: 22px;">
             <tr>
                 <td>
                     <strong>გადახდის რეკვიზიტები</strong><br>
-                    @if($estimate->bank_name){{ $estimate->bank_name }}<br>@endif
-                    @if($estimate->bank_account){{ $estimate->bank_account }}<br>@endif
+                    @if($estimate->usesIssuerAccount())
+                        მიმღები: {{ config('invoices.issuer') }}<br>
+                        ბანკის კოდი: {{ $estimate::TBC_SWIFT }}<br>
+                    @endif
+                    @if($estimate->bank_name)მიმღები ბანკი: {{ $estimate->bank_name }}<br>@endif
+                    @if($estimate->bank_account)IBAN: {{ $estimate->bank_account }}<br>@endif
                     დანიშნულება: {{ $estimate->payment_reference ?: $estimate->estimate_number }}
                 </td>
                 @if($paymentQr)<td style="text-align:right"><img src="{{ $paymentQr }}" alt="Payment QR" width="110" height="110"></td>@endif

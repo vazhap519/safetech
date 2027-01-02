@@ -1,5 +1,7 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+import { isReviewInvitation } from "@/lib/consent-config";
 import dynamic from "next/dynamic";
 import { useEffect, useSyncExternalStore } from "react";
 
@@ -36,6 +38,7 @@ export default function AnalyticsConsentClient({
     metaPixelId?: string;
     initialConsent: AnalyticsConsent;
 }) {
+    const pathname = usePathname();
     const { t } = useLocalization();
     const consent = useSyncExternalStore<AnalyticsConsent>(
         subscribeToAnalyticsConsent,
@@ -61,7 +64,7 @@ export default function AnalyticsConsentClient({
 
     return (
         <>
-            {consent === "accepted" && hasIntegration ? (
+            {consent === "accepted" && hasIntegration && !isReviewInvitation(pathname) ? (
                 <MarketingScriptsClient
                     googleAnalyticsId={gaId}
                     googleTagManagerId={gtmId}

@@ -25,7 +25,8 @@ final class SendLeadTelegramNotification implements ShouldQueue
         }
 
         try {
-            Http::asJson()
+            $response = Http::asJson()
+                ->withoutRedirecting()
                 ->connectTimeout((int) config('leads.telegram.connect_timeout', 3))
                 ->timeout((int) config('leads.telegram.timeout', 10))
                 ->retry(2, 250)
@@ -33,8 +34,10 @@ final class SendLeadTelegramNotification implements ShouldQueue
                     'chat_id' => $chatId,
                     'text' => $this->message($event),
                     'disable_web_page_preview' => true,
-                ])
-                ->throw();
+                ]);
+            if (! $response->successful() || $response->json('ok') !== true) {
+                throw new RuntimeException;
+            }
         } catch (Throwable) {
             // HTTP client exceptions include the request URL, which contains
             // Telegram's bot token. Keep the queued failure retryable without

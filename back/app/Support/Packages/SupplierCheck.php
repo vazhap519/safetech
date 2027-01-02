@@ -52,10 +52,15 @@ final class SupplierCheck
 
     public static function refresh(int $limit = 20): void
     {
+        if ($limit <= 0 || Cache::has('supplier:pause')) {
+            return;
+        }
         foreach (self::PATHS as $code => $path) {
             if (! Cache::add('supplier:attempt:'.$code, 1, 86400)) {
                 continue;
             }
+            // An unsuccessful check cannot attest to an older price or stock.
+            Cache::forever('supplier:v1:'.$code, ['available' => false, 'tetri' => null, 'date' => now('Asia/Tbilisi')->toDateString()]);
             try {
                 $response = Http::timeout(7)->connectTimeout(3)->withoutRedirecting()
                     ->get('https://shop.neotech.ge/'.$path);
@@ -66,12 +71,17 @@ final class SupplierCheck
                     Cache::forever('supplier:v1:'.$code, $check + ['date' => now('Asia/Tbilisi')->toDateString()]);
                 }
                 if (in_array($response->status(), [403, 429], true)) {
+                    $retry = trim((string) $response->header('Retry-After'));
+                    $delay = ctype_digit($retry) ? (int) $retry : (int) strtotime($retry) - time();
+                    Cache::put('supplier:pause', true, max(86400, $delay));
+
                     return;
                 }
             } catch (Throwable $error) {
                 Log::warning('Supplier unreachable', ['sku' => $code, 'error' => get_class($error)]);
             }
-            if (--$limit <= 0) {
+            $limit -= 1;
+            if ($limit <= 0) {
                 return;
             }
             sleep(2);
@@ -94,6 +104,8 @@ final class SupplierCheck
             return null;
         }
 
-        return ['available' => true, 'tetri' => (int) str_replace(',', '', $price[1]) * 100 + (int) $price[2]];
+        $tetri = (int) str_replace(',', '', $price[1]) * 100 + (int) $price[2];
+
+        return $tetri > 0 ? ['available' => true, 'tetri' => $tetri] : null;
     }
 }

@@ -7,7 +7,6 @@ use App\Models\QuoteCatalogItem;
 use App\Models\ServicePackage;
 use App\Models\Supplier;
 use App\Models\SupplierOffer;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use OpenSpout\Reader\XLSX\Reader as XlsxReader;
 use RuntimeException;
@@ -16,7 +15,7 @@ use Throwable;
 final class CatalogPriceImporter
 {
     private const SNAPSHOT_FIELDS = [
-        'supplier_id', 'supplier', 'brand', 'model', 'sku', 'purchase_price',
+        'supplier_id', 'supplier', 'supplier_url', 'brand', 'model', 'sku', 'purchase_price',
         'currency', 'exchange_rate', 'markup_percentage', 'sale_price', 'stock_quantity',
     ];
 
@@ -24,7 +23,7 @@ final class CatalogPriceImporter
         'component_key', 'service_slug', 'supplier', 'brand', 'model', 'sku',
         'purchase_price', 'currency', 'exchange_rate', 'markup_percentage',
         'sale_price', 'stock_quantity', 'offer_only', 'select_best',
-        'minimum_order_quantity', 'lead_time_days', 'valid_until',
+        'minimum_order_quantity', 'lead_time_days', 'valid_until', 'catalog_only',
     ];
 
     /** @return array{rows: array<int, array<string, mixed>>, valid: int, invalid: int} */
@@ -46,6 +45,11 @@ final class CatalogPriceImporter
         }
 
         $headers = array_map($this->normalizeHeader(...), array_shift($rawRows));
+        foreach (array_count_values($headers) as $header => $count) {
+            if ($header !== '' && $count > 1) {
+                throw new RuntimeException("სვეტი {$header} მეორდება. დატოვეთ მხოლოდ ერთი სვეტი.");
+            }
+        }
         $rows = [];
         foreach ($rawRows as $offset => $values) {
             if (collect($values)->every(fn ($value): bool => trim((string) $value) === '')) {
@@ -57,8 +61,10 @@ final class CatalogPriceImporter
                     $data[$header] = trim((string) ($values[$index] ?? ''));
                 }
             }
-            $rows[] = $this->validateRow($data, $offset + 2);
+            $rows[] = $this->validateRow($data, $offset + 2, preview: true);
         }
+
+        $this->flagDuplicateOffers($rows);
 
         return [
             'rows' => $rows,
@@ -77,10 +83,13 @@ final class CatalogPriceImporter
     public function importWithHistory(array $rows, ?string $fileName = null): CatalogPriceImport
     {
         $validatedRows = collect($rows)->map(fn (array $row): array => $this->validateRow(
-            (array) ($row['data'] ?? []),
+            isset($row['columns'])
+                ? array_intersect_key((array) ($row['data'] ?? []), array_flip($row['columns']))
+                : (array) ($row['data'] ?? []),
             (int) ($row['line'] ?? 0),
-        ))->all();
+        ) + ['revision' => $row['revision'] ?? null])->all();
 
+        $this->flagDuplicateOffers($validatedRows);
         if (collect($validatedRows)->contains(fn (array $row): bool => $row['errors'] !== [])) {
             throw new RuntimeException('იმპორტამდე ყველა შეცდომა უნდა გამოსწორდეს.');
         }
@@ -89,17 +98,28 @@ final class CatalogPriceImporter
             $count = 0;
             $snapshot = [];
             $touchedItems = [];
+            $revisions = [];
             $selectBest = [];
             foreach ($validatedRows as $row) {
                 $data = $row['data'];
-                $item = QuoteCatalogItem::query()->findOrFail($row['item_id']);
+                // Defaults validate blank cells. Absent columns must not erase saved values.
+                $fields = array_fill_keys($row['columns'], true);
+                if (isset($fields['supplier'])) {
+                    $fields['supplier_id'] = $fields['supplier_url'] = true;
+                }
+                $item = QuoteCatalogItem::query()->lockForUpdate()->findOrFail($row['item_id']);
                 $itemId = (int) $item->getKey();
                 if (! isset($touchedItems[$itemId])) {
+                    $offers = $this->offerSnapshot($item);
+                    $revisions[$itemId] = $this->revision($item, $offers);
                     $touchedItems[$itemId] = [
                         'item' => $item,
                         'before' => $item->only(self::SNAPSHOT_FIELDS),
-                        'offers_before' => $this->offerSnapshot($item),
+                        'offers_before' => $offers,
                     ];
+                }
+                if ($row['revision'] !== $revisions[$itemId]) {
+                    throw new RuntimeException('კატალოგი ან შეთავაზება შეიცვალა. ხელახლა შეამოწმეთ ფაილი.');
                 }
                 $supplierName = $data['supplier'] ?: null;
                 $supplier = null;
@@ -107,11 +127,11 @@ final class CatalogPriceImporter
                     $supplier = Supplier::query()->whereRaw('LOWER(name) = ?', [mb_strtolower($supplierName)])->first()
                         ?? Supplier::query()->create(['name' => $supplierName]);
                 }
-                if ($supplier && $data['purchase_price'] !== '') {
+                if (! $this->booleanValue($data['catalog_only']) && $supplier && $data['purchase_price'] !== '') {
                     SupplierOffer::query()->updateOrCreate([
                         'quote_catalog_item_id' => $itemId,
                         'supplier_id' => $supplier->getKey(),
-                    ], [
+                    ], array_intersect_key([
                         'purchase_price' => (float) $data['purchase_price'],
                         'currency' => $data['currency'],
                         'exchange_rate' => (float) $data['exchange_rate'],
@@ -119,13 +139,18 @@ final class CatalogPriceImporter
                         'minimum_order_quantity' => (float) $data['minimum_order_quantity'],
                         'lead_time_days' => $data['lead_time_days'] === '' ? null : (int) $data['lead_time_days'],
                         'valid_until' => $data['valid_until'] ?: null,
-                        'is_active' => true,
-                    ]);
+                    ], $fields));
                 }
                 if (! $this->booleanValue($data['offer_only'])) {
-                    $item->update([
+                    // Prior rows in this same file may have switched the supplier.
+                    if ($supplier && $item->supplier_id !== $supplier->getKey()
+                        && $this->missingSupplierFields($item, $row['columns'])) {
+                        throw new RuntimeException('მომწოდებლის შეცვლისთვის მონაცემები არასრულია.');
+                    }
+                    $item->update(array_intersect_key([
                         'supplier_id' => $supplier?->getKey(),
                         'supplier' => $supplier?->name,
+                        'supplier_url' => $item->supplier_id === $supplier?->getKey() ? $item->supplier_url : null,
                         'brand' => $data['brand'] ?: $item->brand,
                         'model' => $data['model'] ?: $item->model,
                         'sku' => $data['sku'] ?: $item->sku,
@@ -135,7 +160,7 @@ final class CatalogPriceImporter
                         'markup_percentage' => (float) $data['markup_percentage'],
                         'sale_price' => $this->nullableFloat($data['sale_price']),
                         'stock_quantity' => $this->nullableFloat($data['stock_quantity']),
-                    ]);
+                    ], $fields));
                 }
                 $selectBest[$itemId] = ($selectBest[$itemId] ?? false) || $this->booleanValue($data['select_best']);
                 $count++;
@@ -178,6 +203,10 @@ final class CatalogPriceImporter
         }
 
         return DB::transaction(function () use ($import): int {
+            $import = CatalogPriceImport::query()->lockForUpdate()->findOrFail($import->getKey());
+            if ($import->rolled_back_at !== null || CatalogPriceImport::whereNull('rolled_back_at')->where('id', '>', $import->getKey())->exists()) {
+                throw new RuntimeException('იმპორტის მდგომარეობა შეიცვალა. განაახლეთ სია.');
+            }
             $snapshot = (array) $import->snapshot;
             foreach ($snapshot as $entry) {
                 $item = QuoteCatalogItem::query()->lockForUpdate()->findOrFail($entry['item_id']);
@@ -192,9 +221,11 @@ final class CatalogPriceImporter
             foreach ($snapshot as $entry) {
                 $item = QuoteCatalogItem::query()->findOrFail($entry['item_id']);
                 if (array_key_exists('offers_before', $entry)) {
-                    $item->supplierOffers()->delete();
-                    foreach ((array) $entry['offers_before'] as $offer) {
-                        $item->supplierOffers()->create($offer);
+                    $before = (array) $entry['offers_before'];
+                    $added = array_diff(array_column($entry['offers_after'] ?? [], 'supplier_id'), array_column($before, 'supplier_id'));
+                    $item->supplierOffers()->whereIn('supplier_id', $added)->delete();
+                    foreach ($before as $offer) {
+                        $item->supplierOffers()->updateOrCreate(['supplier_id' => $offer['supplier_id']], $offer);
                     }
                 }
                 $item->update((array) $entry['before']);
@@ -284,20 +315,9 @@ final class CatalogPriceImporter
     /** @param array<string, mixed> $snapshot */
     private function effectiveSnapshotPrice(array $snapshot): ?float
     {
-        $salePrice = $this->nullableSnapshotFloat($snapshot['sale_price'] ?? null);
-        if ($salePrice !== null) {
-            return $salePrice;
-        }
+        $price = (new QuoteCatalogItem($snapshot))->effectiveSalePrice();
 
-        $purchasePrice = $this->nullableSnapshotFloat($snapshot['purchase_price'] ?? null);
-        if ($purchasePrice === null) {
-            return null;
-        }
-
-        $exchangeRate = $this->nullableSnapshotFloat($snapshot['exchange_rate'] ?? null) ?? 1;
-        $markup = $this->nullableSnapshotFloat($snapshot['markup_percentage'] ?? null) ?? 0;
-
-        return round($purchasePrice * $exchangeRate * (1 + ($markup / 100)), 2);
+        return $price > 0 ? $price : null;
     }
 
     private function nullableSnapshotFloat(mixed $value): ?float
@@ -317,17 +337,98 @@ final class CatalogPriceImporter
         return true;
     }
 
-    /** @param array<string, string> $data @return array<string, mixed> */
-    private function validateRow(array $data, int $line): array
+    // Check decimal places before float conversion, including scientific notation from XLSX.
+    private function fitsDecimal(string $value, int $precision, int $scale): bool
     {
+        if (! is_numeric($value) || ! is_finite((float) $value) || (float) $value < 0 || (float) $value >= 10 ** ($precision - $scale)) {
+            return false;
+        }
+
+        [$mantissa, $exponent] = array_pad(explode('e', strtolower($value)), 2, '0');
+        $fraction = explode('.', $mantissa, 2)[1] ?? '';
+        $digits = str_replace('.', '', ltrim($mantissa, '+-'));
+        $trailingZeros = strlen($digits) - strlen(rtrim($digits, '0'));
+
+        return $trailingZeros === strlen($digits) || (int) $exponent >= strlen($fraction) - $trailingZeros - $scale;
+    }
+
+    /** @param array<int, array<string, mixed>> $rows */
+    private function flagDuplicateOffers(array &$rows): void
+    {
+        $groups = [];
+        foreach ($rows as $index => $row) {
+            $data = $row['data'];
+            if ($row['item_id'] === null || $data['supplier'] === '' || $data['purchase_price'] === ''
+                || $this->booleanValue($data['catalog_only'])) {
+                continue;
+            }
+            // SupplierOffer has one record per catalog item and supplier.
+            $groups[$row['item_id'].'|'.mb_strtolower($data['supplier'])][$index] = $row['line'];
+        }
+        foreach ($groups as $lines) {
+            if (count($lines) < 2) {
+                continue;
+            }
+            $message = 'ერთი მომწოდებლის შეთავაზება მეორდება. სტრიქონები '.implode(', ', array_slice($lines, 0, 5))
+                .(count($lines) > 5 ? '…' : '');
+            foreach ($lines as $index => $line) {
+                $rows[$index]['errors'][] = $message;
+            }
+        }
+    }
+
+    private function missingSupplierFields(QuoteCatalogItem $item, array $columns): array
+    {
+        $required = [];
+        if ($item->purchase_price !== null) {
+            $required[] = 'purchase_price';
+        }
+        if ($item->currency !== 'GEL' || (float) $item->exchange_rate !== 1.0) {
+            $required[] = 'currency';
+        }
+        if ($item->stock_quantity !== null) {
+            $required[] = 'stock_quantity';
+        }
+
+        return array_diff($required, $columns);
+    }
+
+    private function revision(QuoteCatalogItem $item, array $offers): string
+    {
+        $fields = [...self::SNAPSHOT_FIELDS, 'id', 'service_id', 'component_key', 'name', 'is_active'];
+
+        return hash('sha256', json_encode([$item->only($fields), $offers], JSON_THROW_ON_ERROR));
+    }
+
+    /** @param array<string, string> $data @return array<string, mixed> */
+    private function validateRow(array $data, int $line, bool $preview = false): array
+    {
+        $columns = array_keys($data);
         $data = array_merge(array_fill_keys(self::HEADERS, ''), $data);
-        $data['currency'] = strtoupper($data['currency'] ?: 'GEL');
-        $data['exchange_rate'] = $data['exchange_rate'] ?: '1';
-        $data['markup_percentage'] = $data['markup_percentage'] ?: '60';
-        $data['offer_only'] = $data['offer_only'] ?: '0';
-        $data['select_best'] = $data['select_best'] ?: '0';
-        $data['minimum_order_quantity'] = $data['minimum_order_quantity'] ?: '1';
+        foreach (['currency' => 'GEL', 'markup_percentage' => '60',
+            'offer_only' => '0', 'select_best' => '0', 'catalog_only' => '0', 'minimum_order_quantity' => '1'] as $key => $default) {
+            if ($data[$key] === '') {
+                $data[$key] = $default;
+            }
+        }
+        $data['currency'] = strtoupper($data['currency']);
         $errors = [];
+        $currencyProvided = in_array('currency', $columns, true);
+        if (! $currencyProvided && in_array('exchange_rate', $columns, true)) {
+            $errors[] = 'კურსის შესაცვლელად მიუთითეთ ვალუტის სვეტიც (currency)';
+        }
+        if ($data['currency'] === 'GEL') {
+            if ($data['exchange_rate'] === '') {
+                $data['exchange_rate'] = '1';
+            }
+            if ($currencyProvided && ! in_array('exchange_rate', $columns, true)) {
+                // Changing to GEL must replace the previous currency's conversion factor.
+                $columns[] = 'exchange_rate';
+            }
+            if ($currencyProvided && (float) $data['exchange_rate'] !== 1.0) {
+                $errors[] = 'GEL-ის კურსი უნდა იყოს 1';
+            }
+        }
 
         if ($data['component_key'] === '') {
             $errors[] = 'component_key აუცილებელია';
@@ -335,34 +436,38 @@ final class CatalogPriceImporter
         if (! in_array($data['currency'], ['GEL', 'USD', 'EUR', 'GBP', 'TRY', 'CNY'], true)) {
             $errors[] = 'ვალუტა არ არის მხარდაჭერილი';
         }
-        if (! is_numeric($data['exchange_rate']) || (float) $data['exchange_rate'] <= 0) {
+        if (! $this->fitsDecimal($data['exchange_rate'], 12, 6) || (float) $data['exchange_rate'] <= 0) {
             $errors[] = 'exchange_rate უნდა იყოს ნულზე მეტი რიცხვი';
         }
         foreach (['markup_percentage'] as $field) {
-            if (! is_numeric($data[$field]) || (float) $data[$field] < 0) {
-                $errors[] = "{$field} უნდა იყოს დადებითი რიცხვი";
+            if (! $this->fitsDecimal($data[$field], 6, 2)) {
+                $errors[] = "{$field} უნდა იყოს 0-დან 9999.99-მდე, მაქსიმუმ 2 ათწილადით";
             }
         }
         foreach (['purchase_price', 'sale_price', 'stock_quantity'] as $field) {
-            if ($data[$field] !== '' && (! is_numeric($data[$field]) || (float) $data[$field] < 0)) {
+            if ($data[$field] !== '' && ! $this->fitsDecimal($data[$field], 12, 2)) {
                 $errors[] = "{$field} არასწორია";
             }
         }
-        foreach (['offer_only', 'select_best'] as $field) {
+        foreach (['offer_only', 'select_best', 'catalog_only'] as $field) {
             if (! in_array(strtolower($data[$field]), ['0', '1', 'true', 'false', 'yes', 'no'], true)) {
                 $errors[] = "{$field} უნდა იყოს 0/1, yes/no ან true/false";
             }
         }
+        if ($this->booleanValue($data['catalog_only']) && ($this->booleanValue($data['offer_only']) || $this->booleanValue($data['select_best']))) {
+            $errors[] = 'catalog_only რეჟიმში offer_only და select_best გამორთული უნდა იყოს';
+        }
         if ($this->booleanValue($data['offer_only']) && ($data['supplier'] === '' || $data['purchase_price'] === '')) {
             $errors[] = 'offer_only სტრიქონს supplier და purchase_price სჭირდება';
         }
-        if (! is_numeric($data['minimum_order_quantity']) || (float) $data['minimum_order_quantity'] <= 0) {
+        if (! $this->fitsDecimal($data['minimum_order_quantity'], 12, 2) || (float) $data['minimum_order_quantity'] <= 0) {
             $errors[] = 'minimum_order_quantity უნდა იყოს ნულზე მეტი';
         }
         if ($data['lead_time_days'] !== '' && (! ctype_digit($data['lead_time_days']) || (int) $data['lead_time_days'] < 0)) {
             $errors[] = 'lead_time_days უნდა იყოს დადებითი მთელი რიცხვი';
         }
-        if ($data['valid_until'] !== '' && ! Carbon::canBeCreatedFromFormat($data['valid_until'], 'Y-m-d')) {
+        if ($data['valid_until'] !== '' && (! preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $data['valid_until'], $parts)
+            || ! checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]))) {
             $errors[] = 'valid_until ფორმატი უნდა იყოს YYYY-MM-DD';
         }
 
@@ -377,7 +482,20 @@ final class CatalogPriceImporter
             $errors[] = 'component_key რამდენიმე სერვისშია — მიუთითეთ service_slug';
         }
 
+        if ($matches->count() === 1 && $data['supplier'] !== '' && ! $this->booleanValue($data['offer_only'])) {
+            $item = $matches->first();
+            $current = $item->supplierRelation?->name ?? $item->supplier;
+            if (mb_strtolower((string) $current) !== mb_strtolower($data['supplier'])
+                && ($missing = $this->missingSupplierFields($item, $columns))) {
+                $errors[] = 'მომწოდებლის შეცვლისას მიუთითეთ '.implode(', ', $missing);
+            }
+        }
+
         return [
+            ...($preview && $matches->count() === 1 ? [
+                'revision' => $this->revision($matches->first(), $this->offerSnapshot($matches->first())),
+            ] : []),
+            'columns' => $columns,
             'line' => $line,
             'item_id' => $matches->count() === 1 ? $matches->first()->getKey() : null,
             'name' => $matches->count() === 1 ? $matches->first()->name : $data['component_key'],
@@ -393,11 +511,15 @@ final class CatalogPriceImporter
         if (! $handle) {
             throw new RuntimeException('ფაილი ვერ გაიხსნა.');
         }
+        if (fread($handle, 3) !== "\xEF\xBB\xBF") {
+            rewind($handle);
+        }
+        $start = ftell($handle);
         $sample = (string) fgets($handle);
-        rewind($handle);
+        fseek($handle, $start);
         $delimiter = substr_count($sample, ';') > substr_count($sample, ',') ? ';' : ',';
         $rows = [];
-        while (($row = fgetcsv($handle, separator: $delimiter)) !== false) {
+        while (count($rows) <= 501 && ($row = fgetcsv($handle, separator: $delimiter, escape: '')) !== false) {
             $rows[] = array_map(fn ($value): string => trim((string) $value), $row);
         }
         fclose($handle);
@@ -420,7 +542,9 @@ final class CatalogPriceImporter
             foreach ($reader->getSheetIterator() as $sheet) {
                 foreach ($sheet->getRowIterator() as $row) {
                     $rows[] = array_map(
-                        fn ($value): string => is_scalar($value) || $value === null ? (string) $value : '',
+                        fn ($value): string => $value instanceof \DateTimeInterface
+                            ? $value->format('Y-m-d')
+                            : (is_scalar($value) || $value === null ? (string) $value : ''),
                         $row->toArray(),
                     );
                     if (count($rows) > 501) {
@@ -473,8 +597,9 @@ final class CatalogPriceImporter
     /** @return array<int, array<string, mixed>> */
     private function offerSnapshot(QuoteCatalogItem $item): array
     {
-        return $item->supplierOffers()->orderBy('supplier_id')->get()->map(fn (SupplierOffer $offer): array => [
+        return $item->supplierOffers()->orderBy('supplier_id')->when(DB::transactionLevel() > 0, fn ($query) => $query->lockForUpdate())->get()->map(fn (SupplierOffer $offer): array => [
             'supplier_id' => $offer->supplier_id,
+            ...($offer->product_url === null ? [] : ['product_url' => $offer->product_url]),
             'purchase_price' => (string) $offer->purchase_price,
             'currency' => $offer->currency,
             'exchange_rate' => (string) $offer->exchange_rate,

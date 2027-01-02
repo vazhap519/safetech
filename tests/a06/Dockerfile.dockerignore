@@ -1,0 +1,11 @@
+**
+!back/
+!back/**
+back/.env*
+back/vendor/
+back/node_modules/
+back/storage/**
+back/bootstrap/cache/*.php
+!tests/
+!tests/a06/
+!tests/a06/worker.php

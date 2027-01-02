@@ -232,6 +232,20 @@ class QuoteCatalogItemResource extends Resource
         ]);
     }
 
+    public static function priceReview(QuoteCatalogItem $record): string
+    {
+        $sale = $record->effectiveSalePrice();
+        $cost = round((float) $record->purchase_price * (float) $record->exchange_rate, 2);
+
+        return match (true) {
+            $sale <= 0 => 'სავიტრინო ფასი აკლია',
+            $cost <= 0 => 'შესყიდვა გადასამოწმებელია',
+            $sale === $cost => 'ფასები ემთხვევა',
+            $sale < $cost => 'გაყიდვა შესყიდვაზე დაბალია',
+            default => 'დადებითი სხვაობა',
+        };
+    }
+
     public static function table(Table $table): Table
     {
         return $table
@@ -252,9 +266,7 @@ class QuoteCatalogItemResource extends Resource
                 TextColumn::make('supplier_comparison')
                     ->label('მომწოდებლების შედარება')
                     ->state(function (QuoteCatalogItem $record): string {
-                        $offers = $record->supplierOffers->filter(fn ($offer): bool => $offer->is_active
-                            && (! $offer->valid_until || $offer->valid_until->gte(today()))
-                            && ($offer->stock_quantity === null || (float) $offer->stock_quantity > 0))
+                        $offers = $record->supplierOffers
                             ->sortBy(fn ($offer): float => $offer->costInGel())->values();
                         if ($offers->isEmpty()) {
                             return 'ხელმისაწვდომი შეთავაზება არ არის';
@@ -267,14 +279,19 @@ class QuoteCatalogItemResource extends Resource
                     })
                     ->wrap()
                     ->toggleable(),
-                TextInputColumn::make('purchase_price')->label('შესყიდვა')->rules(['nullable', 'numeric', 'min:0'])->sortable(),
+                TextColumn::make('price_review')
+                    ->label('ფასების კონტროლი')
+                    ->state(fn (QuoteCatalogItem $record): string => self::priceReview($record))
+                    ->badge()
+                    ->color(fn (string $state): string => $state === 'დადებითი სხვაობა' ? 'success' : 'warning'),
+                TextInputColumn::make('purchase_price')->label('შიდა შესყიდვა')->rules(['nullable', 'numeric', 'min:0'])->sortable(),
                 TextColumn::make('currency')->label('ვალუტა')->badge()->sortable(),
                 TextInputColumn::make('exchange_rate')->label('კურსი')->rules(['required', 'numeric', 'min:0.000001'])->sortable(),
                 TextInputColumn::make('markup_percentage')->label('ფასნამატი %')->rules(['required', 'numeric', 'min:0', 'max:1000'])->sortable(),
                 TextInputColumn::make('sale_price')->label('ფიქს. გაყიდვა ₾')->rules(['nullable', 'numeric', 'min:0'])->sortable(),
                 TextColumn::make('effective_price')
-                    ->label('რეალური გაყიდვა')
-                    ->state(fn (QuoteCatalogItem $record): ?float => $record->purchase_price === null && $record->sale_price === null ? null : $record->effectiveSalePrice())
+                    ->label('სავიტრინო ფასი')
+                    ->state(fn (QuoteCatalogItem $record): ?float => $record->effectiveSalePrice() > 0 ? $record->effectiveSalePrice() : null)
                     ->money('GEL')
                     ->placeholder('ფასი აკლია'),
                 TextInputColumn::make('stock_quantity')->label('მარაგი')->rules(['nullable', 'numeric', 'min:0'])->sortable(),
@@ -295,9 +312,17 @@ class QuoteCatalogItemResource extends Resource
                     }),
                 IconColumn::make('is_active')->label('აქტიური')->boolean(),
             ])
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['supplierOffers.supplier']))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['supplierOffers' => fn ($offers) => $offers->available()->with('supplier')]))
             ->filters([
                 SelectFilter::make('service_id')->label('სერვისი')->relationship('service', 'name'),
+                SelectFilter::make('supplier_id')->label('მომწოდებელი')->relationship('supplierRelation', 'name'),
+                Filter::make('unknown_stock')
+                    ->label('მარაგი უცნობია')
+                    ->query(fn ($query) => $query->whereNull('stock_quantity')),
+                Filter::make('equal_gel_prices')
+                    ->label('შესყიდვა და გაყიდვა ემთხვევა (GEL)')
+                    ->query(fn ($query) => $query->where('currency', 'GEL')->where('exchange_rate', 1)
+                        ->where('sale_price', '>', 0)->whereColumn('sale_price', 'purchase_price')),
                 Filter::make('missing_price')
                     ->label('ფასი აკლია')
                     ->query(fn ($query) => $query->whereNull('purchase_price')->whereNull('sale_price')),

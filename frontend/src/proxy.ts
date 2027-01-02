@@ -1,3 +1,4 @@
+import { isReviewInvitation } from "@/lib/consent-config";
 import { NextResponse, type NextRequest } from "next/server";
 import {
     resolveCanonicalServiceSlug,
@@ -103,6 +104,7 @@ export function proxy(request: NextRequest) {
 
     const requestHeaders = new Headers(request.headers);
     requestHeaders.set("x-safetech-locale", locale);
+    requestHeaders.set("x-safetech-review", isReviewInvitation(request.nextUrl.pathname) ? "1" : "0");
 
     const response = NextResponse.next({
         request: {

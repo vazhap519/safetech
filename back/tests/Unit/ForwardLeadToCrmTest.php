@@ -21,6 +21,24 @@ class ForwardLeadToCrmTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_failed_delivery_does_not_copy_crm_response_into_queue_exception(): void
+    {
+        config(['leads.crm_webhook_url' => 'https://crm.example.test/leads']);
+        Http::fake(['crm.example.test/*' => Http::response(['message' => 'private customer data'], 503)]);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessageMatches('/^CRM delivery failed \(HTTP 503\)$/');
+        (new ForwardLeadToCrm)->handle(new LeadCreated(new ContactLead));
+    }
+
+    public function test_connection_failure_keeps_private_endpoint_out_of_queue_exception(): void
+    {
+        config(['leads.crm_webhook_url' => 'https://crm.example.test/private']);
+        Http::fake(['crm.example.test/*' => Http::failedConnection()]);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessageMatches('/^CRM connection failed$/');
+        (new ForwardLeadToCrm)->handle(new LeadCreated(new ContactLead));
+    }
+
     public function test_crm_payload_excludes_private_operational_fields(): void
     {
         config()->set('leads.crm_webhook_url', 'https://crm.example.test/leads');

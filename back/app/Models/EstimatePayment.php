@@ -2,11 +2,21 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UpdatesInvoiceLedger;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class EstimatePayment extends Model
 {
+    use UpdatesInvoiceLedger;
+
+    public const METHODS = [
+        'bank_transfer' => 'საბანკო გადარიცხვა',
+        'cash' => 'ნაღდი',
+        'card' => 'ბარათი',
+        'other' => 'სხვა',
+    ];
+
     protected $guarded = ['id'];
 
     protected function casts(): array
@@ -26,7 +36,11 @@ class EstimatePayment extends Model
 
     protected static function booted(): void
     {
-        static::saved(fn (EstimatePayment $payment) => $payment->estimate?->syncPaymentStatus());
-        static::deleted(fn (EstimatePayment $payment) => $payment->estimate?->syncPaymentStatus());
+        static::saving(function (self $entry): void {
+            if (! $entry->exists || ($entry->getAttributes()['amount'] ?? null) !== $entry->getRawOriginal('amount')) {
+                // Validate the raw input before the decimal cast rounds fractional tetri.
+                validator($entry->getAttributes(), ['amount' => Estimate::LEDGER_AMOUNT_RULES])->validate();
+            }
+        });
     }
 }

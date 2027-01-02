@@ -11,7 +11,6 @@ use App\Models\Service;
 use App\Models\SiteSetting;
 use App\Support\SiteSettings;
 use Illuminate\Http\Client\PendingRequest;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -44,6 +43,9 @@ final readonly class SafeTechAiAgent
             'store' => false,
             'max_output_tokens' => 1200,
         ]);
+
+        $inputTokens = $response['usage']['input_tokens'] ?? null;
+        $outputTokens = $response['usage']['output_tokens'] ?? null;
 
         for ($round = 0; $round < self::MAX_TOOL_ROUNDS; $round++) {
             $calls = collect($response['output'] ?? [])
@@ -97,6 +99,12 @@ final readonly class SafeTechAiAgent
                 'store' => false,
                 'max_output_tokens' => 1200,
             ]);
+            if (isset($response['usage']['input_tokens'])) {
+                $inputTokens = ($inputTokens ?? 0) + $response['usage']['input_tokens'];
+            }
+            if (isset($response['usage']['output_tokens'])) {
+                $outputTokens = ($outputTokens ?? 0) + $response['usage']['output_tokens'];
+            }
         }
 
         $message = $this->extractText($response);
@@ -115,8 +123,8 @@ final readonly class SafeTechAiAgent
         return [
             'message' => $message,
             'model' => (string) ($response['model'] ?? $model),
-            'input_tokens' => Arr::get($response, 'usage.input_tokens'),
-            'output_tokens' => Arr::get($response, 'usage.output_tokens'),
+            'input_tokens' => $inputTokens,
+            'output_tokens' => $outputTokens,
             'lead_score' => $leadScore,
             'tools' => $toolsUsed,
         ];
@@ -495,6 +503,7 @@ PROMPT;
      */
     private function request(string $apiKey, array $payload): array
     {
+        PublicAiBudget::reserve();
         $response = $this->http($apiKey)->post('https://api.openai.com/v1/responses', $payload);
 
         if (! $response->successful()) {
@@ -524,7 +533,8 @@ PROMPT;
             throw new RuntimeException("OpenAI response ended with status {$status}.");
         }
 
-        if ($status === 'incomplete' && $incompleteReason !== '') {
+        if ($status === 'incomplete') {
+            $incompleteReason = $incompleteReason ?: 'unspecified';
             throw new RuntimeException("OpenAI response was incomplete ({$incompleteReason}).");
         }
 

@@ -112,7 +112,7 @@ class EstimateResource extends Resource
             Section::make('ინვოისი და გადახდა')
                 ->schema([
                     Toggle::make('vat_included')->label('დღგ-ის დამატება')->default(false)->live(),
-                    TextInput::make('vat_rate')->label('დღგ')->suffix('%')->numeric()->default(18)->minValue(0)->maxValue(100)->live(onBlur: true),
+                    TextInput::make('vat_rate')->label('დღგ')->suffix('%')->numeric()->required()->rule('decimal:0,2')->step(0.01)->default(18)->minValue(0)->maxValue(100)->live(onBlur: true),
                     DatePicker::make('due_date')->label('გადახდის ვადა')
                         ->default(fn () => now('Asia/Tbilisi')->addDays(7)->toDateString())
                         ->helperText('ახალი ინვოისის სტანდარტული ვადაა 7 დღე.')
@@ -121,8 +121,8 @@ class EstimateResource extends Resource
                         'unpaid' => 'გადასახდელი', 'partial' => 'ნაწილობრივ გადახდილი',
                         'paid' => 'გადახდილი', 'credited' => 'კრედიტ-ნოტით დახურული', 'overdue' => 'ვადაგადაცილებული', 'cancelled' => 'გაუქმებული',
                     ])->default('unpaid')->required(),
-                    TextInput::make('bank_name')->label('ბანკი'),
-                    TextInput::make('bank_account')->label('ანგარიში / IBAN'),
+                    TextInput::make('bank_name')->label('ბანკი')->default(fn () => Estimate::issuerAccount() ? Estimate::TBC_BANK : null),
+                    TextInput::make('bank_account')->label('ანგარიში / IBAN')->default(fn () => Estimate::issuerAccount()),
                     TextInput::make('payment_reference')->label('დანიშნულება')->helperText('თუ ცარიელია, გამოყენებული იქნება ინვოისის ნომერი.'),
                 ])->columns(2),
 
@@ -427,8 +427,9 @@ class EstimateResource extends Resource
                     ->modalHeading('ერთწლიანი საგარანტიო ტალონი')
                     ->modalSubmitActionLabel('PDF-ის ჩამოტვირთვა')
                     ->schema([
-                        TextInput::make('customer')->label('დამკვეთი')->required()->maxLength(150)
-                            ->default(fn (Estimate $record) => $record->company ?: $record->client_name),
+                        TextInput::make('customer')->label('მყიდველი — სახელი და გვარი ან ორგანიზაცია')
+                            ->required()->maxLength(150)->autocomplete('off')
+                            ->helperText('ყოველი ახალი ტალონისთვის შეიყვანეთ მყიდველი ხელით.'),
                         DatePicker::make('start')->label('გადაცემის თარიღი')->required()
                             ->default(fn () => now('Asia/Tbilisi')->toDateString()),
                         Select::make('lines')->label('აირჩიეთ საგარანტიო მოწყობილობები')
@@ -437,8 +438,10 @@ class EstimateResource extends Resource
                     ])
                     ->action(function (Estimate $record, array $data) {
                         abort_unless(static::canEdit($record), 403);
+                        $record->refresh();
+                        abort_if(blank($data['customer'] ?? null), 422);
                         $selected = array_intersect_key(self::warrantyOptions($record), array_flip($data['lines']));
-                        abort_if($selected === [], 422);
+                        abort_if($selected === [] || count($selected) !== count($data['lines']), 422);
                         $start = CarbonImmutable::parse($data['start'], 'Asia/Tbilisi');
                         $pdf = Pdf::loadView('estimates.warranty', [
                             'number' => $record->estimate_number,
@@ -456,7 +459,9 @@ class EstimateResource extends Resource
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->fetchSelectedRecords()
+                        ->modalDescription('გადახდის, კრედიტ-ნოტის ან გაგზავნის ისტორიის მქონე ინვოისები არ წაიშლება.'),
                 ]),
             ]);
     }
@@ -493,7 +498,10 @@ class EstimateResource extends Resource
     public static function applyInvoiceFields(array $data): array
     {
         $baseTotal = (float) ($data['final_total'] ?? 0) - (float) ($data['vat_amount'] ?? 0);
-        $vatRate = min(100, max(0, (float) ($data['vat_rate'] ?? 18)));
+        // The stored rate has two decimals. Never tax at a different precision.
+        $data += ['vat_rate' => 18];
+        validator($data, ['vat_rate' => ['required', 'numeric', 'decimal:0,2', 'between:0,100']])->validate();
+        $vatRate = (float) $data['vat_rate'];
         $vatAmount = ! empty($data['vat_included']) ? round($baseTotal * $vatRate / 100, 2) : 0.0;
         $data['vat_amount'] = $vatAmount;
         $data['final_total'] = round($baseTotal + $vatAmount, 2);
@@ -503,6 +511,10 @@ class EstimateResource extends Resource
 
     public static function warrantyOptions(Estimate $record): array
     {
+        if ($record->payment_status === 'cancelled') {
+            return [];
+        }
+
         $options = [];
         foreach ($record->calculation['line_items'] ?? [] as $index => $item) {
             if (($item['key'] ?? '') === 'discount' || ($item['quantity'] ?? 0) <= 0 || blank($item['label'] ?? null)) {

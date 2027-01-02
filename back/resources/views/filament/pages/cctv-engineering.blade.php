@@ -250,7 +250,7 @@
                                 <div class="cctv-links">
                                     @foreach ($rec['supplier_links'] as $link)
                                         <a class="cctv-link" href="{{ $link['url'] }}" target="_blank" rel="noopener noreferrer">
-                                            {{ $link['label'] }}@if($link['price'] !== null) ({{ number_format((float)$link['price'], 2) }}₾)@endif ↗
+                                            {{ \App\Support\Calculators\CctvSupplierDirectory::linkLabel($link) }} ↗
                                         </a>
                                     @endforeach
                                 </div>
@@ -299,7 +299,7 @@
                                 <div class="cctv-links">
                                     @foreach ($cam['supplier_links'] as $link)
                                         <a class="cctv-link" href="{{ $link['url'] }}" target="_blank" rel="noopener noreferrer">
-                                            {{ $link['label'] }}@if($link['price'] !== null) ({{ number_format((float)$link['price'], 2) }}₾)@endif ↗
+                                            {{ \App\Support\Calculators\CctvSupplierDirectory::linkLabel($link) }} ↗
                                         </a>
                                     @endforeach
                                 </div>
@@ -335,7 +335,7 @@
                                 <div class="cctv-links">
                                     @foreach ($equip['supplier_links'] as $link)
                                         <a class="cctv-link" href="{{ $link['url'] }}" target="_blank" rel="noopener noreferrer">
-                                            {{ $link['label'] }}@if($link['price'] !== null) ({{ number_format((float)$link['price'], 2) }}₾)@endif ↗
+                                            {{ \App\Support\Calculators\CctvSupplierDirectory::linkLabel($link) }} ↗
                                         </a>
                                     @endforeach
                                 </div>

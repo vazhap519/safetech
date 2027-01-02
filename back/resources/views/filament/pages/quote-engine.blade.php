@@ -263,7 +263,7 @@
                                                 href="{{ $link['url'] }}"
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                            >{{ $link['label'] }}@if($link['price'] !== null) ({{ number_format((float)$link['price'], 2) }}₾)@endif ↗</a>
+                                            >{{ \App\Support\Calculators\CctvSupplierDirectory::linkLabel($link) }} ↗</a>
                                         @endforeach
                                     </div>
                                 @endif
@@ -290,8 +290,7 @@
             <table class="qe-table">
                 <thead><tr><th>ტიპი</th><th>დასახელება</th><th>რაოდ.</th><th>ერთეული</th><th>თვითღ.</th><th>Markup %</th><th>გასაყიდი ფასი</th><th>ჯამი</th><th></th></tr></thead>
                 <tbody>
-                @forelse($manualItems as $index => $item)
-                        @php($manualSalePrice = round(max(0, (float)($item['purchase_price'] ?? 0)) * (1 + min(1000, max(0, (float)($item['markup_percentage'] ?? 0))) / 100), 2))
+                @forelse($this->manualRows() as $index => $item)
                     <tr wire:key="manual-item-{{ $index }}">
                         <td><select wire:model.live="manualItems.{{ $index }}.category"><option value="equipment">მოწყობილობა</option><option value="material">მასალა</option><option value="labor">ხელობა</option><option value="transport">ტრანსპორტი</option><option value="other">სხვა</option></select></td>
                         <td><input style="width:220px" type="text" wire:model.live.debounce.400ms="manualItems.{{ $index }}.label" placeholder="მაგ. IP კამერა"></td>
@@ -299,8 +298,8 @@
                         <td><select wire:model.live="manualItems.{{ $index }}.unit"><option value="pcs">ცალი</option><option value="m">მეტრი</option><option value="set">კომპლექტი</option><option value="job">სამუშაო</option><option value="hour">საათი</option></select></td>
                         <td><input type="number" min="0" step=".01" wire:model.live.debounce.300ms="manualItems.{{ $index }}.purchase_price"></td>
                         <td><input type="number" min="0" max="1000" step=".1" wire:model.live.debounce.300ms="manualItems.{{ $index }}.markup_percentage"></td>
-                        <td class="qe-money">{{ number_format($manualSalePrice, 2, '.', ' ') }} ₾</td>
-                        <td class="qe-money"><strong>{{ number_format($manualSalePrice * max(0, (float)($item['quantity'] ?? 0)), 2, '.', ' ') }} ₾</strong></td>
+                        <td class="qe-money">{{ number_format($item['sale_price'], 2, '.', ' ') }} ₾</td>
+                        <td class="qe-money"><strong>{{ number_format($item['sale_total'], 2, '.', ' ') }} ₾</strong></td>
                         <td><button type="button" wire:click="removeManualItem({{ $index }})" class="text-danger-600">წაშლა</button></td>
                     </tr>
                 @empty

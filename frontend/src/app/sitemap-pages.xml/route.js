@@ -1,8 +1,9 @@
 import {
-  fetchAllPaginated,
+  fetchPaginatedPages,
   isIndexablePage,
   localizedUrlEntries,
   urlset,
+  unavailableSitemap,
   xmlResponse,
 } from "@/lib/sitemap";
 import { addSitemapStylesheet } from "@/lib/sitemap-style";
@@ -13,7 +14,8 @@ const LEGAL_PAGE_SLUGS = new Set(["privacy", "terms"]);
 const ALWAYS_NOINDEX_SLUGS = new Set(["privacy"]);
 
 export async function GET() {
-  const pages = await fetchAllPaginated("/pages");
+  const { items: pages, incomplete } = await fetchPaginatedPages("/pages");
+  if (incomplete) return unavailableSitemap();
   const urls = pages
     .filter(isIndexablePage)
     .filter((page) => !ALWAYS_NOINDEX_SLUGS.has(page.slug))

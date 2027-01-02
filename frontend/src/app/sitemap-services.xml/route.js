@@ -1,8 +1,9 @@
 import {
-  fetchAllPaginated,
+  fetchPaginatedPages,
   isIndexableService,
   localizedUrlEntries,
   urlset,
+  unavailableSitemap,
   xmlResponse,
 } from "@/lib/sitemap";
 import { addSitemapStylesheet } from "@/lib/sitemap-style";
@@ -10,7 +11,8 @@ import { addSitemapStylesheet } from "@/lib/sitemap-style";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const services = await fetchAllPaginated("/services", { view: "sitemap" });
+  const { items: services, incomplete } = await fetchPaginatedPages("/services", { view: "sitemap" });
+  if (incomplete) return unavailableSitemap();
   const urls = services
     .filter(isIndexableService)
     .flatMap((service) => localizedUrlEntries(`/services/${encodeURIComponent(service.slug)}`, {

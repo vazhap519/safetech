@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 import "./globals.css";
 
@@ -233,6 +233,7 @@ export default async function RootLayout({
     const googleConsentEnabled =
         marketingEnabled && Boolean(googleTagManagerId || googleAnalyticsId);
     const googleTagManagerNoScriptEnabled =
+        (await headers()).get("x-safetech-review") !== "1" &&
         marketingEnabled &&
         initialConsent === "accepted" &&
         Boolean(googleTagManagerId);

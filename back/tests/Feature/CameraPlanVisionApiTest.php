@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Application\Ai\CameraPlanVisionService;
+use App\Application\Ai\PublicAiBudget;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as OutboundRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -11,6 +13,8 @@ use Tests\TestCase;
 
 class CameraPlanVisionApiTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -18,6 +22,18 @@ class CameraPlanVisionApiTest extends TestCase
         config()->set('services.openai.planner_enabled', true);
         config()->set('services.openai.planner_model', 'gpt-4.1-mini');
         config()->set('services.openai.api_key', 'vision-test-key');
+    }
+
+    public function test_vision_respects_the_shared_public_request_budget(): void
+    {
+        config(['services.openai.public_daily_requests' => 1]);
+        Http::fake();
+        PublicAiBudget::reserve();
+        config(['cache.default' => 'vision_node', 'cache.stores.vision_node' => ['driver' => 'array']]);
+
+        $this->post('/api/camera-plans/vision', $this->payload(), ['Accept' => 'application/json'])
+            ->assertStatus(503);
+        Http::assertNothingSent();
     }
 
     private function payload(): array

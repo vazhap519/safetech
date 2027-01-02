@@ -26,7 +26,8 @@ class EstimatePdfDocument
         ]));
 
         try {
-            $paymentQr = (new QRCode)->render($paymentPayload);
+            $paymentQr = filled($estimate->bank_account) && $estimate->payment_status !== 'cancelled' && $estimate->balanceDue() > 0
+                ? (new QRCode)->render($paymentPayload) : null;
         } catch (Throwable) {
             $paymentQr = null;
         }
