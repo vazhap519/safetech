@@ -32,5 +32,13 @@ if list(source.iterdump()) != list(restored.iterdump()):
     raise SystemExit("Logical database contents differ")
 print("Restore verified:", restored.execute("SELECT count(*) FROM migrations").fetchone()[0], "migrations")
 PY
+(
+    cd "$work/source-media"
+    find . -type f -print0 | sort -z | xargs -0 sha256sum > "$work/media.sha256"
+    tar -cf "$work/media.tar" .
+)
+mkdir "$work/restored-media"
+tar -xf "$work/media.tar" -C "$work/restored-media"
+(cd "$work/restored-media" && sha256sum --check --strict "$work/media.sha256")
 export DB_DATABASE="$work/restored.sqlite"
 php ../tests/ops/restore-drill.php verify
